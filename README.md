@@ -37,7 +37,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Advanced.
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
-- The Knowledge Base syncs when the app opens, and at 6 a.m. and 6 p.m. A sync also sends anything you approved while offline. Change the times in Settings.
+- The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
 - The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
 - Dictation is the Mac's own. It has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.

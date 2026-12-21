@@ -43,8 +43,9 @@ test('first open on the Mac, then the iPhone', async () => {
     // The opening scene, as it plays
     await shot(mac, 'mac-opening-a', 1300); await shot(mac, 'mac-opening-b', 2300)
     await expect(mac.getByText('Welcome to Knowledge Base.')).toBeVisible({ timeout: 12_000 }); await shot(mac, 'mac-opening-welcome', 2000)
-    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 }); await expect(mac.getByText('Meet your Chief of Staff.')).toBeVisible()
-    await shot(mac, 'mac-opening-c', 2600)
+    await mac.waitForTimeout(2500); await shot(mac, 'mac-opening-settled'); await mac.getByRole('button', { name: 'Continue' }).click()
+    await expect(mac.getByRole('heading', { name: 'Meet your Chief of Staff' })).toBeVisible(); await expect(mac.getByRole('button', { name: 'Get started' })).toBeInViewport({ ratio: 1 })
+    await shot(mac, 'mac-meet', 2200)
     await mac.getByRole('button', { name: 'Get started' }).click()
 
     await mac.getByLabel('Your name').fill('Casey Lane')
@@ -103,7 +104,7 @@ test('first open on the Mac, then the iPhone', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' })
     const phone = await ctx.newPage(); watch(phone)
     await phone.goto(String(value.url).replace(/\/\/[^:]+:/, '//127.0.0.1:'))
-    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 20_000 }); await shot(phone, 'phone-opening-c', 1200)
+    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Continue' })).toBeVisible({ timeout: 20_000 }); await shot(phone, 'phone-opening-c', 3000); await phone.getByRole('button', { name: 'Continue' }).tap(); await shot(phone, 'phone-meet', 2200); await expect(phone.getByRole('button', { name: 'Get started' })).toBeInViewport({ ratio: 1 })
     expect(phone.url()).toContain('#d=')
     await phone.getByRole('button', { name: 'Get started' }).tap(); const small = phone.getByRole('dialog', { name: 'Tour' }); await expect(small).toBeVisible(); await small.getByRole('button', { name: 'Start' }).tap()
     for (let i = 2; i <= 10; i++) { await expect(small.getByText(`${i} of 10`)).toBeVisible(); await phone.waitForTimeout(450); const box = (await phone.locator('.tour-card').boundingBox())!; expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `phone tour step ${i} fits`).toBe(true); if ([2, 4, 7].includes(i)) await shot(phone, `phone-tour-${i}`, 100); if (i < 10) await small.getByRole('button', { name: 'Next' }).tap() }
@@ -120,7 +121,7 @@ test('first open on the Mac, then the iPhone', async () => {
 
     // The rest of the Mac
     await mac.getByRole('button', { name: 'Show names' }).click(); await mac.getByRole('button', { name: 'Settings' }).click(); await shot(mac, 'mac-settings')
-    await mac.getByText('Daily rhythm').scrollIntoViewIfNeeded(); await shot(mac, 'mac-rhythm'); await mac.getByRole('button', { name: 'Write one now' }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-brief')
+    await mac.getByText('Daily rhythm').scrollIntoViewIfNeeded(); await expect(mac.getByLabel('Keep everything in sync all the time')).toBeChecked(); await shot(mac, 'mac-rhythm'); await mac.getByRole('button', { name: 'Write one now' }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-brief')
     await mac.getByRole('button', { name: 'Chief of Staff', exact: true }).click(); await expect(mac.getByText('Your daily brief is ready')).toBeVisible(); await shot(mac, 'mac-home-brief'); await mac.getByRole('button', { name: 'Settings' }).click()
     await mac.getByRole('button', { name: /^Investor updates Write/ }).click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor')
     await mac.getByRole('tab', { name: 'Recurring tasks' }).click(); await shot(mac, 'mac-recurring')
