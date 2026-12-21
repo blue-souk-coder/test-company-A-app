@@ -1,0 +1,62 @@
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { Method } from '../shared/types'
+import { Backend } from './backend'
+import { bringAlong } from './moved'
+import { Secrets } from './secrets'
+
+// The installed app ignores every test setting.
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT']) delete process.env[k]
+const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
+if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
+if (!app.requestSingleInstanceLock()) app.quit()
+
+let win: BrowserWindow | null = null
+let backend: Backend
+const dev = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
+const page = dev ?? pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
+const ours = (url: string) => (dev ? url.startsWith(dev) : url.split(/[?#]/)[0] === page)
+
+function open() {
+  const dark = backend.settings.value.theme === 'dark'
+  nativeTheme.themeSource = dark ? 'dark' : 'light'
+  win = new BrowserWindow({
+    width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
+    backgroundColor: dark ? '#0B0B0B' : '#E8E6E1',
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
+  })
+  win.once('ready-to-show', () => (testing ? win?.showInactive() : win?.show()))
+  win.on('closed', () => { win = null })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e, url) => { if (!ours(url)) e.preventDefault() })
+  void win.loadURL(page)
+}
+
+app.whenReady().then(async () => {
+  const dataDir = app.getPath('userData')
+  mkdirSync(dataDir, { recursive: true })
+  // Only for the real app in its usual place, never for a test or a separate profile
+  if (app.isPackaged && dataDir === join(app.getPath('appData'), app.getName())) bringAlong(join(app.getPath('appData'), 'Test Company A'), dataDir)
+  session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
+  backend = new Backend({
+    dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined,
+    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, dictate: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+  })
+  ipcMain.handle('call', async (e, method: Method, params: unknown) => {
+    if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }
+    try {
+      const value = await backend.handle(method, params, 'mac')
+      if (method === 'update') nativeTheme.themeSource = backend.settings.value.theme
+      return { value }
+    } catch (err) { return { error: (err as Error).message } }
+  })
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
+  open()
+  await backend.start()
+  app.on('activate', () => { if (!win) open() })
+  app.on('second-instance', () => { if (win) { win.show(); win.focus() } else open() })
+})
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+app.on('before-quit', () => backend?.stop())

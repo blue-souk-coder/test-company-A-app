@@ -1,0 +1,44 @@
+import { Builder } from './Builder'
+import { useEffect, useState } from 'react'
+import type { RepoCheck, ToolCheck } from '../../shared/types'
+import { Icon } from './Icon'
+import { PersonPicker } from './Person'
+import { KeyForm, PhonePair } from './Settings'
+import { lookFor, Seal } from './Seal'
+import { useStore } from './store'
+
+const TITLES = ['Welcome', 'Checking this Mac', 'Connect to GitHub', 'Connect your Knowledge Base', 'Preparing your folder', 'Connect Claude', 'Your work', 'You are ready']
+const LEADS = ['Tell us who you are, and choose how your Chief of Staff appears to you.', 'Four free tools run in the background. This checks that you have them.', 'GitHub is where your company keeps its pages safe. You sign in there, not here.', 'Paste the link your admin gave you, or set up a new one.', 'This makes a copy on your Mac, kept up to date for you.', 'Your Chief of Staff runs on Claude, through your company\'s own account. Whoever manages it can create the key.', '', 'Your workspaces are set up. Add your iPhone now, or do it later in Settings.']
+
+export function Setup() {
+  const { s, api, act, steps, code, clearSteps } = useStore(), set = s.settings
+  const [at, setAt] = useState(0), [name, setName] = useState(set.name), [initials, setInitials] = useState(set.initials), [tools, setTools] = useState<ToolCheck[] | null>(null), [login, setLogin] = useState<string | null | undefined>(undefined)
+  const [link, setLink] = useState(set.repo && `github.com/${set.repo}`), [repo, setRepo] = useState<RepoCheck | null>(null), [mode, setMode] = useState<'join' | 'new'>('join'), [busy, setBusy] = useState(false), [done, setDone] = useState(false)
+  const [company, setCompany] = useState(''), [second, setSecond] = useState(''), [isPublic, setPublic] = useState(false)
+  const auto = name.trim().split(/\s+/).map((p) => p[0]).join('').replace(/[^A-Za-z]/g, '').slice(0, 3).toLowerCase()
+  const mine = initials || auto, repoName = `${company.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-knowledge-base`
+  const look = () => void act(async () => setTools(await api.tools())), who = () => void act(async () => setLogin((await api.github()).login))
+  useEffect(() => { if (at === 1) look(); if (at === 2) who() }, [at])
+  const work = (job: () => Promise<unknown>, then?: () => void) => { setBusy(true); void act(async () => { await job(); then?.() }).finally(() => setBusy(false)) }
+  const prepare = () => { clearSteps(); setDone(false); setAt(4); work(() => (mode === 'join' ? api.connect({ repo: repo!.repo }) : api.createCompany({ company: company.trim(), repoName, founder: name.trim(), second: second.trim() || undefined, isPublic })), () => setDone(true)) }
+  const can = [name.trim() && mine, tools?.every((t) => t.ok), login, mode === 'join' ? repo?.ok : company.trim().length > 1, done, s.hasKey, false, true][at]
+  const next = () => { if (at === 0) work(() => api.update({ name: name.trim(), initials: mine }), () => setAt(1)); else if (at === 3) prepare(); else if (at === 7) work(() => api.update({ setupDone: true, introSeen: true })); else setAt(at + 1) }
+  return (
+    <main className="setup"><div className="drag" /><div className="dots" role="img" aria-label={`Step ${at + 1} of 8`}>{TITLES.map((_, i) => <span key={i} className={i === at ? 'now' : i < at ? 'past' : ''} />)}</div>
+      <div className="setup-mid"><div key={at} className="setup-card">{at !== 6 && <><Seal look={lookFor(set.looks, null)} size={at === 0 ? 116 : 84} busy={busy} /><h1>{TITLES[at]}</h1><p className="lead">{LEADS[at]}</p></>}
+        {at === 0 && <><div className="pair"><input className="field" autoFocus placeholder="Your name" aria-label="Your name" value={name} onChange={(e) => setName(e.target.value)} /><input className="field short" placeholder={auto || 'Initials'} aria-label="Your initials" maxLength={4} value={initials} onChange={(e) => setInitials(e.target.value)} /></div><PersonPicker look={lookFor(set.looks, null)} onPick={(l) => void act(() => api.setLook({ workspace: 'chief', look: l }))} /></>}
+        {at === 1 && <div className="lines">{(tools ?? []).map((t) => <div key={t.id} className="line"><span className="grow"><strong>{t.label}</strong><small>{t.detail}</small>{!t.ok && <small>To add it, paste this into Terminal: <code>{t.fix}</code></small>}</span>{t.ok ? <span className="tickmark"><Icon name="check" size={18} /></span> : <button className="quiet" onClick={() => void navigator.clipboard.writeText(t.fix!)}>Copy</button>}</div>)}{!tools && <p className="empty">Looking</p>}{tools?.some((t) => !t.ok) && <button className="secondary" onClick={look}>Check again</button>}</div>}
+        {at === 2 && (login ? <div className="line"><span className="grow"><strong>Signed in as {login}</strong><small>Your password never touches this app</small></span><span className="tickmark"><Icon name="check" size={18} /></span></div> : login === undefined ? <p className="empty">Checking</p> : code ? <div className="code"><p>Type this code on the GitHub page</p><output>{code}</output><button className="primary" onClick={() => { void navigator.clipboard.writeText(code); void act(() => api.openExternal({ url: 'https://github.com/login/device' })) }}>Copy it and open GitHub</button><p className="help">This page updates by itself when you finish.</p></div> : <button className="primary" disabled={busy} onClick={() => work(async () => setLogin((await api.githubSignIn()).login))}>Sign in to GitHub</button>)}
+        {at === 3 && <><div className="two"><button aria-pressed={mode === 'join'} onClick={() => setMode('join')}><strong>We already have one</strong><small>I have a link from my company</small></button><button aria-pressed={mode === 'new'} onClick={() => setMode('new')}><strong>Start a new one</strong><small>One person does this, once</small></button></div>
+          {mode === 'join' ? <form className="pair" onSubmit={(e) => { e.preventDefault(); work(async () => setRepo(await api.checkRepo({ link }))) }}><input className="field" placeholder="github.com/company/knowledge-base" aria-label="Your company's GitHub link" value={link} onChange={(e) => { setLink(e.target.value); setRepo(null) }} /><button className="secondary" disabled={!link.trim() || busy}>{busy ? 'Looking' : 'Find it'}</button></form>
+            : <div className="stack"><input className="field" placeholder="Company name" aria-label="Company name" value={company} onChange={(e) => setCompany(e.target.value)} /><input className="field" placeholder="Co-founder's name, if there is one" aria-label="Co-founder's name" value={second} onChange={(e) => setSecond(e.target.value)} /><label className="tick"><input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} /><span>Let anyone on the internet read it. Leave this off for real company information.</span></label>{company.trim().length > 1 && <p className="help">This creates {login}/{repoName} on GitHub.</p>}</div>}
+          {mode === 'join' && repo && <div className={repo.ok ? 'notice good' : 'notice'} role="status">{repo.message}{repo.ok && <small>Your folder will be {repo.folder}</small>}</div>}</>}
+        {at === 4 && <><div className="lines">{steps.map((l) => <div key={l.id} className={`line ${l.state}`}><span className="grow"><strong>{l.label}</strong>{l.detail && <small>{l.detail}</small>}</span>{l.state === 'working' ? <span className="spin" aria-label="Working" /> : l.state === 'done' ? <span className="tickmark"><Icon name="check" size={18} /></span> : null}</div>)}</div>{!busy && !done && <button className="secondary" onClick={mode === 'join' ? prepare : () => setAt(3)}>{mode === 'join' ? 'Try again' : 'Go back'}</button>}</>}
+        {at === 5 && (s.hasKey ? <div className="line"><span className="grow"><strong>Your key works</strong><small>Stored in this Mac's Keychain</small></span><span className="tickmark"><Icon name="check" size={18} /></span></div> : <KeyForm onDone={() => setAt(6)} />)}
+        {at === 6 && <Builder onDone={() => setAt(7)} onLater={() => setAt(7)} />}
+        {at === 7 && <><div className="spaces">{s.workspaces.map((w) => <div key={w.id}><Seal look={lookFor(set.looks, w)} size={56} /><span>{w.name}</span></div>)}</div><p className="help center">Your first daily brief will be here tomorrow at 7 a.m. Leave your Mac on with the app open, or it is written when you next open it.</p><PhonePair /></>}
+      </div></div>
+      {at !== 6 && <div className="setup-foot"><button className="quiet" style={{ visibility: at ? 'visible' : 'hidden' }} disabled={busy} onClick={() => setAt(at === 5 ? 3 : at - 1)}>Back</button>{at === 5 && !s.hasKey ? <button className="quiet" onClick={() => setAt(6)}>Do this later</button> : <button className="primary big" disabled={!can || busy} onClick={next}>{at === 7 ? 'Open the app' : 'Continue'}</button>}</div>}
+    </main>
+  )
+}

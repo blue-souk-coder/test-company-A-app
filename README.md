@@ -1,3 +1,54 @@
-# Test Company A: Desktop app
+# Knowledge Base: desktop app
 
-Knowledge Base desktop app (macOS first). Work in progress on the build branch.
+One Chief of Staff for your company, on your Mac and your iPhone. It reads the [Knowledge Base](https://github.com/blue-souk-coder/test-company-A-KB), answers from it, and drafts new pages. Nothing is saved until a person presses **Approve and save**.
+
+The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
+
+## Install
+
+1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
+2. Open the `.dmg` and drag the app into Applications.
+3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
+4. Follow the eight steps. You need a GitHub account with access to the Knowledge Base, and your company's Claude API key.
+
+## Workspaces
+
+Setup asks for a paragraph about your company and one about your work. Claude recommends 3 to 5 workspaces, you keep the ones you want, and you go through each before it is created. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+
+The tour runs the first time you open the app. Replay it from **Help** or Settings.
+
+## On your iPhone
+
+Open Settings, choose **Connect an iPhone**, and scan the code with the Camera app. Then tap Share and **Add to Home Screen**. The phone talks to your Mac over your own Wi-Fi, so the Mac needs to be awake with the app open. Messages between them are encrypted. Phone access is off until you turn it on, and any phone can be removed.
+
+## How saving works
+
+| Step | Who | What happens |
+| --- | --- | --- |
+| Draft | Chief of Staff | Writes pages in a separate working copy. It has no tool that can commit, push or merge. |
+| Check | The app | Runs the Knowledge Base's own checks and shows what is wrong. |
+| Approve | You | The app saves exactly what you were shown. If the draft changed since, it asks you to look again. |
+| Final checks | GitHub | The pull request merges by itself once checks pass. |
+
+Changes to the rulebook, policies or workspaces need a second confirmation and wait on GitHub for both founders. They never merge by themselves.
+
+## Good to know
+
+- The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Advanced.
+- The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
+- Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
+- The Knowledge Base syncs when the app opens, and at 6 a.m. and 6 p.m. A sync also sends anything you approved while offline. Change the times in Settings.
+- The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
+- Dictation is the Mac's own. It has to be turned on in System Settings, Keyboard.
+- Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
+
+## For developers
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the app from source |
+| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Expects the Knowledge Base in `../test-company-A-KB`, or set `KB_REPO` |
+| `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome |
+| `npm run dist` | Builds the installer |
+
+`src/main/approvals.ts` is the only file that commits, pushes or opens a pull request during normal use. `src/main/setup.ts` does so once, when someone starts a new company. `tests/gate.test.ts` fails if the chat code can reach either path.

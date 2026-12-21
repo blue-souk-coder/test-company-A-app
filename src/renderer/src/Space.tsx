@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import type { Recurring, SavePrompts, Workspace } from '../../shared/types'
+import { FOLDER, Sheet } from './Panels'
+import { LookPicker } from './Settings'
+import { Seal } from './Seal'
+import { useStore } from './store'
+
+const TABS = { about: 'About', principles: 'Guiding principles', tasks: 'Recurring tasks', sees: 'What it can see', saving: 'Saving finished work', advanced: 'Advanced' }
+const NEW: Omit<Workspace, 'id'> = { name: '', purpose: '', symbol: 'compass', stone: 'slate', members: ['everyone'], reads: ['operations/'], always: [], never: [], recurring: [], save_prompts: 'when-finished', notes: '' }
+const lines = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean)
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+export function SpaceEditor({ id }: { id: string | null }) {
+  const { s, api, act, show } = useStore()
+  const { id: _id, mine, ...found } = s.workspaces.find((w) => w.id === id) ?? { id: '', mine: false, ...NEW }
+  const [w, setW] = useState(found), [tab, setTab] = useState<keyof typeof TABS>('about'), [always, setAlways] = useState(found.always.join('\n')), [never, setNever] = useState(found.never.join('\n')), [members, setMembers] = useState(found.members.join(', ')), [busy, setBusy] = useState(false), [sure, setSure] = useState(false)
+  const set = (p: Partial<typeof w>) => setW({ ...w, ...p }), task = (i: number, p: Partial<Recurring>) => set({ recurring: w.recurring.map((r, n) => (n === i ? { ...r, ...p } : r)) })
+  const made = () => ({ ...w, always: lines(always), never: lines(never), members: members.split(',').map((m) => m.trim()).filter(Boolean) })
+  const keep = () => { setBusy(true); void act(async () => { await api.saveMine({ id: id!, workspace: made() }); show({ kind: 'settings' }) }).finally(() => setBusy(false)) }
+  const save = () => { setBusy(true); void act(async () => { const p = await api.saveWorkspace({ id: mine ? null : id, workspace: made() }); show({ kind: 'review', id: p.id }) }).finally(() => setBusy(false)) }
+  return <Sheet wide title={id ? 'Workspace' : 'New workspace'} foot={<><button className="quiet" onClick={() => show({ kind: 'settings' })}>Cancel</button>{mine && <><button className="quiet" disabled={busy} onClick={() => (sure ? void act(async () => { await api.removeMine({ id: id! }); show({ kind: 'settings' }) }) : setSure(true))}>{sure ? 'Delete for good' : 'Delete'}</button><button className="secondary" disabled={busy} onClick={save}>Share with team</button></>}<button className="primary" disabled={!w.name.trim() || !w.purpose.trim() || !w.reads.length || busy} onClick={mine ? keep : save}>{busy ? 'Preparing' : mine ? 'Save' : 'Look it over'}</button></>}>
+    <div className="space-top"><Seal look={w} size={76} /><div><h1>{w.name || 'New workspace'}</h1><p>{w.purpose || 'One area of work, set up for the whole team.'}</p></div></div>
+    <div className="tabs" role="tablist">{Object.entries(TABS).map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => setTab(k as typeof tab)}>{t}</button>)}</div>
+    <div className="stack" role="tabpanel">
+      {tab === 'about' && <><label>Name<input className="field" maxLength={40} value={w.name} onChange={(e) => set({ name: e.target.value })} /></label><label>What it is for, in one line<textarea className="field" rows={2} maxLength={240} value={w.purpose} onChange={(e) => set({ purpose: e.target.value })} /></label><LookPicker shared look={w} onPick={(l) => set(l)} /></>}
+      {tab === 'principles' && <><p className="help">One per line. Your Chief of Staff follows these every time, in this workspace.</p><label>Always<textarea className="field" rows={5} value={always} onChange={(e) => setAlways(e.target.value)} placeholder="Show where each figure came from." /></label><label>Never<textarea className="field" rows={4} value={never} onChange={(e) => setNever(e.target.value)} placeholder="Guess at a missing number." /></label></>}
+      {tab === 'tasks' && <><p className="help">Work that starts by itself. Results wait for you and nothing is saved without approval. Choose which Mac runs them in Settings, under Advanced.</p>
+        {w.recurring.map((r, i) => <div key={i} className="task"><label>Name<input className="field" value={r.name} onChange={(e) => task(i, { name: e.target.value })} /></label><div className="pair">
+          <select className="field" aria-label="How often" value={r.every} onChange={(e) => { const every = e.target.value as Recurring['every']; task(i, { every, on_day: every === 'weekly' ? 'monday' : every === 'monthly' ? '1' : undefined }) }}><option value="day">Every day</option><option value="weekday">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select>
+          {r.every === 'weekly' && <select className="field" aria-label="Day" value={r.on_day} onChange={(e) => task(i, { on_day: e.target.value })}>{DAYS.map((d) => <option key={d} value={d.toLowerCase()}>{d}</option>)}</select>}
+          {r.every === 'monthly' && <select className="field" aria-label="Day of the month" value={r.on_day} onChange={(e) => task(i, { on_day: e.target.value })}>{Array.from({ length: 31 }, (_, d) => <option key={d}>{d + 1}</option>)}</select>}
+          <input className="field" type="time" aria-label="Time" value={r.at} onChange={(e) => task(i, { at: e.target.value })} /></div><label>What to do<textarea className="field" rows={2} value={r.ask} onChange={(e) => task(i, { ask: e.target.value })} /></label>
+          <div className="switch"><label className="tick"><input type="checkbox" checked={r.enabled} onChange={(e) => task(i, { enabled: e.target.checked })} /><span>On</span></label><button className="quiet" onClick={() => set({ recurring: w.recurring.filter((_, n) => n !== i) })}>Remove</button></div></div>)}
+        <button className="secondary" onClick={() => set({ recurring: [...w.recurring, { name: '', every: 'weekly', on_day: 'monday', at: '09:00', enabled: true, ask: '' }] })}>Add a recurring task</button></>}
+      {tab === 'sees' && <><p className="help">A smaller view gives sharper answers. This is for focus, not secrecy: everyone here has the whole Knowledge Base. Private records are always off.</p><div className="chips">{Object.entries(FOLDER).filter(([k]) => !['docs', 'archive', '.claude'].includes(k)).map(([k, t]) => { const on = w.reads.includes(`${k}/`); return <button key={k} aria-pressed={on} onClick={() => set({ reads: on ? w.reads.filter((x) => x !== `${k}/`) : [...w.reads, `${k}/`] })}>{t}</button> })}</div><label>Who it is for<input className="field" value={members} onChange={(e) => setMembers(e.target.value)} /></label><p className="help">Write "everyone", or full names separated by commas.</p></>}
+      {tab === 'saving' && <div className="options">{([['when-finished', 'Ask when something is finished', 'One quiet question under the finished work. Not now means not now.'], ['end-of-chat', 'Ask when I start a new chat', 'Finished work is gathered into one question.'], ['never', 'Never ask', 'You can still ask to save anything.']] as [SavePrompts, string, string][]).map(([v, t, d]) => <button key={v} aria-pressed={w.save_prompts === v} onClick={() => set({ save_prompts: v })}><strong>{t}</strong><small>{d}</small></button>)}</div>}
+      {tab === 'advanced' && <label>Extra instructions<textarea className="field mono" rows={10} value={w.notes} onChange={(e) => set({ notes: e.target.value })} /></label>}
+    </div></Sheet>
+}

@@ -1,0 +1,93 @@
+import { execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const KB = resolve(process.env.KB_REPO ?? join(import.meta.dirname, '../../test-company-A-KB'))
+export const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+/** Stands in for the GitHub command. "Merging" squashes the branch into main, as GitHub would. */
+const GH = `#!/usr/bin/env node
+const { execFileSync } = require('node:child_process'), fs = require('node:fs')
+const a = process.argv.slice(2), W = process.env.TCA_WORLD || __dirname + '/..', O = W + '/origin.git', LOG = W + '/gh.log', PRS = W + '/prs.json'
+fs.appendFileSync(LOG, JSON.stringify(a) + '\\n')
+const git = (...x) => execFileSync('git', x, { cwd: O, encoding: 'utf8' }).trim()
+const prs = fs.existsSync(PRS) ? JSON.parse(fs.readFileSync(PRS)) : []
+const at = (n) => a[a.indexOf(n) + 1]
+const [x, y] = a
+if (x === '--version') console.log('gh test')
+else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')
+else if (x === 'api' && y.includes('/branches/main')) console.log('true')
+else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
+else if (x === 'pr' && y === 'checks') console.log(3)
+else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN' })) }
+else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet', O, a[3]])
+else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
+else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', 'main', '-m', p.title); git('update-ref', 'refs/heads/main', c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
+else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: [] })) }
+`
+
+export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
+export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: unknown } }) => Block[]
+
+/** Stands in for the Claude API, streaming the same events. */
+export async function fakeClaude(script: Script) {
+  const seen: Parameters<Script>[0][] = []
+  let n = 0
+  const server = createServer((req, res) => {
+    if (req.method === 'GET') { const ok = !/wrong|undefined/.test(String(req.headers.authorization)); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: 'claude-sonnet-5-5', type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
+    let raw = ''
+    req.on('data', (d) => { raw += d })
+    req.on('end', async () => {
+      const body = JSON.parse(raw); seen.push(body)
+      const blocks = script(body)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      const send = (type: string, v: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...v })}\n\n`)
+      send('message_start', { message: { id: `msg_${++n}`, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 1 } } })
+      for (const [index, b] of blocks.entries()) {
+        if (b.type === 'text') {
+          send('content_block_start', { index, content_block: { type: 'text', text: '' } })
+          for (const word of b.text.match(/\S+\s*/g) ?? []) { send('content_block_delta', { index, delta: { type: 'text_delta', text: word } }); if (process.env.TCA_SLOW) await new Promise((r) => setTimeout(r, 12)) }
+        } else {
+          send('content_block_start', { index, content_block: { type: 'tool_use', id: `toolu_${n}_${index}`, name: b.name, input: {} } })
+          send('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } })
+        }
+        send('content_block_stop', { index })
+      }
+      send('message_delta', { delta: { stop_reason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 50 } })
+      send('message_stop', {})
+      res.end()
+    })
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() }
+}
+
+/** A company with three shared workspaces, or none, whatever the Knowledge Base beside us holds today. */
+export function makeWorld({ shared = true } = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))
+  const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
+  for (const d of [bin, home, data]) mkdirSync(d)
+  execFileSync('git', ['clone', '--quiet', '--bare', KB, origin])
+  const tip = git(KB, 'rev-parse', process.env.KB_REF ?? 'HEAD')
+  git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+  const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
+  git(dir, 'clone', '--quiet', origin, prep); mkdirSync(spaces, { recursive: true })
+  for (const f of readdirSync(spaces)) if (f !== 'README.md') rmSync(join(spaces, f))
+  if (shared) cpSync(join(import.meta.dirname, 'fixtures/workspaces'), spaces, { recursive: true })
+  git(prep, 'add', '-A'); git(prep, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'Workspaces for the test'); git(prep, 'push', '--quiet', 'origin', 'HEAD:main')
+  writeFileSync(join(bin, 'gh'), GH, { mode: 0o755 })
+  const PATH = `${bin}:${process.env.PATH}`
+  process.env.TCA_TEST_PATH = PATH; process.env.TCA_TEST_HOME = home; process.env.TCA_WORLD = dir
+  const clone = (name = 'test-company-A-KB') => {
+    const to = join(home, name)
+    git(dir, 'clone', '--quiet', origin, to)
+    if (existsSync(join(KB, '.venv'))) symlinkSync(join(KB, '.venv'), join(to, '.venv'))
+    git(to, 'config', 'core.hooksPath', '.githooks')
+    return to
+  }
+  return { dir, origin, home, data, PATH, clone, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
