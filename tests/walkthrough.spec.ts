@@ -80,7 +80,8 @@ test('first open on the Mac, then the iPhone', async () => {
     await mac.getByRole('button', { name: 'Continue' }).click()
     await shot(mac, 'mac-setup-key'); await mac.getByLabel("Your Company's Claude API Key").fill('this-key-is-the-wrong-one'); await mac.getByRole('button', { name: 'Check and store it' }).click()
     await expect(mac.getByText('was not accepted')).toBeVisible()
-    await mac.getByLabel("Your Company's Claude API Key").fill('a-stand-in-key-for-the-test'); await mac.getByRole('button', { name: 'Check and store it' }).click()
+    await mac.getByLabel("Your Company's Claude API Key").fill('an-organization-stand-in-key'); await mac.getByRole('button', { name: 'Check and store it' }).click()
+    await expect(mac.getByText('It covers your whole organization')).toBeVisible(); await shot(mac, 'mac-setup-key-workspace'); await mac.getByLabel('Workspace ID').fill('wrkspc_01AbCdEfGh'); await mac.getByRole('button', { name: 'Check and store it' }).click()
     // Two paragraphs become recommended workspaces
     await expect(mac.getByRole('heading', { name: 'About your company' })).toBeVisible(); await mac.getByLabel('About your company').fill('We are four people who sell handmade rugs online to homeowners and designers.'); await expect(mac.getByRole('button', { name: 'Dictate' })).toBeVisible(); await shot(mac, 'mac-about-company'); await mac.getByRole('button', { name: 'Next', exact: true }).click()
     await mac.getByLabel('About your work').fill('I run operations and finance. I write the investor update, prepare proposals, and watch our runway in QuickBooks. Orders come through Shopify.'); await shot(mac, 'mac-about-work'); await mac.getByRole('button', { name: 'Recommend my workspaces' }).click()

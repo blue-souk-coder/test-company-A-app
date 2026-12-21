@@ -21,7 +21,7 @@ type Saved = ChatView & {
   messages: Anthropic.Beta.BetaMessageParam[]; prompts: SavePrompts
 }
 type Deps = {
-  dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null
+  dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null; space: () => string | null
   workspaces: () => Workspace[]; proposals: Proposals; emit: (e: AppEvent) => void; baseURL?: string
 }
 
@@ -119,7 +119,7 @@ export class Chats {
     this.running.set(c.id, stop)
     let partial = ''
     try {
-      const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
+      const client = connect(key, this.d.space(), this.d.baseURL)
       const allowed = new Set(c.tools)
       let retries = 0
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -225,7 +225,7 @@ export class Chats {
     const key = this.d.key(), s = this.d.settings()
     if (!key) throw new Error('Add your Claude key in Settings first.')
     if (this.spent() >= s.monthlyLimit) throw new Error('This month\'s spending limit has been reached. You can raise it in Settings.')
-    const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
+    const client = connect(key, this.d.space(), this.d.baseURL)
     try {
       const m = await client.beta.messages.stream({
         model: MODEL, max_tokens: 4000, system: DESCRIBE, thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
@@ -244,7 +244,7 @@ export class Chats {
     if (!key) return { drafts: plain(), ai: false, note: 'These are simple starting points, because Claude is not connected yet.' }
     if (this.spent() >= s.monthlyLimit) return { drafts: plain(), ai: false, note: 'These are simple starting points, because this month\'s spending limit has been reached.' }
     try {
-      const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
+      const client = connect(key, this.d.space(), this.d.baseURL)
       const m = await client.beta.messages.stream({
         model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'low', format: FORMAT },
         messages: [{ role: 'user', content: `<company>\n${ask.company}\n</company>\n\n<work>\n${ask.work}\n</work>` }],
@@ -259,16 +259,25 @@ export class Chats {
   }
 }
 
+/** A key that covers a whole organization has to name one of its workspaces with every request. */
+const connect = (key: string, space: string | null, baseURL?: string, maxRetries = 2) => new Anthropic({ apiKey: key, authToken: null, maxRetries, baseURL: baseURL ?? CLAUDE, ...(space ? { defaultHeaders: { 'anthropic-workspace-id': space } } : {}) })
+const reason = (e: InstanceType<typeof Anthropic.APIError>) => { const m = (e.error as { error?: { message?: unknown } } | undefined)?.error?.message; return typeof m === 'string' ? m.replace(/\s+/g, ' ').trim().slice(0, 240) : '' }
+const unscoped = (e: unknown) => e instanceof Anthropic.BadRequestError && /not scoped to a workspace/i.test(reason(e))
+
 export function explain(e: unknown): string {
+  if (unscoped(e)) return 'This Claude key covers your whole organization, so it also needs a workspace ID. Add the key again in Settings.'
+  if (e instanceof Anthropic.BadRequestError && /workspace-id header must be/i.test(e.message)) return 'That is not a valid workspace ID. It starts with wrkspc_.'
+  if (e instanceof Anthropic.NotFoundError && /^workspace /i.test(reason(e))) return 'This key cannot use that workspace. Check the workspace ID.'
   if (e instanceof Anthropic.AuthenticationError) return 'Your Claude key was not accepted. Check it in Settings.'
   if (e instanceof Anthropic.PermissionDeniedError) return 'This Claude key does not have access to the model.'
   if (e instanceof Anthropic.RateLimitError) return 'Claude is busy right now. Wait a minute and try again.'
   if (e instanceof Anthropic.APIConnectionError) return 'No connection to Claude. Check the internet and try again.'
-  if (e instanceof Anthropic.BadRequestError && /credit|billing/i.test(e.message)) return 'Your Claude account needs credit. Add some at console.anthropic.com.'
+  if (e instanceof Anthropic.BadRequestError && /credit|billing/i.test(e.message)) return 'Your Claude account needs credit. Add some at platform.claude.com.'
+  if (e instanceof Anthropic.BadRequestError && reason(e)) return `Claude turned this down: ${reason(e)}`
   if (e instanceof Anthropic.APIError) return `Claude could not answer (${e.status ?? 'no status'}). Try again in a moment.`
   return `Something went wrong: ${(e as Error).message}`
 }
-export async function testKey(key: string, baseURL?: string) {
-  const client = new Anthropic({ apiKey: key, authToken: null, maxRetries: 1, baseURL: baseURL ?? CLAUDE })
-  try { await client.models.retrieve(MODEL) } catch (e) { throw new Error(explain(e)) }
+/** Checks a key. Says so when it also needs a workspace, so the person can be asked for one. */
+export async function testKey(key: string, baseURL?: string, space: string | null = null): Promise<{ needsWorkspace: boolean }> {
+  try { await connect(key, space, baseURL, 1).models.retrieve(MODEL); return { needsWorkspace: false } } catch (e) { if (!space && unscoped(e)) return { needsWorkspace: true }; throw new Error(explain(e)) }
 }

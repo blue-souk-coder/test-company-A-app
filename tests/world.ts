@@ -37,6 +37,7 @@ export async function fakeClaude(script: Script) {
   const seen: Parameters<Script>[0][] = []
   let n = 0
   const server = createServer((req, res) => {
+    if (req.method === 'GET' && /organization/.test(String(req.headers.authorization)) && !req.headers['anthropic-workspace-id']) return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.' } }))
     if (req.method === 'GET') { const ok = !/wrong|undefined/.test(String(req.headers.authorization)); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: 'claude-sonnet-5-5', type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
     let raw = ''
     req.on('data', (d) => { raw += d })
