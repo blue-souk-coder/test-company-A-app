@@ -43,7 +43,11 @@ export function base(c: CanvasRenderingContext2D, w: number, h: number, m: numbe
     // The walls carry contour lines too
     c.strokeStyle = LINE; c.lineWidth = thick * 0.38
     for (let i = 1; i < 14; i++) { const y = y0 + i * 0.09, half = y < y1 ? HALF : HALF * (y2 - y) / (y2 - y1); if (half < 0.06) break; c.globalAlpha = shown * 0.2; path([[-half, y, DEEP], [half, y, DEEP]], false); c.stroke() }
-    const door: P[] = [[-0.19, y0, DEEP], [0.19, y0, DEEP], [0.19, y0 + 0.33, DEEP], [0, y0 + 0.51, DEEP], [-0.19, y0 + 0.33, DEEP]], [dx, dy] = put([0, y0 + 0.26, DEEP]), [, d0] = put([0, y0 + 0.51, DEEP]), glow = c.createRadialGradient(dx, dy, 0, dx, dy, size * 0.62)
+    // As in the logo: two pages meet at the spine, one in light and one in shade, and part into a tall doorway
+    path([[0, y0, DEEP], [HALF, y0, DEEP], [HALF, y1, DEEP], [0, y2, DEEP]]); c.globalAlpha = shown * 0.34; c.fillStyle = '#080706'; c.fill()
+    const TALL = 0.7, arch = Array.from({ length: 13 }, (_, i): P => [0.135 * (1 - (i / 12) ** 1.9), y0 + TALL * i / 12, DEEP]), door: P[] = [...arch, ...arch.slice(0, -1).reverse().map(([x, y, z]): P => [-x, y, z])]
+    path([[0, y0 + TALL, DEEP], [0, y2, DEEP]], false); c.globalAlpha = shown * 0.5; c.strokeStyle = LINE; c.lineWidth = thick * 0.5; c.stroke()
+    const [dx, dy] = put([0, y0 + 0.26, DEEP]), [, d0] = put([0, y0 + TALL, DEEP]), glow = c.createRadialGradient(dx, dy, 0, dx, dy, size * 0.62)
     glow.addColorStop(0, 'rgba(242,181,101,.55)'); glow.addColorStop(1, 'rgba(242,181,101,0)'); path(front); c.save(); c.clip(); c.globalAlpha = shown * night; c.fillStyle = glow; c.fillRect(dx - size, dy - size, size * 2, size * 2); c.restore()
     const lit = c.createLinearGradient(0, d0, 0, fb); lit.addColorStop(0, '#FFF3DC'); lit.addColorStop(1, '#F2B565')
     path(door); c.globalAlpha = shown * (0.35 + 0.65 * night); c.fillStyle = lit; c.fill()
