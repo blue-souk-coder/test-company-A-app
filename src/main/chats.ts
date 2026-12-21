@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, SavePrompts, Settings, SyncState, Workspace } from '../shared/types'
 import type { Proposals } from './kb/proposals'
 import { loadChief } from './kb/repo'
-import { FORMAT, plain, SYSTEM, toDrafts, type Ask, type Draft } from './suggest'
+import { DESCRIBE, described, FORMAT, plain, SYSTEM, toDrafts, type Ask, type Describe, type Draft } from './suggest'
 import { JsonFile } from './store'
 import { runTool, toolDefs } from './tools'
 
@@ -220,6 +220,24 @@ export class Chats {
     return cost
   }
 
+  /** Writes a workspace's description again from what it does now. Saves nothing. */
+  async describe(w: Describe): Promise<{ about: string }> {
+    const key = this.d.key(), s = this.d.settings()
+    if (!key) throw new Error('Add your Claude key in Settings first.')
+    if (this.spent() >= s.monthlyLimit) throw new Error('This month\'s spending limit has been reached. You can raise it in Settings.')
+    const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
+    try {
+      const m = await client.beta.messages.stream({
+        model: MODEL, max_tokens: 4000, system: DESCRIBE, thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: `<company>\n${s.about.company}\n</company>\n\n<work>\n${s.about.work}\n</work>\n\n<workspace>\n${JSON.stringify(w, null, 1)}\n</workspace>\n\nWrite the description.` }],
+        ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 60_000 }).finalMessage()
+      this.charge(m.usage)
+      if (m.stop_reason !== 'end_turn') throw new Error('The description did not come through. Try again.')
+      return { about: described(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')) }
+    } catch (e) { throw e instanceof Anthropic.APIError ? new Error(explain(e)) : e }
+  }
+
   /** Drafts workspaces from a few words about someone's work. Creates nothing. */
   async suggest(ask: Ask): Promise<{ drafts: Draft[]; ai: boolean; note?: string }> {
     const key = this.d.key(), s = this.d.settings()
@@ -234,7 +252,7 @@ export class Chats {
       } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
       this.charge(m.usage)
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
-      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')), ai: true }
+      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), `${ask.company}\n${ask.work}`), ai: true }
     } catch (e) {
       return { drafts: plain(), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} These are simple starting points you can edit.` }
     }

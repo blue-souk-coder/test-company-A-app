@@ -59,7 +59,7 @@ export function Intro({ onDone, look }: { onDone: () => void; look: Look }) {
     <div className={`intro${meet ? ' meeting' : ''}${leaving ? ' leaving' : ''}`}><div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
       {meet ? <div className="meet"><Seal look={look} size={104} /><h1>Meet your Chief of Staff</h1><p className="meet-lead">One place to ask, and one assistant who knows your whole company.</p>
         <ul>{DOES.map(([title, text]) => <li key={title}><strong>{title}</strong><span>{text}</span></li>)}</ul><button className="primary big" autoFocus onClick={leave}>Get started</button></div>
-        : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}><h1>{LINES[line]}</h1></div>}</div>
+        : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}><h1>{LINES[line]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
           <div className="intro-foot">{line === 2 ? <button className="primary big" onClick={() => setMeet(true)}>Continue</button> : <button className="quiet" onClick={() => setMeet(true)}>Skip</button>}</div></>}
     </div>
   )

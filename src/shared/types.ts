@@ -68,6 +68,7 @@ export type Api = {
   briefNow(): Promise<ChatView>
   /** Starts the Mac's own dictation in the field that has the cursor. */
   dictate(): Promise<void>
+  describe(p: { name: string; purpose: string; about: string; tools: string[]; items: string[]; watch: string[] }): Promise<{ about: string }>
   addMine(p: { workspaces: Omit<Workspace, 'id'>[] }): Promise<void>
   saveMine(p: { id: string; workspace: Omit<Workspace, 'id'> }): Promise<void>
   removeMine(p: { id: string }): Promise<void>

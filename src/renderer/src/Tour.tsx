@@ -71,6 +71,7 @@ const TOPICS: [string, string][] = [
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
   ['The answer is wrong. What now?', 'Say what is wrong and ask it to check the page. If the page itself is out of date, ask it to draft a correction, then approve that.'],
   ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe your work. You get recommendations, and go through each one before it is created.'],
+  ['Can I change a workspace later?', 'Yes, all of it. Open the workspace and choose Workspace settings. Change its name, description, documents and rules, or have the description written again.'],
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved pages are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]

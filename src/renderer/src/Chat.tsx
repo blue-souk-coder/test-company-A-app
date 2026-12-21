@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { requests } from '../../shared/notes'
+import { about, requests, tools } from '../../shared/notes'
 import type { ChatItem } from '../../shared/types'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
@@ -20,7 +20,9 @@ export function Chat() {
     <div className="hello">
       <Seal look={look} size={phone ? 104 : 120} />
       <h1>{workspace ? workspace.name : `${greeting()}${s.settings.name ? `, ${s.settings.name.split(' ')[0]}` : ''}`}</h1>
-      <p>{workspace ? workspace.purpose : 'How can I help?'}</p>
+      <p className={workspace ? 'about' : undefined}>{workspace ? about(workspace.notes) || workspace.purpose : 'How can I help?'}</p>
+      {workspace && tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>}
+      {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
@@ -84,7 +86,7 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (!(await send(text))) setDraft(text); setSending(false) }
   return (
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
-      <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name.toLowerCase()}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
+      <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} />
       {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
