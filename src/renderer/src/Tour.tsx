@@ -58,7 +58,7 @@ export function Tour({ onDone }: { onDone: () => void }) {
     <div ref={card} tabIndex={-1} className="tour-card" style={{ left, top }}><div key={n} className="tour-in"><p className="meta" aria-live="polite">{n + 1} of {steps.length}</p><h2>{step.title}</h2><p>{step.body}</p>{step.show}
       {last && (s.hasKey ? <div className="ideas left">{['What is in our Knowledge Base?', 'What can you help me with?', 'Help me write down a decision'].map((q) => <button key={q} onClick={() => { onDone(); void send(q) }}>{q}</button>)}</div> : <p className="help">Connect Claude in Settings on your Mac first. Then you can ask your first question.</p>)}</div>
       <div className="bar-line"><i style={{ width: `${((n + 1) / steps.length) * 100}%` }} /></div>
-      <div className="actions">{n ? <button className="quiet" onClick={() => setN(n - 1)}>Back</button> : <button className="quiet" onClick={onDone}>Skip</button>}<span className="grow" /><button className="primary" onClick={() => (last ? onDone() : setN(n + 1))}>{last ? 'Finish' : n ? 'Next' : 'Start'}</button></div></div>
+      <div className="actions">{n > 0 && <button className="quiet" onClick={() => setN(n - 1)}>Back</button>}{!last && <button className="quiet" onClick={onDone}>Skip</button>}<span className="grow" /><button className="primary" onClick={() => (last ? onDone() : setN(n + 1))}>{last ? 'Finish' : n ? 'Next' : 'Start'}</button></div></div>
   </div>
 }
 
@@ -71,6 +71,7 @@ const TOPICS: [string, string][] = [
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
   ['The answer is wrong. What now?', 'Say what is wrong and ask it to check the page. If the page itself is out of date, ask it to draft a correction, then approve that.'],
   ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe your work. You get recommendations, and go through each one before it is created.'],
+  ['Can I change a workspace later?', 'Yes, all of it. Open the workspace and choose Workspace settings. Change its name, description, documents and rules, or have the description written again.'],
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved pages are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]

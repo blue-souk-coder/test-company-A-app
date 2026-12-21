@@ -27,6 +27,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
+  describe: z.object({ name: z.string().max(80), purpose: z.string().max(400), about: z.string().max(2000), tools: z.array(z.string().max(80)).max(20), items: z.array(z.string().max(200)).max(20), watch: z.array(z.string().max(200)).max(20) }),
   suggest: z.object({ company: z.string().trim().min(10).max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
@@ -170,6 +171,7 @@ export class Backend {
       dictate: () => this.o.dictate?.(),
       setLook: (x) => this.set({ looks: { ...this.settings.value.looks, [x!.workspace]: x!.look } }),
       suggest: (x) => this.chats.suggest(x!),
+      describe: (x) => this.chats.describe(x!),
       addMine: (x) => {
         const taken = new Set(this.workspaces().map((w) => w.id.replace(/^my-/, '')))
         for (const w of x!.workspaces) {

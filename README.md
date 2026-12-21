@@ -13,7 +13,7 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 
 ## Workspaces
 
-Setup asks for a paragraph about your company and one about your work. Claude recommends 3 to 5 workspaces, you keep the ones you want, and you go through each before it is created. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+Setup asks for a paragraph about your company and one about your work. Claude recommends 3 to 5 workspaces, you keep the ones you want, and you go through each before it is created. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed, not connected. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
 
 The tour runs the first time you open the app. Replay it from **Help** or Settings.
 

@@ -68,10 +68,11 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
     const w = land.clientWidth, h = land.clientHeight, dpr = Math.min(devicePixelRatio, 2), tall = h > w
     if (!w || !h) return // Nothing to draw on yet, or any more
     for (const el of [land, sky, over]) if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
-    const k = ease((t - 1.6) / 5.4), mix = (a: number, b: number) => a + (b - a) * k, drift = Math.sin(t * 0.09) * 0.35 * k
+    const k = ease((t - 1.6) / 5.4), mix = (a: number, b: number) => a + (b - a) * k, near = ease((t - 6.2) / 5)
+    const drift = Math.sin(t * 0.09) * 0.35 * k * (1 - near) // Ends at zero, so the house settles on the center line
     // Once the view has settled, it closes in on the Base and holds there
-    const near = ease((t - 6.2) / 5), to2 = (a: number, b: number) => a + (b - a) * near
-    const eye: V = [drift, to2(mix(15.5, 3.1), 1.8), to2(mix(-9.6, 2.9), tall ? -1.2 : -1.9)], to: V = [drift * 0.3 * (1 - near), to2(mix(0, 3.7), tall ? 2.1 : 2.55), mix(-12, -14)]
+    const to2 = (a: number, b: number) => a + (b - a) * near
+    const eye: V = [drift, to2(mix(15.5, 3.1), 1.8), to2(mix(-9.6, 2.9), tall ? -1.2 : -1.9)], to: V = [drift * 0.3, to2(mix(0, 3.7), tall ? 2.1 : 2.55), mix(-12, -14)]
     const f = 1 / Math.tan((tall ? 62 : 46) * Math.PI / 360), n = 0.1, z = 70
     gl.viewport(0, 0, land.width, land.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const view = mul([f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], look(eye, to))
