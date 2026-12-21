@@ -1,0 +1,20 @@
+appId: com.papercamel.testcompanya
+productName: Test Company A
+artifactName: Test-Company-A-${version}-${arch}.${ext}
+directories: { output: dist, buildResources: build }
+files: [out/**, package.json]
+electronLanguages: [en]
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.png
+  target: [dmg]
+  identity: '-' # Signed for this Mac only. A public release needs an Apple Developer ID.
+  hardenedRuntime: false
+  extendInfo: { NSLocalNetworkUsageDescription: Lets your own iPhone reach your Chief of Staff on this Mac. }
+dmg: { title: Test Company A }
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+publish: null

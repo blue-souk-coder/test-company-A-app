@@ -46,7 +46,7 @@ describe('the save gate', () => {
       for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) walk(resolve(file, '..', `${to}.ts`))
     }
     walk(resolve('src/main/chats.ts'))
-    expect([...seen].some((f) => f.endsWith('approvals.ts'))).toBe(false)
+    expect([...seen].some((f) => /(approvals|setup|backend)\.ts$/.test(f))).toBe(false)
     for (const f of seen) expect(readFileSync(f, 'utf8')).not.toMatch(/'(commit|push|merge)'|'pr'/)
   })
 

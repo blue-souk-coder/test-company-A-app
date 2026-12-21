@@ -20,11 +20,13 @@ const [x, y] = a
 if (x === '--version') console.log('gh test')
 else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')
 else if (x === 'api' && y.includes('/branches/main')) console.log('true')
+else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
+else if (x === 'pr' && y === 'checks') console.log(3)
 else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN' })) }
 else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet', O, a[3]])
 else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
 else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', 'main', '-m', p.title); git('update-ref', 'refs/heads/main', c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
-else if (x === 'pr' && y === 'view') console.log(JSON.stringify({ state: prs[a[2].split('/').pop() - 1].state, statusCheckRollup: [] }))
+else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: [] })) }
 `
 
 export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
@@ -35,7 +37,7 @@ export async function fakeClaude(script: Script) {
   const seen: Parameters<Script>[0][] = []
   let n = 0
   const server = createServer((req, res) => {
-    if (req.method === 'GET') { const ok = !String(req.headers['x-api-key']).includes('wrong'); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: 'claude-sonnet-5-5', type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
+    if (req.method === 'GET') { const ok = !/wrong|undefined/.test(String(req.headers.authorization)); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: 'claude-sonnet-5-5', type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
     let raw = ''
     req.on('data', (d) => { raw += d })
     req.on('end', async () => {
