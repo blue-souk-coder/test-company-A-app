@@ -11,11 +11,12 @@ export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: L
 }
 
 export function KeyForm({ onDone }: { onDone?: () => void }) {
-  const { api, act } = useStore(), [key, setKey] = useState(''), [busy, setBusy] = useState(false)
-  return <form className="stack key" onSubmit={(e) => { e.preventDefault(); setBusy(true); void act(async () => { await api.setKey({ key: key.trim() }); setKey(''); onDone?.() }).finally(() => setBusy(false)) }}>
+  const { api, act } = useStore(), [key, setKey] = useState(''), [ask, setAsk] = useState(false), [space, setSpace] = useState(''), [busy, setBusy] = useState(false)
+  return <form className="stack key" onSubmit={(e) => { e.preventDefault(); setBusy(true); void act(async () => { const r = await api.setKey({ key: key.trim(), ...(ask && space.trim() ? { space: space.trim() } : {}) }); if (r.needsWorkspace) return setAsk(true); setKey(''); setSpace(''); setAsk(false); onDone?.() }).finally(() => setBusy(false)) }}>
     <label>Your Company's Claude API Key<input className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key here" /></label>
-    <button className="primary" disabled={key.trim().length < 20 || busy}>{busy ? 'Checking' : 'Check and store it'}</button>
-    <p className="help">Use a key from your company's own Claude account, so your company controls the budget. It is kept in this Mac's Keychain and never goes into the Knowledge Base. <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://console.anthropic.com/settings/keys' }))}>Get a key</button></p></form>
+    {ask && <><p className="notice" role="status">Your key is real. It covers your whole organization, so Claude also needs to know which workspace to use.</p><label>Workspace ID<input className="field" autoFocus autoComplete="off" spellCheck={false} value={space} onChange={(e) => setSpace(e.target.value)} placeholder="wrkspc_" /></label><p className="help">Copy it from the ID column on your <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://platform.claude.com/settings/workspaces' }))}>Claude workspaces page</button>. Any one will do, including Default.</p></>}
+    <button className="primary" disabled={key.trim().length < 20 || (ask && !space.trim()) || busy}>{busy ? 'Checking' : 'Check and store it'}</button>
+    <p className="help">Use a key from your company's own Claude account, so your company controls the budget. It is kept in this Mac's Keychain and never goes into the Knowledge Base. <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://platform.claude.com/keys/api-keys' }))}>Get a key</button></p></form>
 }
 
 export function PhonePair() {

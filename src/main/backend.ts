@@ -31,11 +31,12 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   suggest: z.object({ company: z.string().trim().min(10).max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
-  setKey: z.object({ key: z.string().trim().min(20).max(300) }),
+  setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional() }),
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove']), id: id.optional(), useAddress: z.boolean().optional() }),
   openExternal: z.object({ url: z.string().max(2000) })
 }
 
+const WORKSPACE_ID = /^wrkspc_[A-Za-z0-9]+$/
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 export class Backend {
@@ -60,7 +61,7 @@ export class Backend {
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed)
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
-    this.chats = new Chats({ dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
+    this.chats = new Chats({ dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed })
   }
@@ -215,8 +216,15 @@ export class Backend {
       checkRepo: (x) => this.setup.checkRepo(x!.link),
       connect: async (x) => { await this.setup.connect(x!.repo); await this.refresh() },
       createCompany: async (x) => { await this.setup.create(x!); await this.refresh() },
-      setKey: async (x) => { await testKey(x!.key, this.o.baseURL); this.o.secrets.set('claude-key', x!.key); this.emit({ type: 'state' }) },
-      removeKey: () => { this.o.secrets.remove('claude-key'); this.emit({ type: 'state' }) },
+      setKey: async (x) => {
+        const space = x!.space || null
+        if (space && !WORKSPACE_ID.test(space)) throw new Error('That is not a valid workspace ID. It starts with wrkspc_.')
+        const r = await testKey(x!.key, this.o.baseURL, space)
+        if (r.needsWorkspace) return r
+        if (space) this.o.secrets.set('claude-workspace', space); else this.o.secrets.remove('claude-workspace')
+        this.o.secrets.set('claude-key', x!.key); this.emit({ type: 'state' }); return r
+      },
+      removeKey: () => { this.o.secrets.remove('claude-key'); this.o.secrets.remove('claude-workspace'); this.emit({ type: 'state' }) },
       phone: async (x) => {
         const setOn = (on: boolean) => { this.devices.value.on = on; this.devices.save() }
         if (x!.action === 'on') { await this.phone.on(); setOn(true) }

@@ -87,7 +87,7 @@ export type Api = {
   checkRepo(p: { link: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>
   createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void>
-  setKey(p: { key: string }): Promise<void>
+  setKey(p: { key: string; space?: string }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>
   phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>
   openExternal(p: { url: string }): Promise<void>
