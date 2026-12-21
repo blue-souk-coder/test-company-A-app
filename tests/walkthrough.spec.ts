@@ -38,6 +38,8 @@ async function centered(page: Page) {
     const words = document.createRange(); words.selectNodeContents(document.querySelector('.intro-words h1')!.firstChild!)
     return { middle: innerWidth / 2, house: ((left + right + 1) / 2) * (el.clientWidth / el.width), title: box(words.getBoundingClientRect()), button: box(document.querySelector('.intro-foot button')!.getBoundingClientRect()) }
   })
+  const [words, stop] = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.intro-words h1')!.firstChild!); return [[...r.getClientRects()].at(-1)!.bottom, document.querySelector('.intro-words .stop')!.getBoundingClientRect().bottom] })
+  expect(Math.abs(words! - stop!), 'the full stop stays on the last line').toBeLessThan(2)
   console.log('center line', JSON.stringify(at))
   for (const k of ['house', 'title', 'button'] as const) expect(Math.abs(at[k] - at.middle), k).toBeLessThanOrEqual(1)
 }
@@ -103,7 +105,7 @@ test('first open on the Mac, then the iPhone', async () => {
     }
     await tour.getByRole('button', { name: 'Finish' }).click(); await expect(tour).toBeHidden()
     await expect(mac.getByText(/, Casey/)).toBeVisible(); await shot(mac, 'mac-home')
-    await mac.getByRole('button', { name: 'Help', exact: true }).click(); await shot(mac, 'mac-help'); await mac.getByRole('button', { name: 'Take the tour' }).click(); await expect(tour).toBeVisible(); await mac.keyboard.press('Escape'); await expect(tour).toBeHidden()
+    await mac.getByRole('button', { name: 'Help', exact: true }).click(); await shot(mac, 'mac-help'); await mac.getByRole('button', { name: 'Take the tour' }).click(); await expect(tour).toBeVisible(); await mac.keyboard.press('Escape'); await expect(tour).toBeHidden(); await mac.getByRole('button', { name: 'Help', exact: true }).click(); await mac.getByRole('button', { name: 'Take the tour' }).click(); await tour.getByRole('button', { name: 'Start' }).click(); await tour.getByRole('button', { name: 'Skip' }).click(); await expect(tour).toBeHidden()
     await mac.getByRole('button', { name: 'Investor Relations workspace' }).click(); await expect(mac.getByText('Outline this month')).toBeVisible(); await expect(mac.getByText('ready to review before it is due')).toBeVisible(); await expect(mac.getByText('Tools you use: Shopify')).toBeVisible(); await shot(mac, 'mac-workspace')
     await mac.getByRole('textbox', { name: 'Message' }).fill('Why did shipping cost more last month?'); await mac.keyboard.press('Enter')
     await expect(mac.getByText('Shall I keep this in the Knowledge Base?')).toBeVisible({ timeout: 30_000 }); await shot(mac, 'mac-answer')
