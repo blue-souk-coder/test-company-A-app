@@ -9,6 +9,8 @@ import { JsonFile } from './store'
 import { runTool, toolDefs } from './tools'
 
 export const MODEL = 'claude-sonnet-5-5'
+/** Fixed here so nothing in the Mac's environment can send the key elsewhere. */
+const CLAUDE = 'https://api.anthropic.com'
 const PRICE = { input: 2, output: 10, write: 2.5, read: 0.1 }
 const MAX_STEPS = 30
 
@@ -114,7 +116,7 @@ export class Chats {
     this.running.set(c.id, stop)
     let partial = ''
     try {
-      const client = new Anthropic({ apiKey: key, authToken: null, ...(this.d.baseURL ? { baseURL: this.d.baseURL } : {}) })
+      const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
       const allowed = new Set(c.tools)
       let retries = 0
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -223,6 +225,6 @@ export function explain(e: unknown): string {
   return `Something went wrong: ${(e as Error).message}`
 }
 export async function testKey(key: string, baseURL?: string) {
-  const client = new Anthropic({ apiKey: key, authToken: null, maxRetries: 1, ...(baseURL ? { baseURL } : {}) })
+  const client = new Anthropic({ apiKey: key, authToken: null, maxRetries: 1, baseURL: baseURL ?? CLAUDE })
   try { await client.models.retrieve(MODEL) } catch (e) { throw new Error(explain(e)) }
 }

@@ -58,9 +58,9 @@ export class Setup {
     try {
       const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner,viewerPermission'], { timeout: 20_000 })) as { nameWithOwner: string; viewerPermission: string }
       const canSave = ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission)
-      return { ok: true, repo: r.nameWithOwner, folder, canSave, message: canSave ? 'Found it. You can read and save.' : 'Found it. You can read, but an admin needs to give you access to save.' }
+      return { ok: true, repo: r.nameWithOwner, folder: folder.replace(homedir(), '~'), canSave, message: canSave ? 'Found it. You can read and save.' : 'Found it. You can read, but an admin needs to give you access to save.' }
     } catch (e) {
-      const offline = /resolve|network|connect/i.test((e as Error).message)
+      const offline = /resolve host|error connecting|network|timed out/i.test((e as Error).message)
       return { ok: false, repo, folder, canSave: false, message: offline ? 'No connection to GitHub.' : 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
     }
   }
@@ -129,7 +129,7 @@ export class Setup {
       await git('add', '-A')
       await git('-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`, 'commit', '--quiet', '-m', `Set up the ${p.company} Knowledge Base`, '-m', 'Why: first version, made from the template in the desktop app. Source: setup. Downstream: none.')
       await git('push', '--quiet', '-u', 'origin', 'HEAD')
-      const url = (await gh('pr', 'create', '--base', 'main', '--title', `Set up the ${p.company} Knowledge Base`, '--body', `First version, made during setup by ${p.founder}.`)).trim().split('\n').pop()!
+      const url = (await gh('pr', 'create', '--base', 'main', '--head', 'kb/setup/company', '--title', `Set up the ${p.company} Knowledge Base`, '--body', `First version, made during setup by ${p.founder}.`)).trim().split('\n').pop()!
       const rules = { required_status_checks: { strict: true, contexts: ['frontmatter', 'markdownlint', 'links'] }, enforce_admins: true,
         required_pull_request_reviews: { required_approving_review_count: 0 }, restrictions: null, allow_force_pushes: false, allow_deletions: false }
       try {

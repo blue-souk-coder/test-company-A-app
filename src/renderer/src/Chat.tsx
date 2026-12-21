@@ -1,0 +1,94 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ChatItem } from '../../shared/types'
+import { Icon } from './Icon'
+import { lookFor, Stone } from './Stone'
+import { useStore } from './store'
+import { Text } from './Text'
+
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+const IDEAS: Record<string, string[]> = {
+  chief: ['What do we know about shipping?', 'Help me write up a decision', 'Summarize what changed this month'],
+  payroll: ['Prepare the December payroll checklist', 'When are people paid?', 'What needs an answer first?'],
+  'financial-analysis': ['Why did shipping costs rise?', 'Write a short cost report', 'What figures are missing?'],
+  'month-end-close': ['Start the December close checklist', 'What is still open?', 'Who owns each step?']
+}
+
+export function Chat() {
+  const { chat, live, workspace, s, phone, send, show } = useStore()
+  const foot = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true)
+  useLayoutEffect(() => { if (stick.current) foot.current?.scrollIntoView({ block: 'end' }) }, [chat?.items.length, live, chat?.busy])
+  useEffect(() => { stick.current = true }, [chat?.id])
+  const look = lookFor(s.settings.looks, workspace)
+  if (!chat) return (
+    <div className="hello">
+      <Stone look={look} size={phone ? 92 : 104} />
+      <h1>{workspace ? workspace.name : `${greeting()}${s.settings.name ? `, ${s.settings.name.split(' ')[0]}` : ''}`}</h1>
+      <p>{workspace ? workspace.purpose : 'What can I take off your plate?'}</p>
+      {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
+        : <div className="ideas">{(IDEAS[workspace?.id ?? 'chief'] ?? ['What do we already know?', 'Help me start something', 'What is waiting on someone?']).map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
+    </div>
+  )
+  const groups: (ChatItem | { type: 'looked'; list: string[] })[] = []
+  for (const i of chat.items) { const last = groups.at(-1); if (i.type !== 'activity') groups.push(i); else if (last?.type === 'looked') last.list.push(i.text); else groups.push({ type: 'looked', list: [i.text] }) }
+  const end = groups.at(-1), working = chat.busy && !live
+  return (
+    <div className="scroll" ref={box} onScroll={() => { const b = box.current!; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
+      <div className="talk">
+        {groups.map((g, i) => {
+          if (g.type === 'user') return <div key={i} className="mine">{g.text}</div>
+          if (g.type === 'assistant') return <Text key={i}>{g.text}</Text>
+          if (g.type === 'notice') return <div key={i} className="notice" role="status">{g.text}</div>
+          if (g.type === 'looked') return g === end && working ? null : <details key={i} className="looked"><summary>{g.list.length === 1 ? g.list[0] : `Checked ${g.list.length} things`}</summary><ul>{g.list.map((t, n) => <li key={n}>{t}</li>)}</ul></details>
+          if (g.type === 'proposal') return <Draft key={i} id={g.proposalId} />
+          if (g.type === 'deliverable') return <Work key={i} id={g.deliverable.id} />
+          return null
+        })}
+        {live && <Text>{live}</Text>}
+        {working && <div className="working" role="status"><Stone look={look} size={26} busy /><span key={end?.type === 'looked' ? end.list.at(-1) : 'x'}>{end?.type === 'looked' ? end.list.at(-1) : 'Thinking it through'}</span></div>}
+        <div ref={foot} className="foot" />
+      </div>
+    </div>
+  )
+}
+
+/** Finished work, with one quiet question. Saying no is the end of it. */
+function Work({ id }: { id: string }) {
+  const { chat, show, api, act, setChat } = useStore()
+  const d = chat!.items.flatMap((i) => (i.type === 'deliverable' && i.deliverable.id === id ? [i.deliverable] : []))[0]
+  if (!d) return null
+  const answer = (keep: boolean) => void act(async () => setChat(await api.deliverable({ chat: chat!.id, id, keep })))
+  return (
+    <div className="card">
+      <button className="card-top" onClick={() => show({ kind: 'work', id })}><span className="paper"><Icon name="page" size={21} /></span><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Going into the Knowledge Base' : 'Finished'}</small></span><span className="hint">Open</span></button>
+      {d.state === 'asking' && !chat!.busy && <div className="card-ask"><span>Shall I keep this in the Knowledge Base?</span><div><button className="quiet" onClick={() => answer(false)}>Not now</button><button className="primary" onClick={() => answer(true)}>Yes, draft it</button></div></div>}
+    </div>
+  )
+}
+const STATUS = { ready: 'Ready for you to look over', saving: 'Saving', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Saved to the Knowledge Base', discarded: 'Set aside', stuck: 'Needs your attention' }
+export function Draft({ id }: { id: string }) {
+  const { s, show } = useStore()
+  const p = s.proposals.find((x) => x.id === id)
+  if (!p) return <div className="looked">A draft you set aside</div>
+  return (
+    <div className="card"><button className="card-top" onClick={() => show({ kind: 'review', id })}>
+      <span className={`paper ${p.status}`}><Icon name={p.status === 'saved' ? 'check' : 'edit'} size={20} /></span>
+      <span className="grow"><strong>{p.title}</strong><small>{p.status === 'ready' && p.problems.length ? 'Still being fixed' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Look it over' : 'Open'}</span>
+    </button></div>
+  )
+}
+
+export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: string) => void }) {
+  const { chat, send, api, act, s, phone, workspace } = useStore()
+  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false)
+  useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
+  useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
+  const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (!(await send(text))) setDraft(text); setSending(false) }
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
+      <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name.toLowerCase()}` : 'Ask, or hand something over'} onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
+      {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
+        : <button className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}
+    </form>
+  )
+}

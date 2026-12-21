@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react'
+import { STONES, SYMBOLS, type Look, type PhoneInfo } from '../../shared/types'
+import { Sheet } from './Panels'
+import { COLORS, lookFor, NAMES, Stone } from './Stone'
+import { useStore } from './store'
+
+export function LookPicker({ look, onPick }: { look: Look; onPick: (l: Look) => void }) {
+  const faces = SYMBOLS.filter((s) => s.startsWith('face-')), marks = SYMBOLS.filter((s) => !s.startsWith('face-'))
+  const row = (label: string, list: readonly typeof SYMBOLS[number][]) => <fieldset><legend>{label}</legend><div className="picks">{list.map((symbol) => <button key={symbol} type="button" aria-label={NAMES[symbol]} title={NAMES[symbol]} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Stone look={{ ...look, symbol }} size={44} /></button>)}</div></fieldset>
+  return <div className="look"><fieldset><legend>Color</legend><div className="picks">{STONES.map((stone) => <button key={stone} type="button" aria-label={COLORS[stone][0]} title={COLORS[stone][0]} aria-pressed={look.stone === stone} onClick={() => onPick({ ...look, stone })}><Stone look={{ ...look, stone }} size={44} /></button>)}</div></fieldset>{row('Faces', faces)}{row('Symbols', marks)}</div>
+}
+
+export function KeyForm({ onDone }: { onDone?: () => void }) {
+  const { api, act } = useStore(), [key, setKey] = useState(''), [busy, setBusy] = useState(false)
+  return <form className="stack" onSubmit={(e) => { e.preventDefault(); setBusy(true); void act(async () => { await api.setKey({ key: key.trim() }); setKey(''); onDone?.() }).finally(() => setBusy(false)) }}>
+    <input className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your Claude key" aria-label="Claude key" />
+    <button className="primary" disabled={key.trim().length < 20 || busy}>{busy ? 'Checking' : 'Check and store it'}</button>
+    <p className="help">It is kept in this Mac's Keychain and never goes into the Knowledge Base. <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://console.anthropic.com/settings/keys' }))}>Get a key</button></p></form>
+}
+
+export function PhonePair() {
+  const { api, act, s } = useStore(), [info, setInfo] = useState<PhoneInfo | null>(null), [left, setLeft] = useState(0)
+  const call = (p: Parameters<typeof api.phone>[0]) => void act(async () => setInfo(await api.phone(p)))
+  useEffect(() => { void api.phone({ action: 'status' }).then((i) => setInfo((o) => ({ ...i, qr: i.devices.length > (o?.devices.length ?? 99) ? undefined : o?.qr, url: o?.url, expiresAt: o?.expiresAt })), () => {}) }, [api, s])
+  useEffect(() => { if (!info?.expiresAt) return; const t = setInterval(() => setLeft(Math.max(0, Math.round((info.expiresAt! - Date.now()) / 1000))), 500); return () => clearInterval(t) }, [info?.expiresAt])
+  if (!info) return null
+  const showing = info.qr && (info.expiresAt ?? 0) > Date.now()
+  return <div className="stack">
+    {showing ? <div className="qr"><img src={info.qr} alt="Code to scan with your iPhone camera" width={200} height={200} /><ol><li>Join the same Wi-Fi on your iPhone.</li><li>Open Camera and point it here.</li><li>Tap Share, then Add to Home Screen.</li></ol><p className="help">Works once, for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} more. <button className="source" onClick={() => call({ action: 'pair', useAddress: true })}>Not opening? Try another code</button></p></div>
+      : <button className="secondary" onClick={() => call({ action: 'pair' })}>Connect an iPhone</button>}
+    {info.devices.map((d) => <div key={d.id} className="row flat"><span className="grow"><strong>{d.name}</strong><small>Last here {new Date(d.seen).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></span><button className="quiet" onClick={() => call({ action: 'remove', id: d.id })}>Remove</button></div>)}
+    <p className="help">Your Mac needs to be awake with this app open. Your Claude key and GitHub sign-in never leave the Mac.</p>
+    {info.on && <button className="quiet left" onClick={() => call({ action: 'off' })}>Turn off phone access</button>}
+  </div>
+}
+
+export function Settings() {
+  const { s, api, act, show } = useStore(), set = s.settings
+  const [pick, setPick] = useState('chief'), [name, setName] = useState(set.name), [initials, setInitials] = useState(set.initials), [limit, setLimit] = useState(String(set.monthlyLimit))
+  const w = s.workspaces.find((x) => x.id === pick), look = lookFor(set.looks, w)
+  return <Sheet title="Settings" wide>
+    <section className="group"><h3>Make it yours</h3><div className="tabs">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} onClick={() => setPick(x?.id ?? 'chief')}><Stone look={lookFor(set.looks, x)} size={30} />{x?.name ?? 'Chief of Staff'}</button>)}</div><LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /><p className="help">Only you see this.</p>
+      <div className="switch"><span>Appearance</span><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => void act(() => api.update({ theme: t }))}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
+      <div className="switch"><span>Opening scene</span><button className="secondary" onClick={() => { show(null); void act(() => api.update({ introSeen: false })) }}>Play it again</button></div></section>
+    <section className="group"><h3>You</h3><form className="pair" onSubmit={(e) => { e.preventDefault(); void act(() => api.update({ name, initials })) }}><input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" /><input className="field short" value={initials} maxLength={4} onChange={(e) => setInitials(e.target.value)} aria-label="Your initials" /><button className="secondary" disabled={name === set.name && initials === set.initials}>Save</button></form></section>
+    <section className="group"><h3>iPhone</h3><PhonePair /></section>
+    <section className="group"><h3>Workspaces</h3><p className="help">Admins set these up for everyone. Each change is looked over before it applies.</p>{s.workspaces.map((x) => <button key={x.id} className="row" onClick={() => show({ kind: 'space', id: x.id })}><Stone look={lookFor(set.looks, x)} size={36} /><span className="grow"><strong>{x.name}</strong><small>{x.purpose}</small></span></button>)}<button className="secondary" onClick={() => show({ kind: 'space', id: null })}>Add a workspace</button></section>
+    <section className="group"><h3>Claude</h3>{s.hasKey ? <div className="switch"><span>Your key is stored and working</span><button className="quiet" onClick={() => void act(() => api.removeKey())}>Remove it</button></div> : <KeyForm />}</section>
+    <section className="group"><h3>Knowledge Base</h3><p>{set.company}</p><p className="help">Your folder is {set.folder}. {s.sync.ok && s.sync.at ? `Refreshed ${new Date(s.sync.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Could not refresh.'}</p><div className="switch"><button className="secondary" onClick={() => void act(() => api.sync())}>Refresh now</button><button className="quiet" onClick={() => void act(() => api.update({ setupDone: false }))}>Run setup again</button></div></section>
+    <details className="group"><summary><h3>Advanced</h3></summary>
+      <div className="switch"><label htmlFor="limit">Monthly spending limit, in dollars. ${s.spent.toFixed(2)} used, estimated</label><input id="limit" className="field short" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} onBlur={() => { const n = Number(limit); if (n >= 1) void act(() => api.update({ monthlyLimit: n })); else setLimit(String(set.monthlyLimit)) }} /></div>
+      <label className="tick"><input type="checkbox" checked={set.fallback} onChange={(e) => void act(() => api.update({ fallback: e.target.checked }))} /><span>If Claude's main model declines a request, let another Claude model try</span></label>
+      {s.workspaces.some((x) => x.recurring.length) && <><p>Run recurring work on this Mac, while the app is open</p>{s.workspaces.filter((x) => x.recurring.length).map((x) => <label key={x.id} className="tick"><input type="checkbox" checked={set.runHere.includes(x.id)} onChange={(e) => void act(() => api.update({ runHere: e.target.checked ? [...set.runHere, x.id] : set.runHere.filter((y) => y !== x.id) }))} /><span>{x.name}: {x.recurring.map((r) => `${r.name}${r.enabled ? '' : ' (switched off in the workspace)'}`).join(', ')}</span></label>)}</>}
+      <p className="help mono">{s.sync.message}</p></details>
+  </Sheet>
+}
