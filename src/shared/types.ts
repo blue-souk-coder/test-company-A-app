@@ -44,7 +44,7 @@ export type Settings = {
   /** What the person told us about their company and their own work. */
   about: { company: string; work: string }
   /** Times of day, on this Mac's clock. */
-  syncAt: string[]; often: boolean; brief: { on: boolean; at: string }
+  syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
   lastSync: string; lastBrief: string; briefChat: string | null
 }
 export type AppState = {
@@ -62,7 +62,7 @@ export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: nu
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'often' | 'brief'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief'>>): Promise<void>
   sync(): Promise<SyncState>
   suggest(p: { company: string; work: string }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>

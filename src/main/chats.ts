@@ -102,7 +102,7 @@ export class Chats {
     const sync = this.d.sync()
     const today = new Date().toLocaleDateString('en-CA')
     c.messages.push({ role: 'user', content: [
-      { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? `The Knowledge Base was refreshed at ${sync.at}.` : 'The last refresh failed, so say the information may be out of date.'}</facts>` },
+      { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? 'The Knowledge Base is up to date.' : 'The last refresh failed, so say the information may be out of date.'}</facts>` },
       { type: 'text', text: clean }
     ] })
     if (shown) { c.title = shown.title; c.items.push({ type: 'activity', text: shown.note }) } else c.items.push({ type: 'user', text: clean })

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, powerMonitor, session, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -27,7 +27,9 @@ function open() {
     backgroundColor: dark ? '#0B0B0B' : '#E8E6E1',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
+  if (testing) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
   win.once('ready-to-show', () => (testing ? win?.showInactive() : win?.show()))
+  win.on('focus', () => void backend.check())
   win.on('closed', () => { win = null })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e, url) => { if (!ours(url)) e.preventDefault() })
@@ -55,6 +57,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
   open()
   await backend.start()
+  powerMonitor.on('resume', () => void backend.check())
   app.on('activate', () => { if (!win) open() })
   app.on('second-instance', () => { if (win) { win.show(); win.focus() } else open() })
 })

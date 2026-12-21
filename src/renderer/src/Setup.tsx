@@ -7,7 +7,7 @@ import { KeyForm, PhonePair } from './Settings'
 import { lookFor, Seal } from './Seal'
 import { useStore } from './store'
 
-const TITLES = ['Welcome', 'Checking this Mac', 'Connect to GitHub', 'Connect your Knowledge Base', 'Preparing your folder', 'Connect Claude', 'Your work', 'You are ready']
+const TITLES = ['Make it yours', 'Checking this Mac', 'Connect to GitHub', 'Connect your Knowledge Base', 'Preparing your folder', 'Connect Claude', 'Your work', 'You are ready']
 const LEADS = ['Tell us who you are, and choose how your Chief of Staff appears to you.', 'Four free tools run in the background. This checks that you have them.', 'GitHub is where your company keeps its pages safe. You sign in there, not here.', 'Paste the link your admin gave you, or set up a new one.', 'This makes a copy on your Mac, kept up to date for you.', 'Your Chief of Staff runs on Claude, through your company\'s own account. Whoever manages it can create the key.', '', 'Your workspaces are set up. Add your iPhone now, or do it later in Settings.']
 
 export function Setup() {

@@ -51,6 +51,14 @@ export function exclusive<T>(job: () => Promise<T>): Promise<T> {
   return next
 }
 
+/** The newest saved version on GitHub and the one on this Mac. Reads only, and downloads nothing. */
+export async function latest(root: string): Promise<{ remote: string; head: string }> {
+  const [remote, head] = await Promise.all([run('git', ['ls-remote', 'origin', 'refs/heads/main'], { cwd: root, timeout: 15_000 }), run('git', ['rev-parse', 'HEAD'], { cwd: root })])
+  const sha = remote.split(/\s/)[0] ?? ''
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error('GitHub did not answer')
+  return { remote: sha, head: head.trim() }
+}
+
 export async function syncNow(root: string): Promise<SyncState> {
   let ok = true, message: string
   try { message = (await run('/bin/bash', [join(root, 'docs/scripts/kb-sync.sh')], { cwd: root, timeout: 45_000 })).trim() }

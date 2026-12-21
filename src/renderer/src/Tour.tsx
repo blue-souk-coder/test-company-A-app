@@ -65,6 +65,7 @@ export function Tour({ onDone }: { onDone: () => void }) {
 const TOPICS: [string, string][] = [
   ['What should I ask first?', 'Try "What is in our Knowledge Base?" or describe something you need written. Say who it is for and how long it should be.'],
   ['How do I save something?', 'Say "keep this" in the chat, or choose Yes, draft it under a finished document. Read the draft, then choose Approve and save.'],
+  ['How soon do I see what others save?', 'Within about a minute, while the app is open. What you approve goes out right away. If you are offline, it is sent when you are back.'],
   ['What is the daily brief?', 'Each morning at 7 your Chief of Staff writes up yesterday: highlights, what is urgent, what is ahead, what you may be missing, and ideas for the day. Your Mac needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.'],
   ['Can I talk instead of type?', 'Yes. Choose Dictate and speak. It uses the dictation built into your Mac, so your Mac may ask you to turn it on the first time. On an iPhone, use the microphone on the keyboard.'],
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
