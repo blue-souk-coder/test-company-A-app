@@ -1,9 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
 import { testKey } from '../src/main/chats'
-import { fakeClaude, makeWorld } from './world'
+import { fakeClaude } from './world'
 
 it('refuses a key Claude does not accept', async () => {
   const c = await fakeClaude(() => [])
@@ -37,8 +40,8 @@ async function organization(also?: string) {
   return { url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, seen, close: () => s.close() }
 }
 it('asks for a workspace when the key covers a whole organization, then uses it for every request', async () => {
-  const c = await organization(), w = makeWorld(), kept: Record<string, string> = {}
-  const b = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: c.url, emit: () => {}, openExternal: () => {}, secrets: { has: (n) => n in kept, get: (n) => kept[n] ?? null, set: (n, v) => { kept[n] = v }, remove: (n) => { delete kept[n] } } })
+  const c = await organization(), dir = mkdtempSync(join(tmpdir(), 'tca-key-')), kept: Record<string, string> = {}
+  const b = new Backend({ dataDir: dir, phoneDir: dir, baseURL: c.url, emit: () => {}, openExternal: () => {}, secrets: { has: (n) => n in kept, get: (n) => kept[n] ?? null, set: (n, v) => { kept[n] = v }, remove: (n) => { delete kept[n] } } })
   try {
     const key = 'a-good-stand-in-key-here'
     expect(await b.handle('setKey', { key }, 'mac')).toEqual({ needsWorkspace: true }); expect(kept).toEqual({})
@@ -49,7 +52,7 @@ it('asks for a workspace when the key covers a whole organization, then uses it 
     expect(c.seen.at(-1)).toMatchObject({ url: expect.stringContaining('/v1/messages'), space: SPACE }); expect(r.note).toContain('Stop here.')
     await expect(b.handle('describe', { name: 'x', purpose: '', about: '', tools: [], items: [], watch: [] }, 'mac')).rejects.toThrow('Stop here.'); expect(c.seen.at(-1)!.space).toBe(SPACE)
     await b.handle('removeKey', undefined, 'mac'); expect(kept).toEqual({})
-  } finally { b.stop(); c.close(); w.done() }
+  } finally { b.stop(); c.close(); rmSync(dir, { recursive: true, force: true }) }
 })
 it('says why Claude turned something down', async () => {
   const c = await organization('This organization has reached its spend limit.')
