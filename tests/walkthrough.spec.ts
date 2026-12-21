@@ -59,7 +59,7 @@ test('first open on the Mac, then the iPhone', async () => {
     // The opening scene, as it plays
     await shot(mac, 'mac-opening-a', 1300); await shot(mac, 'mac-opening-b', 2300)
     await expect(mac.getByText('Welcome to Knowledge Base.')).toBeVisible({ timeout: 12_000 }); await shot(mac, 'mac-opening-welcome', 2000)
-    await mac.waitForTimeout(2500); await shot(mac, 'mac-opening-settled'); await centered(mac); await mac.getByRole('button', { name: 'Continue' }).click()
+    await mac.waitForTimeout(2500); await shot(mac, 'mac-opening-settled'); await centered(mac); expect(await mac.evaluate(() => { const h = document.querySelector('.intro-words h1')!; return h.clientHeight / parseFloat(getComputedStyle(h).lineHeight) }), 'the title stays on one line').toBeLessThan(1.5); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByRole('heading', { name: 'Meet your Chief of Staff' })).toBeVisible(); await expect(mac.getByRole('button', { name: 'Get started' })).toBeInViewport({ ratio: 1 })
     await shot(mac, 'mac-meet', 2200)
     await mac.getByRole('button', { name: 'Get started' }).click()
