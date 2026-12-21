@@ -2,25 +2,27 @@ import { useState } from 'react'
 import type { Recurring, SavePrompts, Workspace } from '../../shared/types'
 import { FOLDER, Sheet } from './Panels'
 import { LookPicker } from './Settings'
-import { Stone } from './Stone'
+import { Seal } from './Seal'
 import { useStore } from './store'
 
 const TABS = { about: 'About', principles: 'Guiding principles', tasks: 'Recurring tasks', sees: 'What it can see', saving: 'Saving finished work', advanced: 'Advanced' }
-const NEW: Omit<Workspace, 'id'> = { name: '', purpose: '', symbol: 'sprout', stone: 'moss', members: ['everyone'], reads: ['operations/'], always: [], never: [], recurring: [], save_prompts: 'when-finished', notes: '' }
+const NEW: Omit<Workspace, 'id'> = { name: '', purpose: '', symbol: 'compass', stone: 'slate', members: ['everyone'], reads: ['operations/'], always: [], never: [], recurring: [], save_prompts: 'when-finished', notes: '' }
 const lines = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean)
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export function SpaceEditor({ id }: { id: string | null }) {
   const { s, api, act, show } = useStore()
-  const { id: _id, ...found } = s.workspaces.find((w) => w.id === id) ?? { id: '', ...NEW }
-  const [w, setW] = useState(found), [tab, setTab] = useState<keyof typeof TABS>('about'), [always, setAlways] = useState(found.always.join('\n')), [never, setNever] = useState(found.never.join('\n')), [members, setMembers] = useState(found.members.join(', ')), [busy, setBusy] = useState(false)
+  const { id: _id, mine, ...found } = s.workspaces.find((w) => w.id === id) ?? { id: '', mine: false, ...NEW }
+  const [w, setW] = useState(found), [tab, setTab] = useState<keyof typeof TABS>('about'), [always, setAlways] = useState(found.always.join('\n')), [never, setNever] = useState(found.never.join('\n')), [members, setMembers] = useState(found.members.join(', ')), [busy, setBusy] = useState(false), [sure, setSure] = useState(false)
   const set = (p: Partial<typeof w>) => setW({ ...w, ...p }), task = (i: number, p: Partial<Recurring>) => set({ recurring: w.recurring.map((r, n) => (n === i ? { ...r, ...p } : r)) })
-  const save = () => { setBusy(true); void act(async () => { const p = await api.saveWorkspace({ id, workspace: { ...w, always: lines(always), never: lines(never), members: members.split(',').map((m) => m.trim()).filter(Boolean) } }); show({ kind: 'review', id: p.id }) }).finally(() => setBusy(false)) }
-  return <Sheet wide title={id ? 'Workspace' : 'New workspace'} foot={<><button className="quiet" onClick={() => show({ kind: 'settings' })}>Cancel</button><button className="primary" disabled={!w.name.trim() || !w.purpose.trim() || !w.reads.length || busy} onClick={save}>{busy ? 'Preparing' : 'Look it over'}</button></>}>
-    <div className="space-top"><Stone look={w} size={76} /><div><h1>{w.name || 'New workspace'}</h1><p>{w.purpose || 'One job your Chief of Staff does well.'}</p></div></div>
+  const made = () => ({ ...w, always: lines(always), never: lines(never), members: members.split(',').map((m) => m.trim()).filter(Boolean) })
+  const keep = () => { setBusy(true); void act(async () => { await api.saveMine({ id: id!, workspace: made() }); show({ kind: 'settings' }) }).finally(() => setBusy(false)) }
+  const save = () => { setBusy(true); void act(async () => { const p = await api.saveWorkspace({ id: mine ? null : id, workspace: made() }); show({ kind: 'review', id: p.id }) }).finally(() => setBusy(false)) }
+  return <Sheet wide title={id ? 'Workspace' : 'New workspace'} foot={<><button className="quiet" onClick={() => show({ kind: 'settings' })}>Cancel</button>{mine && <><button className="quiet" disabled={busy} onClick={() => (sure ? void act(async () => { await api.removeMine({ id: id! }); show({ kind: 'settings' }) }) : setSure(true))}>{sure ? 'Delete for good' : 'Delete'}</button><button className="secondary" disabled={busy} onClick={save}>Share with team</button></>}<button className="primary" disabled={!w.name.trim() || !w.purpose.trim() || !w.reads.length || busy} onClick={mine ? keep : save}>{busy ? 'Preparing' : mine ? 'Save' : 'Look it over'}</button></>}>
+    <div className="space-top"><Seal look={w} size={76} /><div><h1>{w.name || 'New workspace'}</h1><p>{w.purpose || 'One area of work, set up for the whole team.'}</p></div></div>
     <div className="tabs" role="tablist">{Object.entries(TABS).map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => setTab(k as typeof tab)}>{t}</button>)}</div>
     <div className="stack" role="tabpanel">
-      {tab === 'about' && <><label>Name<input className="field" maxLength={40} value={w.name} onChange={(e) => set({ name: e.target.value })} /></label><label>What it is for, in one line<textarea className="field" rows={2} maxLength={240} value={w.purpose} onChange={(e) => set({ purpose: e.target.value })} /></label><LookPicker look={w} onPick={(l) => set(l)} /></>}
+      {tab === 'about' && <><label>Name<input className="field" maxLength={40} value={w.name} onChange={(e) => set({ name: e.target.value })} /></label><label>What it is for, in one line<textarea className="field" rows={2} maxLength={240} value={w.purpose} onChange={(e) => set({ purpose: e.target.value })} /></label><LookPicker shared look={w} onPick={(l) => set(l)} /></>}
       {tab === 'principles' && <><p className="help">One per line. Your Chief of Staff follows these every time, in this workspace.</p><label>Always<textarea className="field" rows={5} value={always} onChange={(e) => setAlways(e.target.value)} placeholder="Show where each figure came from." /></label><label>Never<textarea className="field" rows={4} value={never} onChange={(e) => setNever(e.target.value)} placeholder="Guess at a missing number." /></label></>}
       {tab === 'tasks' && <><p className="help">Work that starts by itself. Results wait for you and nothing is saved without approval. Choose which Mac runs them in Settings, under Advanced.</p>
         {w.recurring.map((r, i) => <div key={i} className="task"><label>Name<input className="field" value={r.name} onChange={(e) => task(i, { name: e.target.value })} /></label><div className="pair">

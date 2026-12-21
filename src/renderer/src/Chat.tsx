@@ -1,31 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { requests } from '../../shared/notes'
 import type { ChatItem } from '../../shared/types'
 import { Icon } from './Icon'
-import { lookFor, Stone } from './Stone'
+import { lookFor, Seal } from './Seal'
 import { useStore } from './store'
 import { Text } from './Text'
 
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
-const IDEAS: Record<string, string[]> = {
-  chief: ['What do we know about shipping?', 'Help me write up a decision', 'Summarize what changed this month'],
-  payroll: ['Prepare the December payroll checklist', 'When are people paid?', 'What needs an answer first?'],
-  'financial-analysis': ['Why did shipping costs rise?', 'Write a short cost report', 'What figures are missing?'],
-  'month-end-close': ['Start the December close checklist', 'What is still open?', 'Who owns each step?']
-}
-
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 export function Chat() {
   const { chat, live, workspace, s, phone, send, show } = useStore()
   const foot = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true)
   useLayoutEffect(() => { if (stick.current) foot.current?.scrollIntoView({ block: 'end' }) }, [chat?.items.length, live, chat?.busy])
   useEffect(() => { stick.current = true }, [chat?.id])
   const look = lookFor(s.settings.looks, workspace)
+  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
   if (!chat) return (
     <div className="hello">
-      <Stone look={look} size={phone ? 92 : 104} />
+      <Seal look={look} size={phone ? 92 : 104} />
       <h1>{workspace ? workspace.name : `${greeting()}${s.settings.name ? `, ${s.settings.name.split(' ')[0]}` : ''}`}</h1>
-      <p>{workspace ? workspace.purpose : 'What can I take off your plate?'}</p>
+      <p>{workspace ? workspace.purpose : 'How can I help?'}</p>
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
-        : <div className="ideas">{(IDEAS[workspace?.id ?? 'chief'] ?? ['What do we already know?', 'Help me start something', 'What is waiting on someone?']).map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
+        : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
+      {!workspace && !phone && s.hasKey && !s.workspaces.some((w) => w.mine) && <button className="secondary invite" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={17} />Set up workspaces for your own work</button>}
     </div>
   )
   const groups: (ChatItem | { type: 'looked'; list: string[] })[] = []
@@ -44,7 +40,7 @@ export function Chat() {
           return null
         })}
         {live && <Text>{live}</Text>}
-        {working && <div className="working" role="status"><Stone look={look} size={26} busy /><span key={end?.type === 'looked' ? end.list.at(-1) : 'x'}>{end?.type === 'looked' ? end.list.at(-1) : 'Thinking it through'}</span></div>}
+        {working && <div className="working" role="status"><Seal look={look} size={26} busy /><span key={end?.type === 'looked' ? end.list.at(-1) : 'x'}>{end?.type === 'looked' ? end.list.at(-1) : 'Thinking'}</span></div>}
         <div ref={foot} className="foot" />
       </div>
     </div>
@@ -84,8 +80,8 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (!(await send(text))) setDraft(text); setSending(false) }
   return (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
-      <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name.toLowerCase()}` : 'Ask, or hand something over'} onChange={(e) => setDraft(e.target.value)}
+    <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
+      <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name.toLowerCase()}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
         : <button className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}

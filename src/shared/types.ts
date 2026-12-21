@@ -1,6 +1,7 @@
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
 export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', 'people', 'book', 'spark', 'sun', 'moon', 'wave',
-  'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm'] as const
+  'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm',
+  'contour', 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder'] as const
 export type StoneName = (typeof STONES)[number]
 export type SymbolName = (typeof SYMBOLS)[number]
 export type Look = { stone: StoneName; symbol: SymbolName }
@@ -10,6 +11,8 @@ export type Recurring = { name: string; every: 'day' | 'weekday' | 'weekly' | 'm
 export type Workspace = {
   id: string; name: string; purpose: string; symbol: SymbolName; stone: StoneName; members: string[]
   reads: string[]; always: string[]; never: string[]; recurring: Recurring[]; save_prompts: SavePrompts; notes: string
+  /** Made by this person, on this Mac only. */
+  mine?: boolean
 }
 
 export type ProposalFile = { path: string; title: string; isNew: boolean; body: string }
@@ -31,7 +34,7 @@ export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updated
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
 export type Settings = {
   setupDone: boolean; introSeen: boolean; theme: 'dark' | 'light'; repo: string; folder: string; company: string
-  name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]
+  name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
 }
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
@@ -48,8 +51,12 @@ export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: nu
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere'>>): Promise<void>
   sync(): Promise<SyncState>
+  suggest(p: { role: string; tasks: string[] }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
+  addMine(p: { workspaces: Omit<Workspace, 'id'>[] }): Promise<void>
+  saveMine(p: { id: string; workspace: Omit<Workspace, 'id'> }): Promise<void>
+  removeMine(p: { id: string }): Promise<void>
   chatOpen(p: { id: string }): Promise<ChatView>
   chatSend(p: { id: string | null; workspace: string | null; text: string }): Promise<ChatView>
   chatStop(p: { id: string }): Promise<void>

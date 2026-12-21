@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, SavePrompts, Settings, SyncState, Workspace } from '../shared/types'
 import type { Proposals } from './kb/proposals'
-import { loadChief, loadWorkspaces } from './kb/repo'
+import { loadChief } from './kb/repo'
+import { FORMAT, plain, SYSTEM, toDrafts, type Ask, type Draft } from './suggest'
 import { JsonFile } from './store'
 import { runTool, toolDefs } from './tools'
 
@@ -21,7 +22,7 @@ type Saved = ChatView & {
 }
 type Deps = {
   dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null
-  proposals: Proposals; emit: (e: AppEvent) => void; baseURL?: string
+  workspaces: () => Workspace[]; proposals: Proposals; emit: (e: AppEvent) => void; baseURL?: string
 }
 
 export function guidance(w: Workspace | null): string {
@@ -69,9 +70,9 @@ export class Chats {
   }
 
   private start(workspace: string | null, text: string): Saved {
-    const root = this.d.root(), s = this.d.settings()
+    const root = this.d.root()
     const chief = loadChief(root)
-    const w = workspace ? loadWorkspaces(root, s.name).find((x) => x.id === workspace) : null
+    const w = workspace ? this.d.workspaces().find((x) => x.id === workspace) : null
     if (workspace && !w) throw new Error('That workspace is no longer here')
     const c: Saved = {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
@@ -172,7 +173,7 @@ export class Chats {
 
   private context(c: Saved) {
     const root = this.d.root()
-    const reads = c.workspace ? loadWorkspaces(root, this.d.settings().name).find((w) => w.id === c.workspace)?.reads ?? [] : null
+    const reads = c.workspace ? this.d.workspaces().find((w) => w.id === c.workspace)?.reads ?? [] : null
     return {
       root, reads,
       activity: (text: string) => this.push(c, { type: 'activity', text }),
@@ -208,10 +209,33 @@ export class Chats {
   }
 
   private count(c: Saved, u: Anthropic.Beta.BetaUsage) {
+    c.cost += this.charge(u)
+  }
+  private charge(u: Anthropic.Beta.BetaUsage) {
     const cost = (u.input_tokens * PRICE.input + u.output_tokens * PRICE.output + (u.cache_creation_input_tokens ?? 0) * PRICE.write + (u.cache_read_input_tokens ?? 0) * PRICE.read) / 1e6
-    c.cost += cost
     this.spend.value = { month: new Date().toISOString().slice(0, 7), total: this.spent() + cost }
     this.spend.save()
+    return cost
+  }
+
+  /** Drafts workspaces from a few words about someone's work. Creates nothing. */
+  async suggest(ask: Ask): Promise<{ drafts: Draft[]; ai: boolean; note?: string }> {
+    const key = this.d.key(), s = this.d.settings()
+    if (!key) return { drafts: plain(ask), ai: false, note: 'These are simple starting points, because Claude is not connected yet.' }
+    if (this.spent() >= s.monthlyLimit) return { drafts: plain(ask), ai: false, note: 'These are simple starting points, because this month\'s spending limit has been reached.' }
+    try {
+      const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
+      const m = await client.beta.messages.stream({
+        model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'low', format: FORMAT },
+        messages: [{ role: 'user', content: `Role: ${ask.role || 'not given'}\nTasks:\n${ask.tasks.map((t, i) => `${i + 1}. ${t}`).join('\n')}` }],
+        ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
+      this.charge(m.usage)
+      if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
+      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), ask.tasks.length), ai: true }
+    } catch (e) {
+      return { drafts: plain(ask), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} These are simple starting points you can edit.` }
+    }
   }
 }
 

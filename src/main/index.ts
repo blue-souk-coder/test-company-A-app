@@ -7,7 +7,7 @@ import { Backend } from './backend'
 import { Secrets } from './secrets'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT']) delete process.env[k]
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -23,10 +23,10 @@ function open() {
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
-    backgroundColor: dark ? '#0C0B0A' : '#ECE7DE',
+    backgroundColor: dark ? '#0B0B0B' : '#E8E6E1',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
-  win.once('ready-to-show', () => win?.show())
+  win.once('ready-to-show', () => (testing ? win?.showInactive() : win?.show()))
   win.on('closed', () => { win = null })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e, url) => { if (!ours(url)) e.preventDefault() })

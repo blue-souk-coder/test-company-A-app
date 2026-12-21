@@ -1,7 +1,7 @@
 {
   "name": "test-company-a-app",
   "productName": "Test Company A",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Chief of Staff for your company's Knowledge Base",
   "author": "Test Company A",
   "private": true,

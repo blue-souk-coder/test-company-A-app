@@ -6,7 +6,14 @@ import { fakeClaude, git, makeWorld, PAGE, type Script } from './world'
 const SHOTS = resolve(process.env.SHOTS ?? 'test-results/shots')
 mkdirSync(SHOTS, { recursive: true })
 const REPORT = '# Why shipping cost more in November\n\nShipping rose because more orders went by **express**, not because Carrier B raised its price.\n\n| Service | October | November |\n| --- | --- | --- |\n| Standard | 412 | 398 |\n| Express | 61 | 140 |\n\n## What to do\n\n- Offer express only when a customer asks.\n- Check again at the end of January.\n'
+const space = (name: string, purpose: string, symbol: string, folders: string[], deliverables: string[], requests: string[]) => ({ name, purpose, symbol, folders, deliverables, requests, always: ['Start with the numbers that changed.', 'Link each figure to its page.', 'Keep it to one page.'], never: ['Guess at a missing figure.', 'Share customer names.'] })
+const DRAFTS = JSON.stringify({ workspaces: [
+  space('Investor updates', 'Write a clear monthly update that shows progress, problems and what is needed.', 'chart', ['finance', 'strategy', 'meetings'], ['Monthly investor update', 'Key figures table', 'Questions to expect'], ['Outline this month\'s update', 'What figures are missing?', 'Why did shipping cost more last month?']),
+  space('Proposals', 'Prepare customer proposals that are accurate, short and ready to send.', 'book', ['product', 'business', 'market'], ['Customer proposal', 'Pricing summary', 'Follow-up note'], ['Start a new proposal']),
+  space('Spending and runway', 'Track what is spent and how long the money lasts.', 'compass', ['finance', 'operations'], ['Monthly spending review', 'Runway forecast', 'Cost saving ideas'], ['Review last month'])
+] })
 const script: Script = (body) => {
+  if (body.output_config?.format) return [{ type: 'text', text: DRAFTS }]
   const last = JSON.stringify(body.messages.at(-1)), all = JSON.stringify(body.messages)
   if (last.includes('tool_result')) {
     if (last.includes('proposal_id')) return [{ type: 'text', text: 'The page is drafted. Look it over, and approve it if it reads right.' }]
@@ -19,23 +26,25 @@ const script: Script = (body) => {
 }
 
 test('first open on the Mac, then the iPhone', async () => {
-  const w = makeWorld(), claude = await fakeClaude(script)
-  const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: w.data, TCA_TEST_CLAUDE: claude.url, TCA_TEST_PORT: '47898', TCA_SLOW: '1' } as Record<string, string> })
+  const w = makeWorld({ shared: false }), claude = await fakeClaude(script)
+  const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: w.data, TCA_TEST_CLAUDE: claude.url, TCA_TEST_PORT: process.env.TCA_TEST_PORT ?? '47898', TCA_SLOW: '1' } as Record<string, string> })
   const browser = await chromium.launch({ channel: 'chrome' })
   const errors: string[] = []
   let n = 0
   const watch = (p: Page) => { p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) }) }
   try {
     const mac = await app.firstWindow(); watch(mac)
+    // Remembers every key and click, so a stray one from the person at this Mac can be told apart from a fault
+    await mac.evaluate(() => { const seen: string[] = []; Object.assign(window, { inputs: seen }); for (const t of ['keydown', 'click']) addEventListener(t, (e) => seen.push(`${Math.round(performance.now())} ${t} ${(e as KeyboardEvent).metaKey ? 'cmd+' : ''}${(e as KeyboardEvent).key ?? (e.target as Element).closest('button')?.textContent ?? ''}`), true) })
     const shot = async (page: Page, name: string, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${String(++n).padStart(2, '0')}-${name}.png`) }) }
     // The opening scene, as it plays
     await shot(mac, 'mac-opening-a', 1500); await shot(mac, 'mac-opening-b', 2300)
-    await expect(mac.getByRole('button', { name: 'Step inside' })).toBeVisible({ timeout: 10_000 })
+    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 10_000 })
     await shot(mac, 'mac-opening-c', 1200)
-    await mac.getByRole('button', { name: 'Step inside' }).click()
+    await mac.getByRole('button', { name: 'Get started' }).click()
 
     await mac.getByLabel('Your name').fill('Casey Lane')
-    await mac.getByRole('button', { name: 'Curious' }).click()
+    await mac.getByRole('button', { name: 'Contour' }).click()
     await shot(mac, 'mac-setup-you'); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByText('Python')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-setup-tools'); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByText('Signed in as test-user')).toBeVisible({ timeout: 20_000 }); await mac.getByRole('button', { name: 'Continue' }).click()
@@ -45,18 +54,37 @@ test('first open on the Mac, then the iPhone', async () => {
     await link.fill('https://github.com/acme/test-company-A-KB'); await mac.getByRole('button', { name: 'Find it' }).click()
     await expect(mac.getByText('Found it')).toBeVisible(); await shot(mac, 'mac-setup-link'); await mac.getByRole('button', { name: 'Continue' }).click()
     await shot(mac, 'mac-setup-folder-working', 400)
-    await expect(mac.getByText('Found 3 workspaces')).toBeVisible({ timeout: 200_000 }); await shot(mac, 'mac-setup-folder')
+    await expect(mac.getByText('Ready for your own workspaces')).toBeVisible({ timeout: 200_000 }); await shot(mac, 'mac-setup-folder')
     const folder = join(w.home, 'test-company-A-KB'); expect(existsSync(join(folder, 'AGENTS.md'))).toBe(true)
     await mac.getByRole('button', { name: 'Continue' }).click()
     await mac.getByLabel('Claude key').fill('this-key-is-the-wrong-one'); await mac.getByRole('button', { name: 'Check and store it' }).click()
     await expect(mac.getByText('was not accepted')).toBeVisible()
     await mac.getByLabel('Claude key').fill('a-stand-in-key-for-the-test'); await mac.getByRole('button', { name: 'Check and store it' }).click()
-    await expect(mac.getByText('Everything is in place')).toBeVisible(); await mac.getByRole('button', { name: 'Connect an iPhone' }).click()
+    // Three common tasks become three workspaces
+    await expect(mac.getByText('What do you work on most?')).toBeVisible(); await mac.getByLabel('Your role').fill('Founder'); await mac.getByRole('button', { name: 'Write the monthly investor update' }).click(); await mac.getByLabel('Task 2').fill('Prepare customer proposals'); await mac.getByLabel('Task 3').fill('Track spending and runway')
+    await expect(mac.getByText('These are sent to Claude')).toBeInViewport({ ratio: 1 }); await shot(mac, 'mac-three-tasks'); await mac.getByRole('button', { name: 'Draft my workspaces' }).click()
+    await expect(mac.getByText('Workspace 1 of 3')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-shape-name'); await mac.getByRole('button', { name: 'Next', exact: true }).click()
+    await mac.getByLabel(/Finished documents/).fill('Monthly investor update\nBoard summary'); await shot(mac, 'mac-shape-produces'); await mac.getByRole('button', { name: 'Next', exact: true }).click(); await shot(mac, 'mac-shape-works'); await expect(mac.getByRole('button', { name: 'Next workspace' })).toBeInViewport({ ratio: 1 }); await mac.getByRole('button', { name: 'Next workspace' }).click()
+    await expect(mac.getByText('Workspace 2 of 3')).toBeVisible(); await mac.getByRole('button', { name: 'Use as drafted' }).click(); await expect(mac.getByText('Workspace 3 of 3')).toBeVisible(); await mac.getByLabel('Name').fill('Runway'); await mac.getByRole('button', { name: 'Use as drafted' }).click()
+    await shot(mac, 'mac-workspaces-review'); await mac.getByRole('button', { name: 'Create 3 workspaces' }).click()
+    await expect(mac.getByText('You are ready')).toBeVisible(); await mac.getByRole('button', { name: 'Connect an iPhone' }).click()
     await expect(mac.getByAltText(/Code to scan/)).toBeVisible(); await shot(mac, 'mac-setup-phone')
-    await mac.getByRole('button', { name: 'Step inside' }).click()
+    await mac.getByRole('button', { name: 'Open the app' }).click()
 
+    // The first-time tour, every step
+    const tour = mac.getByRole('dialog', { name: 'Tour' })
+    await expect(tour).toBeVisible(); await tour.getByRole('button', { name: 'Start' }).click()
+    for (let i = 2; i <= 12; i++) {
+      await expect(tour.getByText(`${i} of 12`)).toBeVisible(); await mac.waitForTimeout(450)
+      const box = (await mac.locator('.tour-card').boundingBox())!, view = await mac.evaluate(() => [innerWidth, innerHeight] as const)
+      expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= view[0] && box.y + box.height <= view[1], `tour step ${i} fits the window`).toBe(true)
+      if ([2, 3, 4, 6, 7, 11, 12].includes(i)) await shot(mac, `mac-tour-${i}`, 100)
+      if (i < 12) await tour.getByRole('button', { name: 'Next' }).click()
+    }
+    await tour.getByRole('button', { name: 'Finish' }).click(); await expect(tour).toBeHidden()
     await expect(mac.getByText(/, Casey/)).toBeVisible(); await shot(mac, 'mac-home')
-    await mac.getByRole('button', { name: 'Financial analysis workspace' }).click(); await shot(mac, 'mac-workspace')
+    await mac.getByRole('button', { name: 'Help', exact: true }).click(); await shot(mac, 'mac-help'); await mac.getByRole('button', { name: 'Take the tour' }).click(); await expect(tour).toBeVisible(); await mac.keyboard.press('Escape'); await expect(tour).toBeHidden()
+    await mac.getByRole('button', { name: 'Investor updates workspace' }).click(); await expect(mac.getByText('Outline this month')).toBeVisible(); await shot(mac, 'mac-workspace')
     await mac.getByRole('textbox', { name: 'Message' }).fill('Why did shipping cost more last month?'); await mac.keyboard.press('Enter')
     await expect(mac.getByText('Shall I keep this in the Knowledge Base?')).toBeVisible({ timeout: 30_000 }); await shot(mac, 'mac-answer')
     await mac.getByRole('button', { name: 'Yes, draft it' }).click()
@@ -70,10 +98,12 @@ test('first open on the Mac, then the iPhone', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' })
     const phone = await ctx.newPage(); watch(phone)
     await phone.goto(String(value.url).replace(/\/\/[^:]+:/, '//127.0.0.1:'))
-    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Step inside' })).toBeVisible({ timeout: 12_000 }); await shot(phone, 'phone-opening-c', 1200)
+    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 }); await shot(phone, 'phone-opening-c', 1200)
     expect(phone.url()).toContain('#d=')
-    await phone.getByRole('button', { name: 'Step inside' }).tap(); await expect(phone.getByText(/, Casey/)).toBeVisible(); await shot(phone, 'phone-home')
-    await phone.getByRole('button', { name: 'Choose where to work' }).tap(); await shot(phone, 'phone-switcher'); await phone.getByRole('dialog').getByText('Payroll').tap()
+    await phone.getByRole('button', { name: 'Get started' }).tap(); const small = phone.getByRole('dialog', { name: 'Tour' }); await expect(small).toBeVisible(); await small.getByRole('button', { name: 'Start' }).tap()
+    for (let i = 2; i <= 10; i++) { await expect(small.getByText(`${i} of 10`)).toBeVisible(); await phone.waitForTimeout(450); const box = (await phone.locator('.tour-card').boundingBox())!; expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `phone tour step ${i} fits`).toBe(true); if ([2, 4, 7].includes(i)) await shot(phone, `phone-tour-${i}`, 100); if (i < 10) await small.getByRole('button', { name: 'Next' }).tap() }
+    await small.getByRole('button', { name: 'Finish' }).tap(); await expect(phone.getByText(/, Casey/)).toBeVisible(); await shot(phone, 'phone-home')
+    await phone.getByRole('button', { name: 'Choose where to work' }).tap(); await shot(phone, 'phone-switcher'); await phone.getByRole('dialog').getByText('Runway').tap()
     await phone.getByRole('button', { name: /Waiting for you/ }).tap(); await phone.getByRole('button', { name: /Keep the November shipping report/ }).tap(); await shot(phone, 'phone-review')
     await phone.getByRole('button', { name: 'Approve and save' }).tap(); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
     await phone.getByRole('button', { name: 'Yes, save it' }).tap()
@@ -85,10 +115,13 @@ test('first open on the Mac, then the iPhone', async () => {
 
     // The rest of the Mac
     await mac.getByRole('button', { name: 'Show names' }).click(); await mac.getByRole('button', { name: 'Settings' }).click(); await shot(mac, 'mac-settings')
-    await mac.getByRole('button', { name: /^Payroll Prepare|^Payroll/ }).last().click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor')
+    await mac.getByRole('button', { name: /^Investor updates Write/ }).click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor')
     await mac.getByRole('tab', { name: 'Recurring tasks' }).click(); await shot(mac, 'mac-recurring')
     await mac.keyboard.press('Escape'); await mac.keyboard.press('Meta+k'); await mac.getByLabel('Find a page').fill('carrier'); await expect(mac.locator('.list .row').first()).toBeVisible(); await mac.locator('.list .row').first().click(); await shot(mac, 'mac-page')
     await mac.getByRole('button', { name: 'Switch to light' }).click(); await mac.keyboard.press('Escape'); await mac.getByRole('button', { name: 'Hide names' }).click(); await shot(mac, 'mac-light')
     expect(errors).toEqual([])
+  } catch (e) {
+    console.log('Last inputs in the Mac window:', await app.windows()[0]?.evaluate(() => (window as unknown as { inputs: string[] }).inputs.slice(-12)).catch(() => 'none'))
+    throw e
   } finally { await browser.close(); await app.close(); claude.close(); w.done() }
 })

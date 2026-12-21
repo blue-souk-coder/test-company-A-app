@@ -4,7 +4,9 @@ import { Draft } from './Chat'
 import { IconButton } from './Icon'
 import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
-import { lookFor, Stone } from './Stone'
+import { lookFor, Seal } from './Seal'
+import { Builder } from './Builder'
+import { Help } from './Tour'
 import { useStore } from './store'
 import { Text } from './Text'
 
@@ -24,13 +26,15 @@ export function Sheet({ title, children, foot, wide }: { title: string; children
 }
 
 export function Panels({ change }: { change: (t: string) => void }) {
-  const { panel, chat } = useStore()
+  const { panel, chat, show, setTour } = useStore()
   if (!panel) return null
   switch (panel.kind) {
     case 'past': return <Past />
     case 'search': return <Search />
     case 'waiting': return <Waiting />
     case 'settings': return <Settings />
+    case 'help': return <Help onTour={() => { show(null); setTour(true) }} />
+    case 'builder': return <Sheet wide title="New workspaces"><h1 className="review-title">What do you work on most?</h1><Builder onDone={() => show(null)} /></Sheet>
     case 'space': return <SpaceEditor key={panel.id} id={panel.id} />
     case 'review': return <Review key={panel.id} id={panel.id} change={change} />
     case 'page': return <Page key={panel.path} path={panel.path} />
@@ -41,7 +45,7 @@ export function Panels({ change }: { change: (t: string) => void }) {
 function Past() {
   const { s, open, fresh } = useStore()
   return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button><div className="list">{s.chats.map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
-    <button key={c.id} className="row" onClick={() => open(c.id)}><Stone look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{w?.name ?? 'Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>) })}
+    <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{w?.name ?? 'Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>) })}
     {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this Mac.</p>}</div></Sheet>
 }
 function Search() {

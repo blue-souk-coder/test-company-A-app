@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
-import { STONES, SYMBOLS, type Look, type PhoneInfo } from '../../shared/types'
+import { STONES, type Look, type PhoneInfo } from '../../shared/types'
 import { Sheet } from './Panels'
-import { COLORS, lookFor, NAMES, Stone } from './Stone'
+import { COLORS, lookFor, NAMES, PERSONAL, Seal, SHARED } from './Seal'
 import { useStore } from './store'
 
-export function LookPicker({ look, onPick }: { look: Look; onPick: (l: Look) => void }) {
-  const faces = SYMBOLS.filter((s) => s.startsWith('face-')), marks = SYMBOLS.filter((s) => !s.startsWith('face-'))
-  const row = (label: string, list: readonly typeof SYMBOLS[number][]) => <fieldset><legend>{label}</legend><div className="picks">{list.map((symbol) => <button key={symbol} type="button" aria-label={NAMES[symbol]} title={NAMES[symbol]} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Stone look={{ ...look, symbol }} size={44} /></button>)}</div></fieldset>
-  return <div className="look"><fieldset><legend>Color</legend><div className="picks">{STONES.map((stone) => <button key={stone} type="button" aria-label={COLORS[stone][0]} title={COLORS[stone][0]} aria-pressed={look.stone === stone} onClick={() => onPick({ ...look, stone })}><Stone look={{ ...look, stone }} size={44} /></button>)}</div></fieldset>{row('Faces', faces)}{row('Symbols', marks)}</div>
+export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: Look) => void; shared?: boolean }) {
+  return <div className="look"><fieldset><legend>Color</legend><div className="picks">{STONES.map((stone) => <button key={stone} type="button" aria-label={COLORS[stone][0]} title={COLORS[stone][0]} aria-pressed={look.stone === stone} onClick={() => onPick({ ...look, stone })}><Seal look={{ ...look, stone }} size={40} /></button>)}</div></fieldset>
+    <fieldset><legend>Symbol</legend><div className="picks">{(shared ? SHARED : PERSONAL).map((symbol) => <button key={symbol} type="button" aria-label={NAMES[symbol]} title={NAMES[symbol]} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Seal look={{ ...look, symbol }} size={40} /></button>)}</div></fieldset></div>
 }
 
 export function KeyForm({ onDone }: { onDone?: () => void }) {
@@ -35,16 +34,17 @@ export function PhonePair() {
 }
 
 export function Settings() {
-  const { s, api, act, show } = useStore(), set = s.settings
+  const { s, api, act, show, setTour } = useStore(), set = s.settings
   const [pick, setPick] = useState('chief'), [name, setName] = useState(set.name), [initials, setInitials] = useState(set.initials), [limit, setLimit] = useState(String(set.monthlyLimit))
   const w = s.workspaces.find((x) => x.id === pick), look = lookFor(set.looks, w)
   return <Sheet title="Settings" wide>
-    <section className="group"><h3>Make it yours</h3><div className="tabs">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} onClick={() => setPick(x?.id ?? 'chief')}><Stone look={lookFor(set.looks, x)} size={30} />{x?.name ?? 'Chief of Staff'}</button>)}</div><LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /><p className="help">Only you see this.</p>
-      <div className="switch"><span>Appearance</span><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => void act(() => api.update({ theme: t }))}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
-      <div className="switch"><span>Opening scene</span><button className="secondary" onClick={() => { show(null); void act(() => api.update({ introSeen: false })) }}>Play it again</button></div></section>
+    <section className="group"><h3>Appearance</h3><div className="tabs">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} onClick={() => setPick(x?.id ?? 'chief')}><Seal look={lookFor(set.looks, x)} size={30} />{x?.name ?? 'Chief of Staff'}</button>)}</div><LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /><p className="help">Only you see these choices.</p>
+      <div className="switch"><span>Theme</span><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => void act(() => api.update({ theme: t }))}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
+      <div className="switch"><span>Tour of the app</span><button className="secondary" onClick={() => { show(null); setTour(true) }}>Take the tour</button></div>
+      <div className="switch"><span>Opening scene</span><button className="secondary" onClick={() => { show(null); void act(() => api.update({ introSeen: false })) }}>Replay</button></div></section>
     <section className="group"><h3>You</h3><form className="pair" onSubmit={(e) => { e.preventDefault(); void act(() => api.update({ name, initials })) }}><input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" /><input className="field short" value={initials} maxLength={4} onChange={(e) => setInitials(e.target.value)} aria-label="Your initials" /><button className="secondary" disabled={name === set.name && initials === set.initials}>Save</button></form></section>
     <section className="group"><h3>iPhone</h3><PhonePair /></section>
-    <section className="group"><h3>Workspaces</h3><p className="help">Admins set these up for everyone. Each change is looked over before it applies.</p>{s.workspaces.map((x) => <button key={x.id} className="row" onClick={() => show({ kind: 'space', id: x.id })}><Stone look={lookFor(set.looks, x)} size={36} /><span className="grow"><strong>{x.name}</strong><small>{x.purpose}</small></span></button>)}<button className="secondary" onClick={() => show({ kind: 'space', id: null })}>Add a workspace</button></section>
+    <section className="group"><h3>Workspaces</h3><p className="help">Yours are only on this Mac. Shared ones belong to the whole team, so changing one takes approval.</p>{s.workspaces.map((x) => <button key={x.id} className="row" onClick={() => show({ kind: 'space', id: x.id })}><Seal look={lookFor(set.looks, x)} size={36} /><span className="grow"><strong>{x.name}</strong><small>{x.purpose}</small></span><span className="hint">{x.mine ? 'Yours' : 'Shared'}</span></button>)}<button className="secondary" onClick={() => show({ kind: 'builder' })}>Add a workspace</button></section>
     <section className="group"><h3>Claude</h3>{s.hasKey ? <div className="switch"><span>Your key is stored and working</span><button className="quiet" onClick={() => void act(() => api.removeKey())}>Remove it</button></div> : <KeyForm />}</section>
     <section className="group"><h3>Knowledge Base</h3><p>{set.company}</p><p className="help">Your folder is {set.folder}. {s.sync.ok && s.sync.at ? `Refreshed ${new Date(s.sync.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : 'Could not refresh.'}</p><div className="switch"><button className="secondary" onClick={() => void act(() => api.sync())}>Refresh now</button><button className="quiet" onClick={() => void act(() => api.update({ setupDone: false }))}>Run setup again</button></div></section>
     <details className="group"><summary><h3>Advanced</h3></summary>

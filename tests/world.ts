@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -30,7 +30,7 @@ else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop
 `
 
 export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
-export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[] }) => Block[]
+export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: unknown } }) => Block[]
 
 /** Stands in for the Claude API, streaming the same events. */
 export async function fakeClaude(script: Script) {
@@ -65,13 +65,19 @@ export async function fakeClaude(script: Script) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() }
 }
 
-export function makeWorld() {
+/** A company with three shared workspaces, or none, whatever the Knowledge Base beside us holds today. */
+export function makeWorld({ shared = true } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))
   const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
   for (const d of [bin, home, data]) mkdirSync(d)
   execFileSync('git', ['clone', '--quiet', '--bare', KB, origin])
   const tip = git(KB, 'rev-parse', process.env.KB_REF ?? 'HEAD')
   git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+  const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
+  git(dir, 'clone', '--quiet', origin, prep); mkdirSync(spaces, { recursive: true })
+  for (const f of readdirSync(spaces)) if (f !== 'README.md') rmSync(join(spaces, f))
+  if (shared) cpSync(join(import.meta.dirname, 'fixtures/workspaces'), spaces, { recursive: true })
+  git(prep, 'add', '-A'); git(prep, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'Workspaces for the test'); git(prep, 'push', '--quiet', 'origin', 'HEAD:main')
   writeFileSync(join(bin, 'gh'), GH, { mode: 0o755 })
   const PATH = `${bin}:${process.env.PATH}`
   process.env.TCA_TEST_PATH = PATH; process.env.TCA_TEST_HOME = home; process.env.TCA_WORLD = dir

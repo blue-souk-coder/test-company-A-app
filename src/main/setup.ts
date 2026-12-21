@@ -86,8 +86,8 @@ export class Setup {
     })
     await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', [join(folder, 'docs/scripts/bootstrap.sh')], { cwd: folder, timeout: 240_000 }))
     await this.protection(repo)
-    const found = await this.step('spaces', 'Finding your workspaces', async () => loadWorkspaces(folder))
-    this.line('spaces', found.length === 1 ? 'Found 1 workspace' : `Found ${found.length} workspaces`, 'done')
+    const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
+    this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
     const readme = await run('git', ['show', 'HEAD:README.md'], { cwd: folder }).catch(() => '')
     this.update({ repo, folder, company: /^# (.+?)(?:: Knowledge Base)?$/m.exec(readme)?.[1] ?? repo.split('/')[1]! })
   }
