@@ -1,24 +1,18 @@
 // Draws the logo, the Mac app icon and the iPhone home-screen icon. Run with: node scripts/icon.mjs
-// One survey line rises off the map, becomes a house, and returns to the ground. A lit doorway inside, layers of ground below.
+// The mark is an open book standing up: its two pages meet at the spine and make a house, and part at the foot into a lit doorway.
 import { writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
-const round = (points, r) => points.map((p, i) => {
-  if (!i) return `M${p}`
-  if (i === points.length - 1) return `L${p}`
-  const to = (o) => { const l = Math.hypot(o[0] - p[0], o[1] - p[1]), k = Math.min(r, l / 2) / l; return p.map((v, n) => (v + (o[n] - v) * k).toFixed(1)) }
-  return `L${to(points[i - 1])}Q${p} ${to(points[i + 1])}`
-}).join('')
-const line = (d, width, opacity = 1) => `<path d="${d}" fill="none" stroke="url(#l)" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`
-const ground = (y, half, width, opacity) => line(`M${512 - half} ${y}Q512 ${y + 22} ${512 + half} ${y}`, width, opacity)
-const mark = `${line(round([[186, 640], [288, 640], [288, 462], [512, 252], [736, 462], [736, 640], [838, 640]], 18), 28)}<path d="${round([[450, 640], [450, 534], [512, 476], [574, 534], [574, 640]], 9)}Z" fill="url(#g)"/>${ground(708, 262, 21, 0.72)}${ground(770, 186, 18, 0.45)}`
-const paint = `<linearGradient id="b" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#2B2622"/><stop offset="1" stop-color="#0D0C0B"/></linearGradient><linearGradient id="l" gradientUnits="userSpaceOnUse" x1="260" y1="220" x2="780" y2="820"><stop offset="0" stop-color="#F6E3C8"/><stop offset=".5" stop-color="#D3AA7B"/><stop offset="1" stop-color="#8A6540"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3DC"/><stop offset="1" stop-color="#F2B565"/></linearGradient><radialGradient id="h"><stop offset="0" stop-color="#F2B565" stop-opacity=".36"/><stop offset="1" stop-color="#F2B565" stop-opacity="0"/></radialGradient>`
+const page = 'M512 240C444 312 344 372 268 414Q230 436 230 480V628Q230 672 274 676C356 684 420 704 466 752C466 642 479 560 512 484Z'
+const mark = `<path d="${page}" fill="url(#lit)"/><path d="${page}" transform="translate(1024 0) scale(-1 1)" fill="url(#shade)"/><path d="M512 484C479 560 466 642 466 752Q512 786 558 752C558 642 545 560 512 484Z" fill="url(#door)"/>`
+const paint = `<linearGradient id="b" x1=".3" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#2C2723"/><stop offset="1" stop-color="#0C0B0A"/></linearGradient><linearGradient id="lit" gradientUnits="userSpaceOnUse" x1="250" y1="290" x2="520" y2="730"><stop offset="0" stop-color="#F7DFBC"/><stop offset="1" stop-color="#BC8D58"/></linearGradient><linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="520" y1="280" x2="240" y2="700"><stop offset="0" stop-color="#A97A48"/><stop offset="1" stop-color="#74502D"/></linearGradient><linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF9EE"/><stop offset="1" stop-color="#F6BC6B"/></linearGradient><radialGradient id="h"><stop offset="0" stop-color="#F2B565" stop-opacity=".34"/><stop offset="1" stop-color="#F2B565" stop-opacity="0"/></radialGradient>`
 const svg = (size, back) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024"><defs>${paint}</defs>${back}${mark}</svg>`
-const tile = (inset, corner) => `<rect x="${inset}" y="${inset}" width="${1024 - inset * 2}" height="${1024 - inset * 2}" rx="${corner}" fill="url(#b)"/><circle cx="512" cy="580" r="250" fill="url(#h)"/>`
+// The Mac tile has its own corners. The iPhone rounds its own.
+const tile = (whole) => `${whole ? '<rect width="1024" height="1024" fill="url(#b)"/>' : '<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#b)"/>'}<circle cx="512" cy="600" r="320" fill="url(#h)"/>`
 writeFileSync('build/logo.svg', svg(1024, ''))
 const browser = await chromium.launch({ channel: 'chrome' })
-for (const [file, size, inset, corner] of [['build/icon.png', 1024, 100, 185], ['src/renderer/public/icon-180.png', 180, 0, 0]]) {
-  const page = await browser.newPage({ viewport: { width: size, height: size } })
-  await page.setContent(`<body style="margin:0">${svg(size, tile(inset, corner))}`)
-  await page.screenshot({ path: file, omitBackground: true })
+for (const [file, size, whole] of [['build/icon.png', 1024, false], ['src/renderer/public/icon-180.png', 180, true]]) {
+  const tab = await browser.newPage({ viewport: { width: size, height: size } })
+  await tab.setContent(`<body style="margin:0">${svg(size, tile(whole))}`)
+  await tab.screenshot({ path: file, omitBackground: true })
 }
 await browser.close()

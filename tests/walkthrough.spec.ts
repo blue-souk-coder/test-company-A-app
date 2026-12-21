@@ -40,6 +40,8 @@ async function centered(page: Page) {
   })
   const [words, stop] = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.intro-words h1')!.firstChild!); return [[...r.getClientRects()].at(-1)!.bottom, document.querySelector('.intro-words .stop')!.getBoundingClientRect().bottom] })
   expect(Math.abs(words! - stop!), 'the full stop stays on the last line').toBeLessThan(2)
+  const high = await page.evaluate(() => { const r = document.querySelector('.intro-words')!.getBoundingClientRect(); return (r.top + r.height / 2) / innerHeight })
+  expect(Math.abs(high - 0.382), 'the title sits on the golden section').toBeLessThan(0.01)
   console.log('center line', JSON.stringify(at))
   for (const k of ['house', 'title', 'button'] as const) expect(Math.abs(at[k] - at.middle), k).toBeLessThanOrEqual(1)
 }

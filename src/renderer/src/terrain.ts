@@ -45,6 +45,9 @@ function look(eye: V, to: V): M { const f = unit([eye[0] - to[0], eye[1] - to[1]
 
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (6 * t - 15) + 10) }
 
+/** The flat map starts with the house a little below center, which leaves room for the words above it. */
+const LOW = 1.7
+
 export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTMLCanvasElement): ((t: number) => void) | null {
   const gl = land.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true }), c = sky.getContext('2d'), front = over.getContext('2d')
   if (!gl || !c || !front || !gl.getExtension('OES_standard_derivatives') || !gl.getExtension('OES_element_index_uint')) return null
@@ -72,7 +75,7 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
     const drift = Math.sin(t * 0.09) * 0.35 * k * (1 - near) // Ends at zero, so the house settles on the center line
     // Once the view has settled, it closes in on the Base and holds there
     const to2 = (a: number, b: number) => a + (b - a) * near
-    const eye: V = [drift, to2(mix(15.5, 3.1), 1.8), to2(mix(-9.6, 2.9), tall ? -1.2 : -1.9)], to: V = [drift * 0.3, to2(mix(0, 3.7), tall ? 2.1 : 2.55), mix(-12, -14)]
+    const eye: V = [drift, to2(mix(15.5, 3.1), 1.8), to2(mix(-9.6 - LOW, 2.9), tall ? -1.2 : -1.9)], to: V = [drift * 0.3, to2(mix(0, 3.7), tall ? 2.1 : 2.55), mix(-12 - LOW, -14)]
     const f = 1 / Math.tan((tall ? 62 : 46) * Math.PI / 360), n = 0.1, z = 70
     gl.viewport(0, 0, land.width, land.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const view = mul([f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], look(eye, to))
