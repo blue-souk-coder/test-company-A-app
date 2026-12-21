@@ -19,7 +19,8 @@ export function base(c: CanvasRenderingContext2D, w: number, h: number, m: numbe
   // Warm light on the ground and the water
   const [gx, gy] = put([0, 0.42, DEEP]), halo = c.createRadialGradient(gx, gy, 0, gx, gy, size * 1.7)
   halo.addColorStop(0, 'rgba(242,181,101,.30)'); halo.addColorStop(0.45, 'rgba(242,181,101,.09)'); halo.addColorStop(1, 'rgba(242,181,101,0)')
-  c.globalAlpha = warm * shown; c.fillStyle = halo; c.fillRect(gx - size * 1.7, gy - size * 1.7, size * 3.4, size * 3.4)
+  c.globalAlpha = warm * shown; c.fillStyle = halo; // It spreads over the water, and rises only a little into the sky, which stays blue
+  c.fillRect(gx - size * 1.7, gy, size * 3.4, size * 1.7); c.save(); c.translate(0, gy); c.scale(1, 0.5); c.translate(0, -gy); c.fillRect(gx - size * 1.7, gy - size * 1.7, size * 3.4, size * 1.7); c.restore()
   c.strokeStyle = '#F6C988'
   for (let i = 0; i < 15; i++) { const z = 3.1 + i * 0.27, half = (0.2 + i * 0.022) * (0.72 + 0.28 * Math.sin(t * 0.9 + i * 1.9)), off = 0.07 * Math.sin(t * 0.6 + i * 2.3); c.globalAlpha = night * shown * 0.5 * (1 - i / 15) ** 1.3; c.lineWidth = thick * 0.75; path([[off - half, -BASE.ground, z], [off + half, -BASE.ground, z]], false); c.stroke() }
 

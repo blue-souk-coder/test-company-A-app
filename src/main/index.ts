@@ -24,7 +24,7 @@ function open() {
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
-    backgroundColor: dark ? '#0B0B0B' : '#E8E6E1',
+    backgroundColor: dark ? '#070B14' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
   if (testing) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test

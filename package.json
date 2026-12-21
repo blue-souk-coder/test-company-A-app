@@ -1,7 +1,7 @@
 {
   "name": "knowledge-base-app",
   "productName": "Knowledge Base",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "The Chief of Staff for your company's Knowledge Base",
   "author": "Knowledge Base",
   "private": true,
