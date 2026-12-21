@@ -9,7 +9,7 @@ Everything about the company in these two repositories is fictional.
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the eight steps. You need a GitHub account with access to the Knowledge Base, and a Claude key.
+4. Follow the eight steps. You need a GitHub account with access to the Knowledge Base, and your company's Claude API key.
 
 ## Workspaces
 

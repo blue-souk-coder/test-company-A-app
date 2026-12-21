@@ -1,3 +1,5 @@
+import { constellations } from './stars'
+
 /** A small coast in three dimensions, drawn only as contour lines. It opens as a flat map and tilts up to the horizon. */
 const W = 30, D = 34, NX = 420, NZ = 460, NEAR = 3
 const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -37,13 +39,6 @@ type V = [number, number, number]
 const unit = (v: V): V => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l] }, cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 function look(eye: V, to: V): M { const f = unit([eye[0] - to[0], eye[1] - to[1], eye[2] - to[2]]), s = unit(cross([0, 1, 0], f)), u = cross(f, s); return [s[0], u[0], f[0], 0, s[1], u[1], f[1], 0, s[2], u[2], f[2], 0, -dot(s, eye), -dot(u, eye), -dot(f, eye), 1] }
 
-/** Real constellations, as points across and up, joined in the order listed. */
-const SKY: { at: [number, number]; size: number; stars: [number, number][]; join: [number, number][] }[] = [
-  { at: [0.1, 0.1], size: 0.2, stars: [[0, .28], [.27, .2], [.45, .3], [.62, .42], [.66, .72], [1, .76], [1.02, .44]], join: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
-  { at: [0.77, 0.08], size: 0.15, stars: [[0, .1], [.22, .55], [.48, .3], [.72, .72], [1, .28]], join: [[0, 1], [1, 2], [2, 3], [3, 4]] },
-  { at: [0.79, 0.27], size: 0.13, stars: [[.18, 0], [.82, .1], [.38, .5], [.5, .46], [.62, .42], [.14, 1], [.86, .92]], join: [[0, 1], [0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [5, 6]] },
-  { at: [0.08, 0.36], size: 0.12, stars: [[.5, 0], [.5, .42], [.5, 1], [0, .3], [1, .62]], join: [[0, 1], [1, 2], [3, 1], [1, 4]] }
-]
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (6 * t - 15) + 10) }
 
 export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement): ((t: number) => void) | null {
@@ -63,7 +58,7 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement): ((t: num
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW)
   const at = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 0, 0); gl.enable(gl.DEPTH_TEST)
   const u = (n: string) => gl.getUniformLocation(p, n), U = { m: u('m'), eye: u('eye'), t: u('t'), open: u('open'), tilt: u('tilt') }
-  const dust = Array.from({ length: 190 }, (_, i) => [hash(i, 1), hash(i, 2) * 0.62, 0.35 + hash(i, 3) * 0.9, hash(i, 4) * 6.3] as const)
+  const dust = Array.from({ length: 260 }, (_, i) => [hash(i, 1), hash(i, 2) * 0.62, 0.35 + hash(i, 3) * 0.9, hash(i, 4) * 6.3] as const)
 
   return (t) => {
     const w = land.clientWidth, h = land.clientHeight, dpr = Math.min(devicePixelRatio, 2), tall = h > w
@@ -85,14 +80,7 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement): ((t: num
     for (let i = 1; i < 9; i++) { c.globalAlpha = night * (i % 4 ? 0.09 : 0.17); c.beginPath(); c.arc(px, py, (i / 8) * reach * ease((t - 4.4 - i * 0.14) / 2.2), 0, 7); c.stroke() }
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 + t * 0.0025; c.globalAlpha = night * 0.055; c.beginPath(); c.moveTo(px + Math.cos(a) * reach * 0.25, py + Math.sin(a) * reach * 0.25); c.lineTo(px + Math.cos(a) * reach, py + Math.sin(a) * reach); c.stroke() }
     for (const [x, sy, r, s] of dust) { c.globalAlpha = night * (0.28 + 0.3 * Math.sin(t * 0.8 + s) ** 2); c.fillStyle = '#E9E2D6'; c.beginPath(); c.arc(x * w, sy * h + rise, r * 0.8, 0, 7); c.fill() }
-    for (const [i, g] of SKY.entries()) {
-      if (tall && i > 1) continue
-      const size = tall ? w * 0.36 : g.size * w, x0 = tall ? (i ? 0.58 : 0.06) * w : g.at[0] * w, y0 = (tall ? (i ? 0.17 : 0.06) : g.at[1]) * h + rise
-      const spot = (q: [number, number]) => [x0 + q[0] * size, y0 + q[1] * size * 0.72] as const, drawn = ease((t - 5.2 - i * 0.5) / 2.4) * g.join.length
-      c.strokeStyle = '#D9B88C'; c.lineWidth = 0.8
-      g.join.forEach(([a, b], n) => { const part = Math.min(1, Math.max(0, drawn - n)); if (!part) return; const [ax, ay] = spot(g.stars[a]!), [bx, by] = spot(g.stars[b]!); c.globalAlpha = 0.42 * night; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + (bx - ax) * part, ay + (by - ay) * part); c.stroke() })
-      g.stars.forEach((q, n) => { const [x, y1] = spot(q), glow = 0.75 + 0.25 * Math.sin(t * 1.1 + n * 2 + i); c.fillStyle = '#FBF1E0'; c.globalAlpha = night * glow; c.beginPath(); c.arc(x, y1, 1.7, 0, 7); c.fill(); c.globalAlpha = night * 0.13 * glow; c.beginPath(); c.arc(x, y1, 5.5, 0, 7); c.fill() })
-    }
+    constellations(c, w, h, t, night, rise)
     c.globalAlpha = 1
   }
 }

@@ -12,10 +12,10 @@ export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: L
 
 export function KeyForm({ onDone }: { onDone?: () => void }) {
   const { api, act } = useStore(), [key, setKey] = useState(''), [busy, setBusy] = useState(false)
-  return <form className="stack" onSubmit={(e) => { e.preventDefault(); setBusy(true); void act(async () => { await api.setKey({ key: key.trim() }); setKey(''); onDone?.() }).finally(() => setBusy(false)) }}>
-    <input className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your Claude key" aria-label="Claude key" />
+  return <form className="stack key" onSubmit={(e) => { e.preventDefault(); setBusy(true); void act(async () => { await api.setKey({ key: key.trim() }); setKey(''); onDone?.() }).finally(() => setBusy(false)) }}>
+    <label>Your Company's Claude API Key<input className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key here" /></label>
     <button className="primary" disabled={key.trim().length < 20 || busy}>{busy ? 'Checking' : 'Check and store it'}</button>
-    <p className="help">It is kept in this Mac's Keychain and never goes into the Knowledge Base. <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://console.anthropic.com/settings/keys' }))}>Get a key</button></p></form>
+    <p className="help">Use a key from your company's own Claude account, so your company controls the budget. It is kept in this Mac's Keychain and never goes into the Knowledge Base. <button type="button" className="source" onClick={() => void act(() => api.openExternal({ url: 'https://console.anthropic.com/settings/keys' }))}>Get a key</button></p></form>
 }
 
 export function PhonePair() {

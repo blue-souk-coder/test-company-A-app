@@ -39,3 +39,4 @@ button,input,textarea,select { font:inherit; color:inherit } button { cursor:poi
 [data-theme=light] .time { color-scheme:light }
 
 .person .tabs [aria-selected=true] { background:var(--mine); color:var(--ink) }
+.key { width:100% }
