@@ -19,7 +19,7 @@ const flatten = (stars: Star[]) => {
 }
 const READY = FIGURES.map((f) => ({ ...f, ...flatten(f.stars), pairs: f.join.flatMap((run) => run.slice(1).map((b, i) => [run[i]!, b] as const)) }))
 /** Left, top, and the room each one has: wide windows first, then phones. */
-const WIDE = [[0.055, 0.075, 0.2, 0.37], [0.385, 0.05, 0.23, 0.13], [0.745, 0.07, 0.2, 0.19], [0.785, 0.31, 0.13, 0.15]], TALL = [[0.7, 0.045, 0.25, 0.165], [0.07, 0.06, 0.42, 0.08], [0.05, 0.215, 0.28, 0.085], [0.71, 0.245, 0.23, 0.075]]
+const WIDE = [[0.055, 0.06, 0.2, 0.35], [0.385, 0.05, 0.23, 0.13], [0.745, 0.055, 0.2, 0.18], [0.785, 0.285, 0.13, 0.14]], TALL = [[0.7, 0.045, 0.25, 0.165], [0.07, 0.06, 0.42, 0.08], [0.05, 0.215, 0.28, 0.085], [0.71, 0.245, 0.23, 0.075]]
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
 
 export function constellations(c: CanvasRenderingContext2D, w: number, h: number, t: number, night: number, rise: number) {

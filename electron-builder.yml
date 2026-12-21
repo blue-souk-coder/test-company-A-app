@@ -1,6 +1,6 @@
-appId: com.papercamel.testcompanya
-productName: Test Company A
-artifactName: Test-Company-A-${version}-${arch}.${ext}
+appId: com.papercamel.knowledgebase
+productName: Knowledge Base
+artifactName: Knowledge-Base-${version}-${arch}.${ext}
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
 electronLanguages: [en]
@@ -11,7 +11,7 @@ mac:
   identity: '-' # Signed for this Mac only. A public release needs an Apple Developer ID.
   hardenedRuntime: false
   extendInfo: { NSLocalNetworkUsageDescription: Lets your own iPhone reach your Chief of Staff on this Mac. }
-dmg: { title: Test Company A }
+dmg: { title: Knowledge Base }
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

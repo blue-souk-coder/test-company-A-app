@@ -42,7 +42,8 @@ test('first open on the Mac, then the iPhone', async () => {
     const shot = async (page: Page, name: string, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${String(++n).padStart(2, '0')}-${name}.png`) }) }
     // The opening scene, as it plays
     await shot(mac, 'mac-opening-a', 1300); await shot(mac, 'mac-opening-b', 2300)
-    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 })
+    await expect(mac.getByText('Welcome to Knowledge Base.')).toBeVisible({ timeout: 12_000 }); await shot(mac, 'mac-opening-welcome', 2000)
+    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 }); await expect(mac.getByText('Meet your Chief of Staff.')).toBeVisible()
     await shot(mac, 'mac-opening-c', 2600)
     await mac.getByRole('button', { name: 'Get started' }).click()
 
@@ -102,7 +103,7 @@ test('first open on the Mac, then the iPhone', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' })
     const phone = await ctx.newPage(); watch(phone)
     await phone.goto(String(value.url).replace(/\/\/[^:]+:/, '//127.0.0.1:'))
-    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 }); await shot(phone, 'phone-opening-c', 1200)
+    await shot(phone, 'phone-opening-a', 1700); await expect(phone.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 20_000 }); await shot(phone, 'phone-opening-c', 1200)
     expect(phone.url()).toContain('#d=')
     await phone.getByRole('button', { name: 'Get started' }).tap(); const small = phone.getByRole('dialog', { name: 'Tour' }); await expect(small).toBeVisible(); await small.getByRole('button', { name: 'Start' }).tap()
     for (let i = 2; i <= 10; i++) { await expect(small.getByText(`${i} of 10`)).toBeVisible(); await phone.waitForTimeout(450); const box = (await phone.locator('.tour-card').boundingBox())!; expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `phone tour step ${i} fits`).toBe(true); if ([2, 4, 7].includes(i)) await shot(phone, `phone-tour-${i}`, 100); if (i < 10) await small.getByRole('button', { name: 'Next' }).tap() }

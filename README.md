@@ -1,8 +1,8 @@
-# Test Company A: desktop app
+# Knowledge Base: desktop app
 
 One Chief of Staff for your company, on your Mac and your iPhone. It reads the [Knowledge Base](https://github.com/blue-souk-coder/test-company-A-KB), answers from it, and drafts new pages. Nothing is saved until a person presses **Approve and save**.
 
-Everything about the company in these two repositories is fictional.
+The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
 ## Install
 

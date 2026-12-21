@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Method } from '../shared/types'
 import { Backend } from './backend'
+import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 
 // The installed app ignores every test setting.
@@ -36,6 +37,8 @@ function open() {
 app.whenReady().then(async () => {
   const dataDir = app.getPath('userData')
   mkdirSync(dataDir, { recursive: true })
+  // Only for the real app in its usual place, never for a test or a separate profile
+  if (app.isPackaged && dataDir === join(app.getPath('appData'), app.getName())) bringAlong(join(app.getPath('appData'), 'Test Company A'), dataDir)
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   backend = new Backend({
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined,

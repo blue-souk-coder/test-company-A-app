@@ -1,9 +1,9 @@
 {
-  "name": "test-company-a-app",
-  "productName": "Test Company A",
-  "version": "0.2.0",
+  "name": "knowledge-base-app",
+  "productName": "Knowledge Base",
+  "version": "0.3.0",
   "description": "The Chief of Staff for your company's Knowledge Base",
-  "author": "Test Company A",
+  "author": "Knowledge Base",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

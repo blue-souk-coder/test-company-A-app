@@ -3,7 +3,7 @@ import type { Look } from '../../shared/types'
 import { Seal } from './Seal'
 import { coast } from './terrain'
 
-const LINES = ['Everything your company knows.', 'Clear, current and close at hand.', 'Meet your Chief of Staff.']
+const LINES = ['Everything your company knows.', 'Clear, current and close at hand.', 'Welcome to Knowledge Base.', 'Meet your Chief of Staff.']
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3)
 
 /** Without 3D graphics, the opening stays a flat map. One contour, like a line on a survey map: an ellipse that wanders more the further out it lies. */
@@ -38,14 +38,14 @@ function flat(el: HTMLCanvasElement): (t: number) => void {
 /** The first thing anyone sees: a contour map that rises into mountains, an ocean and a night sky. */
 export function Intro({ onDone, look }: { onDone: () => void; look: Look }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [line, setLine] = useState(still ? 2 : -1), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null)
+  const [line, setLine] = useState(still ? 3 : -1), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (still) return
-    const t = [1000, 4000, 7200].map((ms, i) => setTimeout(() => setLine(i), ms))
+    const t = [1000, 4000, 7000, 10800].map((ms, i) => setTimeout(() => setLine(i), ms))
     return () => t.forEach(clearTimeout)
   }, [still])
   useEffect(() => {
-    const paint = coast(land.current!, sky.current!) ?? flat(sky.current!), start = performance.now()
+    const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!), start = performance.now()
     let frame = 0
     const draw = (now: number) => { paint(still ? 14 : Math.max(0, now - start) / 1000); if (!still) frame = requestAnimationFrame(draw) }
     draw(start)
@@ -55,9 +55,9 @@ export function Intro({ onDone, look }: { onDone: () => void; look: Look }) {
   }, [still])
   const leave = () => { if (leaving) return; setLeaving(true); setTimeout(onDone, still ? 0 : 650) }
   return (
-    <div className={leaving ? 'intro leaving' : 'intro'}><div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" />
-      <div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}>{line === 2 && <Seal look={look} size={92} />}<h1>{LINES[line]}</h1></div>}</div>
-      <div className="intro-foot">{line === 2 ? <button className="primary big" onClick={leave}>Get started</button> : <button className="quiet" onClick={leave}>Skip</button>}</div>
+    <div className={leaving ? 'intro leaving' : 'intro'}><div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
+      <div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}>{line === 3 && <Seal look={look} size={92} />}<h1>{LINES[line]}</h1></div>}</div>
+      <div className="intro-foot">{line === 3 ? <button className="primary big" onClick={leave}>Get started</button> : <button className="quiet" onClick={leave}>Skip</button>}</div>
     </div>
   )
 }
