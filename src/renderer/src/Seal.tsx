@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { PEOPLE, Portrait } from './Portrait'
 import type { Look, StoneName, SymbolName, Workspace } from '../../shared/types'
 
 /** Name, lit edge, body, shade. The keys are what the Knowledge Base stores. */
@@ -34,13 +35,13 @@ export function Seal({ look, size = 40, busy }: { look: Look; size?: number; bus
         <linearGradient id={`${id}e`} x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stopColor={light} /><stop offset=".55" stopColor={light} stopOpacity=".15" /><stop offset="1" stopColor={light} stopOpacity=".35" /></linearGradient>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id}b)`} /><circle cx="50" cy="50" r="47.200" fill="none" stroke={`url(#${id}e)`} strokeWidth="1.600" />
-      <g transform="translate(25 25) scale(2.083)" stroke="#F6EFE4" strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>
+      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke="#F6EFE4" strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
     </svg>
   )
 }
-export const CHIEF: Look = { stone: 'amber', symbol: 'contour' }
-/** Faces were retired. Anyone who had chosen one gets the contour mark in the same color. */
+export const CHIEF: Look = { stone: 'amber', symbol: 'contour', face: PEOPLE[0] }
+/** The first, simple faces were retired. Anyone who had chosen one gets a portrait in the same color. */
 export const lookFor = (looks: Record<string, Look>, w: Workspace | null | undefined): Look => {
   const look = looks[w?.id ?? 'chief'] ?? (w ? { stone: w.stone, symbol: w.symbol } : CHIEF)
-  return look.symbol.startsWith('face-') ? { ...look, symbol: w && !w.symbol.startsWith('face-') ? w.symbol : 'contour' } : look
+  return look.symbol.startsWith('face-') ? { ...look, symbol: w && !w.symbol.startsWith('face-') ? w.symbol : 'contour', ...(w ? {} : { face: PEOPLE[0] }) } : look
 }

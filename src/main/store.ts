@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 export class JsonFile<T extends object> {
   value: T
   constructor(private file: string, initial: T) {
-    this.value = initial
+    this.value = structuredClone(initial)
     if (existsSync(file)) {
       try { this.value = Array.isArray(initial) ? JSON.parse(readFileSync(file, 'utf8')) : { ...initial, ...JSON.parse(readFileSync(file, 'utf8')) } }
       catch { renameSync(file, `${file}.unreadable`) }

@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   backend = new Backend({
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined,
-    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, dictate: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }

@@ -15,7 +15,7 @@ export function PhoneWaiting({ link }: { link: Link }) {
 export function PhoneShell({ link }: { link: Link }) {
   const { s, workspace, chat, show, go, fresh, tour, setTour } = useStore(), set = s.settings, waiting = useWaiting()
   const [seen, setSeen] = useState(() => localStorage.getItem('intro') === '2'), [toured, setToured] = useState(() => !!localStorage.getItem('tour')), [pick, setPick] = useState(false), [draft, setDraft] = useState('')
-  if (!seen) return <Intro onDone={() => { localStorage.setItem('intro', '2'); setSeen(true) }} />
+  if (!seen) return <Intro look={lookFor(s.settings.looks, null)} onDone={() => { localStorage.setItem('intro', '2'); setSeen(true) }} />
   if (!s.ready) return <div className="hello full"><Seal look={CHIEF} size={104} /><h1>Almost there</h1><p>Finish setting up on your Mac, then come back here.</p></div>
   const choose = (id: string | null) => { go(id); setPick(false) }
   const waitingFor = (id: string | null) => s.proposals.filter((p) => p.status === 'ready' && !p.problems.length && p.chatId && (s.chats.find((c) => c.id === p.chatId)?.workspace ?? null) === id).length

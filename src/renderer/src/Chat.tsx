@@ -3,22 +3,25 @@ import { requests } from '../../shared/notes'
 import type { ChatItem } from '../../shared/types'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
+import { Mic } from './Told'
 import { useStore } from './store'
 import { Text } from './Text'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 export function Chat() {
-  const { chat, live, workspace, s, phone, send, show } = useStore()
+  const { chat, live, workspace, s, phone, send, show, open } = useStore()
   const foot = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true)
   useLayoutEffect(() => { if (stick.current) foot.current?.scrollIntoView({ block: 'end' }) }, [chat?.items.length, live, chat?.busy])
   useEffect(() => { stick.current = true }, [chat?.id])
   const look = lookFor(s.settings.looks, workspace)
   const own = workspace ? requests(workspace.notes) : [], ideas = !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
+  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat)
   if (!chat) return (
     <div className="hello">
-      <Seal look={look} size={phone ? 92 : 104} />
+      <Seal look={look} size={phone ? 104 : 120} />
       <h1>{workspace ? workspace.name : `${greeting()}${s.settings.name ? `, ${s.settings.name.split(' ')[0]}` : ''}`}</h1>
       <p>{workspace ? workspace.purpose : 'How can I help?'}</p>
+      {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
       {!workspace && !phone && s.hasKey && !s.workspaces.some((w) => w.mine) && <button className="secondary invite" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={17} />Set up workspaces for your own work</button>}
@@ -83,6 +86,7 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name.toLowerCase()}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
+      <Mic field={ref} />
       {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
         : <button className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}
     </form>

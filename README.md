@@ -13,7 +13,7 @@ Everything about the company in these two repositories is fictional.
 
 ## Workspaces
 
-Setup asks for three things you work on often. Claude drafts a workspace for each, and you go through its name, finished documents and rules before anything is created. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+Setup asks for a paragraph about your company and one about your work. Claude recommends 3 to 5 workspaces, you keep the ones you want, and you go through each before it is created. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
 
 The tour runs the first time you open the app. Replay it from **Help** or Settings.
 
@@ -37,7 +37,9 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Advanced.
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
-- The Knowledge Base refreshes when the app opens and every 10 minutes.
+- The Knowledge Base syncs when the app opens, and at 6 a.m. and 6 p.m. A sync also sends anything you approved while offline. Change the times in Settings.
+- The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
+- Dictation is the Mac's own. It has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
 
 ## For developers
@@ -45,7 +47,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app from source |
-| `npm test` | Save gate, setup, phone and path tests. Expects the Knowledge Base in `../test-company-A-KB`, or set `KB_REPO` |
+| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Expects the Knowledge Base in `../test-company-A-KB`, or set `KB_REPO` |
 | `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome |
 | `npm run dist` | Builds the installer |
 

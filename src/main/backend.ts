@@ -2,29 +2,32 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
 import { z } from 'zod'
-import { STONES, SYMBOLS, type Api, type AppEvent, type AppState, type Method, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { FACE, STONES, SYMBOLS, type Api, type AppEvent, type AppState, type Method, type Settings, type SyncState, type Workspace } from '../shared/types'
 import { Approvals } from './approvals'
 import { Chats, testKey } from './chats'
 import { readPage, searchPages } from './kb/pages'
 import { Proposals } from './kb/proposals'
 import { exclusive, loadChief, loadWorkspaces, syncNow, WorkspaceSchema } from './kb/repo'
 import { Phone, type Device } from './phone'
+import { briefDue, briefRequest, dayKey, lastSlot } from './rhythm'
+import { run } from './exec'
 import { isDue } from './schedule'
 import type { Secrets } from './secrets'
 import { Setup } from './setup'
 import { JsonFile } from './store'
 
-const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false }
+const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], often: false, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
-const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), task = z.string().trim().min(3).max(300)
+const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.enum(FACE.hair), skin: z.number().int().min(0).max(5), tone: z.number().int().min(0).max(5), beard: z.enum(FACE.beard), hat: z.enum(FACE.hat), wear: z.enum(FACE.wear), extras: z.array(z.enum(FACE.extras)).max(8) })
 const inputs: Partial<Record<Method, z.ZodType>> = {
-  setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(STONES), symbol: z.enum(SYMBOLS) }) }),
-  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50) }).partial().strict(),
+  setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(STONES), symbol: z.enum(SYMBOLS), face: face.optional() }) }),
+  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, syncAt: z.array(time).min(1).max(6), often: z.boolean(), brief: z.object({ on: z.boolean(), at: time }) }).partial().strict(),
   chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text }), chatStop: z.object({ id }),
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
-  suggest: z.object({ role: z.string().trim().max(120), tasks: z.array(task).min(1).max(3) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(3) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
+  suggest: z.object({ company: z.string().trim().min(10).max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
   setKey: z.object({ key: z.string().trim().min(20).max(300) }),
@@ -47,8 +50,10 @@ export class Backend {
   private timers: NodeJS.Timeout[] = []
   private ran = new Set<string>()
 
-  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; baseURL?: string }) {
+  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: () => void; baseURL?: string }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
+    // Someone updating from the first version sees the new opening once.
+    if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
     this.devices = new JsonFile(join(o.dataDir, 'phones.json'), { on: false, list: [] as Device[] })
     this.mine = new JsonFile(join(o.dataDir, 'workspaces.json'), { list: [] as Workspace[] })
     const changed = () => this.emit({ type: 'state' })
@@ -74,8 +79,8 @@ export class Backend {
 
   async start() {
     if (this.devices.value.on) await this.phone.on().catch(() => {})
-    if (this.settings.value.folder) void this.refresh()
-    this.timers = [setInterval(() => void this.refresh(), 10 * 60_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000)]
+    if (this.settings.value.folder) void this.rhythm(new Date(), true)
+    this.timers = [setInterval(() => { if (this.settings.value.often) void this.refresh() }, 10 * 60_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
   }
   stop() { this.timers.forEach(clearInterval); this.phone.off() }
 
@@ -86,6 +91,33 @@ export class Backend {
     if (!this.sync.ok) this.sync.at = last
     this.emit({ type: 'state' })
     return this.sync
+  }
+
+  /** Twice a day: pull, and send anything approved while offline. Each morning: the brief. Missed times are caught up once. */
+  private pacing = false
+  async rhythm(now: Date, opening = false) {
+    const s = this.settings.value
+    if (this.pacing || !s.folder) return
+    this.pacing = true
+    try {
+      const slot = lastSlot(s.syncAt, now) ?? '', due = s.lastSync !== slot, brief = s.setupDone && this.o.secrets.has('claude-key') && briefDue(s.brief, s.lastBrief, now)
+      if (opening || ((due || brief) && now.getTime() - this.tried > 5 * 60_000)) {
+        this.tried = now.getTime()
+        if ((await this.refresh()).ok) { await this.approvals.retry(); if (due) this.set({ lastSync: slot }) }
+      } else return
+      if (brief) await this.brief(now).catch(() => {})
+    } finally { this.pacing = false }
+  }
+  private tried = 0
+  private async brief(now: Date) {
+    const root = this.root(), from = new Date(now); from.setDate(now.getDate() - 1); from.setHours(0, 0, 0, 0)
+    const changes = await run('git', ['log', `--since=${from.toISOString()}`, '--name-only', '--format=%n%an: %s', '-n', '60'], { cwd: root }).catch(() => '')
+    const chats = this.chats.list().filter((c) => new Date(c.updatedAt) >= from && !c.title.startsWith('Daily brief')).slice(0, 30).map((c) => c.title)
+    const waiting = this.proposals.list().filter((p) => !['saved', 'discarded'].includes(p.status))
+    const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
+    this.set({ lastBrief: dayKey(now), briefChat: c.id })
+    return c
   }
 
   /** Recurring work starts a chat and leaves the result waiting. It never saves. */
@@ -115,7 +147,10 @@ export class Backend {
     const p = parsed?.data as never
     const api: { [M in Method]: (p: Parameters<Api[M]>[0]) => unknown } = {
       state: () => this.state(where),
-      update: (x) => this.set(x!),
+      // Someone who has just finished setup gets a first brief tomorrow, not one about an empty day.
+      update: (x) => this.set(x!.setupDone && !this.settings.value.lastBrief ? { ...x!, lastBrief: dayKey(new Date()) } : x!),
+      briefNow: () => this.brief(new Date()),
+      dictate: () => this.o.dictate?.(),
       setLook: (x) => this.set({ looks: { ...this.settings.value.looks, [x!.workspace]: x!.look } }),
       suggest: (x) => this.chats.suggest(x!),
       addMine: (x) => {

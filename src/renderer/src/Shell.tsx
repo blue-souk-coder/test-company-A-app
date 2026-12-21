@@ -25,7 +25,7 @@ export function Shell() {
     const keys = (e: KeyboardEvent) => { if (!e.metaKey || e.shiftKey || e.altKey) return; if (e.key === 'k') { e.preventDefault(); show({ kind: 'search' }) } else if (e.key === 'n') { e.preventDefault(); fresh() } else if (e.key === ',') { e.preventDefault(); show({ kind: 'settings' }) } else if (/^[1-9]$/.test(e.key)) { const w = Number(e.key) === 1 ? null : s.workspaces[Number(e.key) - 2]; if (w !== undefined) { e.preventDefault(); go(w?.id ?? null) } } }
     addEventListener('keydown', keys); return () => removeEventListener('keydown', keys)
   }, [s.workspaces, show, fresh, go])
-  if (!set.introSeen) return <Intro onDone={() => void act(() => api.update({ introSeen: true }))} />
+  if (!set.introSeen) return <Intro look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <Setup />
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help') => show(panel?.kind === kind ? null : { kind })

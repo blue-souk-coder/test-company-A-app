@@ -6,14 +6,17 @@ import { fakeClaude, git, makeWorld, PAGE, type Script } from './world'
 const SHOTS = resolve(process.env.SHOTS ?? 'test-results/shots')
 mkdirSync(SHOTS, { recursive: true })
 const REPORT = '# Why shipping cost more in November\n\nShipping rose because more orders went by **express**, not because Carrier B raised its price.\n\n| Service | October | November |\n| --- | --- | --- |\n| Standard | 412 | 398 |\n| Express | 61 | 140 |\n\n## What to do\n\n- Offer express only when a customer asks.\n- Check again at the end of January.\n'
-const space = (name: string, purpose: string, symbol: string, folders: string[], deliverables: string[], requests: string[]) => ({ name, purpose, symbol, folders, deliverables, requests, always: ['Start with the numbers that changed.', 'Link each figure to its page.', 'Keep it to one page.'], never: ['Guess at a missing figure.', 'Share customer names.'] })
+const space = (name: string, purpose: string, symbol: string, folders: string[], deliverables: string[], requests: string[]) => ({ name, purpose, symbol, folders, deliverables, requests, watches: ['Figures that changed', 'Dates that are close'], always: ['Start with the numbers that changed.', 'Link each figure to its page.', 'Keep it to one page.'], never: ['Guess at a missing figure.', 'Share customer names.'] })
 const DRAFTS = JSON.stringify({ workspaces: [
   space('Investor updates', 'Write a clear monthly update that shows progress, problems and what is needed.', 'chart', ['finance', 'strategy', 'meetings'], ['Monthly investor update', 'Key figures table', 'Questions to expect'], ['Outline this month\'s update', 'What figures are missing?', 'Why did shipping cost more last month?']),
   space('Proposals', 'Prepare customer proposals that are accurate, short and ready to send.', 'book', ['product', 'business', 'market'], ['Customer proposal', 'Pricing summary', 'Follow-up note'], ['Start a new proposal']),
-  space('Spending and runway', 'Track what is spent and how long the money lasts.', 'compass', ['finance', 'operations'], ['Monthly spending review', 'Runway forecast', 'Cost saving ideas'], ['Review last month'])
+  space('Spending and runway', 'Track what is spent and how long the money lasts.', 'compass', ['finance', 'operations'], ['Monthly spending review', 'Runway forecast', 'Cost saving ideas'], ['Review last month']),
+  space('Hiring', 'Write job descriptions and keep track of candidates.', 'people', ['people'], ['Job description'], ['Draft a job description'])
 ] })
+const BRIEF = `## Highlights\n- Carrier B takes over West Coast orders from January 11. See [the carrier review](meetings/2026/12/2026-12-10-carrier-review.md).\n- Shipping reached 14 percent of sales this quarter.\n\n## Urgent\n- **Confirm Carrier B pickup times.** Jordan has this, due January 5.\n\n## On the horizon\n- Express orders are growing faster than sales. That changes what each order earns.\n\n## What you may be missing\n- No page says who approves a carrier change.\n\n## Ideas for today\n- **Offer express only on request.** First step: ask for a one-page proposal.\n- **Write a carrier scorecard.** First step: list the three numbers that matter.`
 const script: Script = (body) => {
   if (body.output_config?.format) return [{ type: 'text', text: DRAFTS }]
+  if (JSON.stringify(body.messages.at(-1)).includes('Write my daily brief')) return [{ type: 'text', text: BRIEF }]
   const last = JSON.stringify(body.messages.at(-1)), all = JSON.stringify(body.messages)
   if (last.includes('tool_result')) {
     if (last.includes('proposal_id')) return [{ type: 'text', text: 'The page is drafted. Look it over, and approve it if it reads right.' }]
@@ -38,13 +41,13 @@ test('first open on the Mac, then the iPhone', async () => {
     await mac.evaluate(() => { const seen: string[] = []; Object.assign(window, { inputs: seen }); for (const t of ['keydown', 'click']) addEventListener(t, (e) => seen.push(`${Math.round(performance.now())} ${t} ${(e as KeyboardEvent).metaKey ? 'cmd+' : ''}${(e as KeyboardEvent).key ?? (e.target as Element).closest('button')?.textContent ?? ''}`), true) })
     const shot = async (page: Page, name: string, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${String(++n).padStart(2, '0')}-${name}.png`) }) }
     // The opening scene, as it plays
-    await shot(mac, 'mac-opening-a', 1500); await shot(mac, 'mac-opening-b', 2300)
-    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 10_000 })
-    await shot(mac, 'mac-opening-c', 1200)
+    await shot(mac, 'mac-opening-a', 1300); await shot(mac, 'mac-opening-b', 2300)
+    await expect(mac.getByRole('button', { name: 'Get started' })).toBeVisible({ timeout: 12_000 })
+    await shot(mac, 'mac-opening-c', 2600)
     await mac.getByRole('button', { name: 'Get started' }).click()
 
     await mac.getByLabel('Your name').fill('Casey Lane')
-    await mac.getByRole('button', { name: 'Contour' }).click()
+    await mac.getByRole('button', { name: 'Person 3' }).click(); await shot(mac, 'mac-person'); await mac.getByRole('tab', { name: 'Accessories' }).click(); await mac.getByRole('button', { name: 'Beret' }).click(); await mac.getByRole('button', { name: 'Tattoos' }).click()
     await shot(mac, 'mac-setup-you'); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByText('Python')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-setup-tools'); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByText('Signed in as test-user')).toBeVisible({ timeout: 20_000 }); await mac.getByRole('button', { name: 'Continue' }).click()
@@ -60,9 +63,10 @@ test('first open on the Mac, then the iPhone', async () => {
     await mac.getByLabel('Claude key').fill('this-key-is-the-wrong-one'); await mac.getByRole('button', { name: 'Check and store it' }).click()
     await expect(mac.getByText('was not accepted')).toBeVisible()
     await mac.getByLabel('Claude key').fill('a-stand-in-key-for-the-test'); await mac.getByRole('button', { name: 'Check and store it' }).click()
-    // Three common tasks become three workspaces
-    await expect(mac.getByText('What do you work on most?')).toBeVisible(); await mac.getByLabel('Your role').fill('Founder'); await mac.getByRole('button', { name: 'Write the monthly investor update' }).click(); await mac.getByLabel('Task 2').fill('Prepare customer proposals'); await mac.getByLabel('Task 3').fill('Track spending and runway')
-    await expect(mac.getByText('These are sent to Claude')).toBeInViewport({ ratio: 1 }); await shot(mac, 'mac-three-tasks'); await mac.getByRole('button', { name: 'Draft my workspaces' }).click()
+    // Two paragraphs become recommended workspaces
+    await expect(mac.getByRole('heading', { name: 'About your company' })).toBeVisible(); await mac.getByLabel('About your company').fill('We are four people who sell handmade rugs online to homeowners and designers.'); await expect(mac.getByRole('button', { name: 'Dictate' })).toBeVisible(); await shot(mac, 'mac-about-company'); await mac.getByRole('button', { name: 'Next', exact: true }).click()
+    await mac.getByLabel('About your work').fill('I run operations and finance. I write the investor update, prepare proposals, and watch our runway.'); await shot(mac, 'mac-about-work'); await mac.getByRole('button', { name: 'Recommend my workspaces' }).click()
+    await expect(mac.getByText('Recommended for you')).toBeVisible({ timeout: 20_000 }); await mac.getByRole('button', { name: /^Hiring/ }).click(); await shot(mac, 'mac-recommended'); await mac.getByRole('button', { name: 'Set up these 3' }).click()
     await expect(mac.getByText('Workspace 1 of 3')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-shape-name'); await mac.getByRole('button', { name: 'Next', exact: true }).click()
     await mac.getByLabel(/Finished documents/).fill('Monthly investor update\nBoard summary'); await shot(mac, 'mac-shape-produces'); await mac.getByRole('button', { name: 'Next', exact: true }).click(); await shot(mac, 'mac-shape-works'); await expect(mac.getByRole('button', { name: 'Next workspace' })).toBeInViewport({ ratio: 1 }); await mac.getByRole('button', { name: 'Next workspace' }).click()
     await expect(mac.getByText('Workspace 2 of 3')).toBeVisible(); await mac.getByRole('button', { name: 'Use as drafted' }).click(); await expect(mac.getByText('Workspace 3 of 3')).toBeVisible(); await mac.getByLabel('Name').fill('Runway'); await mac.getByRole('button', { name: 'Use as drafted' }).click()
@@ -115,6 +119,8 @@ test('first open on the Mac, then the iPhone', async () => {
 
     // The rest of the Mac
     await mac.getByRole('button', { name: 'Show names' }).click(); await mac.getByRole('button', { name: 'Settings' }).click(); await shot(mac, 'mac-settings')
+    await mac.getByText('Daily rhythm').scrollIntoViewIfNeeded(); await shot(mac, 'mac-rhythm'); await mac.getByRole('button', { name: 'Write one now' }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-brief')
+    await mac.getByRole('button', { name: 'Chief of Staff', exact: true }).click(); await expect(mac.getByText('Your daily brief is ready')).toBeVisible(); await shot(mac, 'mac-home-brief'); await mac.getByRole('button', { name: 'Settings' }).click()
     await mac.getByRole('button', { name: /^Investor updates Write/ }).click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor')
     await mac.getByRole('tab', { name: 'Recurring tasks' }).click(); await shot(mac, 'mac-recurring')
     await mac.keyboard.press('Escape'); await mac.keyboard.press('Meta+k'); await mac.getByLabel('Find a page').fill('carrier'); await expect(mac.locator('.list .row').first()).toBeVisible(); await mac.locator('.list .row').first().click(); await shot(mac, 'mac-page')

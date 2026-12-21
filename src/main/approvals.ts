@@ -22,9 +22,10 @@ export class Approvals {
       }
       if (p.problems.length) throw new Error('This draft still has something to fix')
       if (now.rules && !input.rulesConfirmed) throw new Error('This changes the shared rules. Confirm that both founders agree first.')
-      this.proposals.update(p, { status: 'saving', note: undefined })
+      this.proposals.update(p, { status: 'saving', note: undefined, approved: undefined })
       try { await this.send(p) } catch (e) {
-        this.proposals.update(p, { status: 'stuck', note: plain(e) })
+        const note = plain(e)
+        this.proposals.update(p, { status: 'stuck', note, approved: note === OFFLINE ? p.hash : undefined })
       }
       return p
     })
@@ -56,6 +57,11 @@ export class Approvals {
     this.proposals.update(p, { status: 'checking' })
   }
 
+  /** Sends again what a person already approved and the connection dropped. A draft that changed since is left alone. */
+  async retry() {
+    for (const p of this.proposals.raw().filter((x) => x.status === 'stuck' && x.approved && x.approved === x.hash && !x.rules)) await this.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }).catch(() => {})
+  }
+
   /** Follows sent changes until GitHub has merged them. Never merges anything itself. */
   async follow() {
     for (const p of this.proposals.raw().filter((x) => x.url && ['checking', 'needs-founders'].includes(x.status))) {
@@ -70,9 +76,10 @@ export class Approvals {
   }
 }
 
+const OFFLINE = 'No connection to GitHub. Your draft is safe, and it will be sent when you are back online.'
 function plain(e: unknown): string {
   const text = e instanceof CommandError ? e.output : (e as Error).message
-  if (/could not resolve host|network|timed out|unable to access/i.test(text)) return 'No connection to GitHub. Your draft is safe. Try again when you are online.'
+  if (/could not resolve host|network|timed out|unable to access/i.test(text)) return OFFLINE
   if (/permission|403|not found/i.test(text) && e instanceof CommandError) return 'GitHub says this account cannot save here. Ask an admin for access.'
   return (e as Error).message
 }

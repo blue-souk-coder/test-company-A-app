@@ -7,7 +7,7 @@ type Step = { at?: string; title: string; body: string; show?: ReactNode; mac?: 
 const Sample = ({ icon, title, note, children }: { icon: IconName; title: string; note: string; children?: ReactNode }) => <div className="card sample" aria-hidden="true"><div className="card-top"><span className="paper"><Icon name={icon} size={19} /></span><span className="grow"><strong>{title}</strong><small>{note}</small></span></div>{children}</div>
 const STEPS: Step[] = [
   { title: 'A short tour', body: 'This app holds what your company knows, and gives you a Chief of Staff who has read all of it. In about two minutes you will know how to ask, how to save, and where everything is. Nothing you press here can break anything.' },
-  { at: 'chief', title: 'Your Chief of Staff', body: 'Start here when you are not sure where to go. You can ask about anything in the company.' },
+  { at: 'chief', title: 'Your Chief of Staff', body: 'Start here when you are not sure where to go. You can ask about anything in the company. Your daily brief waits here each morning from 7.' },
   { at: 'spaces', title: 'Your workspaces', body: 'Each one is set up for a kind of work, with its own rules and its own finished documents. Choose one when you know what you are working on.' },
   { at: 'composer', title: 'Ask in your own words', body: 'Type the way you would write to a colleague. There are no commands to learn. If the answer is not right, say what to change.', show: <div className="says" aria-hidden="true"><span>What did we decide about pricing?</span><span>Write a one-page summary for the team.</span><span>Shorter, and start with the numbers.</span></div> },
   { title: 'Check where an answer came from', body: 'Answers link to the pages behind them. Open a link to read the original. If something is not written down anywhere, you should be told so. It can still make mistakes, so check anything important.', show: <div className="text sample-text" aria-hidden="true"><p>Express orders more than doubled, which is why shipping cost more. See <span className="source">Shipping carriers</span>.</p></div> },
@@ -15,7 +15,7 @@ const STEPS: Step[] = [
   { at: 'waiting', title: 'Nothing is saved without you', body: 'If you say yes, a draft waits here. Read it, then choose Approve and save. Only then does your team see it. You can also ask for changes, or set it aside.', show: <Sample icon="edit" title="Keep the November cost report" note="Ready for you to look over" /> },
   { at: 'past', title: 'Pick up where you left off', body: 'Every chat is kept here, on your Mac.' },
   { at: 'search', title: 'Find a page yourself', body: 'Search looks through every page in the Knowledge Base. A few words are enough.', mac: true },
-  { at: 'settings', title: 'Make it fit you', body: 'Change a workspace, connect your iPhone, or switch between dark and light.', mac: true },
+  { at: 'settings', title: 'Make it fit you', body: 'Change how your Chief of Staff looks, set the time of your daily brief, connect your iPhone, or switch between dark and light.', mac: true },
   { at: 'help', title: 'Help is always here', body: 'Replay this tour or find a short answer whenever you need one.' },
   { title: 'Try it now', body: 'Choose a question to send, or close this and look around.' }
 ]
@@ -65,9 +65,11 @@ export function Tour({ onDone }: { onDone: () => void }) {
 const TOPICS: [string, string][] = [
   ['What should I ask first?', 'Try "What is in our Knowledge Base?" or describe something you need written. Say who it is for and how long it should be.'],
   ['How do I save something?', 'Say "keep this" in the chat, or choose Yes, draft it under a finished document. Read the draft, then choose Approve and save.'],
+  ['What is the daily brief?', 'Each morning at 7 your Chief of Staff writes up yesterday: highlights, what is urgent, what is ahead, what you may be missing, and ideas for the day. Your Mac needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.'],
+  ['Can I talk instead of type?', 'Yes. Choose Dictate and speak. It uses the dictation built into your Mac, so your Mac may ask you to turn it on the first time. On an iPhone, use the microphone on the keyboard.'],
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
   ['The answer is wrong. What now?', 'Say what is wrong and ask it to check the page. If the page itself is out of date, ask it to draft a correction, then approve that.'],
-  ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe the work. A draft is written for you, and you go through it before it is created.'],
+  ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe your work. You get recommendations, and go through each one before it is created.'],
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved pages are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]

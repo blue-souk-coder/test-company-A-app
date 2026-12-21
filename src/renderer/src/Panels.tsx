@@ -34,7 +34,7 @@ export function Panels({ change }: { change: (t: string) => void }) {
     case 'waiting': return <Waiting />
     case 'settings': return <Settings />
     case 'help': return <Help onTour={() => { show(null); setTour(true) }} />
-    case 'builder': return <Sheet wide title="New workspaces"><h1 className="review-title">What do you work on most?</h1><Builder onDone={() => show(null)} /></Sheet>
+    case 'builder': return <Sheet wide title="New workspaces"><Builder onDone={() => show(null)} /></Sheet>
     case 'space': return <SpaceEditor key={panel.id} id={panel.id} />
     case 'review': return <Review key={panel.id} id={panel.id} change={change} />
     case 'page': return <Page key={panel.path} path={panel.path} />

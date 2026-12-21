@@ -4,7 +4,13 @@ export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', '
   'contour', 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder'] as const
 export type StoneName = (typeof STONES)[number]
 export type SymbolName = (typeof SYMBOLS)[number]
-export type Look = { stone: StoneName; symbol: SymbolName }
+export const FACE = {
+  build: [1, 2], hair: ['crop', 'part', 'bob', 'long', 'bun', 'curls', 'locs', 'scarf', 'shaved'], beard: ['none', 'stubble', 'moustache', 'goatee', 'full'],
+  hat: ['none', 'cap', 'beanie', 'brim', 'beret'], wear: ['jacket', 'crew', 'turtleneck', 'collar'], extras: ['glasses', 'shades', 'earrings', 'necklace', 'nose', 'brow', 'tattoo', 'freckles']
+} as const
+export type Face = { build: 1 | 2; hair: (typeof FACE.hair)[number]; skin: number; tone: number; beard: (typeof FACE.beard)[number]; hat: (typeof FACE.hat)[number]; wear: (typeof FACE.wear)[number]; extras: (typeof FACE.extras)[number][] }
+/** A face, when there is one, is shown in place of the symbol. */
+export type Look = { stone: StoneName; symbol: SymbolName; face?: Face }
 export type SavePrompts = 'when-finished' | 'end-of-chat' | 'never'
 
 export type Recurring = { name: string; every: 'day' | 'weekday' | 'weekly' | 'monthly'; on_day?: string; at: string; enabled: boolean; ask: string }
@@ -35,6 +41,11 @@ export type SyncState = { ok: boolean; at: string | null; head: string; behind: 
 export type Settings = {
   setupDone: boolean; introSeen: boolean; theme: 'dark' | 'light'; repo: string; folder: string; company: string
   name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
+  /** What the person told us about their company and their own work. */
+  about: { company: string; work: string }
+  /** Times of day, on this Mac's clock. */
+  syncAt: string[]; often: boolean; brief: { on: boolean; at: string }
+  lastSync: string; lastBrief: string; briefChat: string | null
 }
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
@@ -51,9 +62,12 @@ export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: nu
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'often' | 'brief'>>): Promise<void>
   sync(): Promise<SyncState>
-  suggest(p: { role: string; tasks: string[] }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
+  suggest(p: { company: string; work: string }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
+  briefNow(): Promise<ChatView>
+  /** Starts the Mac's own dictation in the field that has the cursor. */
+  dictate(): Promise<void>
   addMine(p: { workspaces: Omit<Workspace, 'id'>[] }): Promise<void>
   saveMine(p: { id: string; workspace: Omit<Workspace, 'id'> }): Promise<void>
   removeMine(p: { id: string }): Promise<void>

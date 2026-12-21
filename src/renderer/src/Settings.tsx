@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { STONES, type Look, type PhoneInfo } from '../../shared/types'
 import { Sheet } from './Panels'
 import { COLORS, lookFor, NAMES, PERSONAL, Seal, SHARED } from './Seal'
+import { PersonPicker } from './Person'
 import { useStore } from './store'
 
 export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: Look) => void; shared?: boolean }) {
@@ -34,15 +35,21 @@ export function PhonePair() {
 }
 
 export function Settings() {
-  const { s, api, act, show, setTour } = useStore(), set = s.settings
+  const { s, api, act, show, open, setTour } = useStore(), set = s.settings
   const [pick, setPick] = useState('chief'), [name, setName] = useState(set.name), [initials, setInitials] = useState(set.initials), [limit, setLimit] = useState(String(set.monthlyLimit))
   const w = s.workspaces.find((x) => x.id === pick), look = lookFor(set.looks, w)
   return <Sheet title="Settings" wide>
-    <section className="group"><h3>Appearance</h3><div className="tabs">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} onClick={() => setPick(x?.id ?? 'chief')}><Seal look={lookFor(set.looks, x)} size={30} />{x?.name ?? 'Chief of Staff'}</button>)}</div><LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /><p className="help">Only you see these choices.</p>
+    <section className="group"><h3>Appearance</h3><div className="tabs">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} onClick={() => setPick(x?.id ?? 'chief')}><Seal look={lookFor(set.looks, x)} size={30} />{x?.name ?? 'Chief of Staff'}</button>)}</div>{pick === 'chief' ? <><div className="center"><Seal look={look} size={132} /></div><PersonPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /></> : <LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} />}<p className="help">Only you see these choices.</p>
       <div className="switch"><span>Theme</span><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => void act(() => api.update({ theme: t }))}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
       <div className="switch"><span>Tour of the app</span><button className="secondary" onClick={() => { show(null); setTour(true) }}>Take the tour</button></div>
       <div className="switch"><span>Opening scene</span><button className="secondary" onClick={() => { show(null); void act(() => api.update({ introSeen: false })) }}>Replay</button></div></section>
     <section className="group"><h3>You</h3><form className="pair" onSubmit={(e) => { e.preventDefault(); void act(() => api.update({ name, initials })) }}><input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" /><input className="field short" value={initials} maxLength={4} onChange={(e) => setInitials(e.target.value)} aria-label="Your initials" /><button className="secondary" disabled={name === set.name && initials === set.initials}>Save</button></form></section>
+    <section className="group"><h3>Daily rhythm</h3><p className="help">Your Mac needs to be awake with this app open. If it was not, both catch up when you are back.</p>
+      <label className="tick"><input type="checkbox" checked={set.brief.on} onChange={(e) => void act(() => api.update({ brief: { ...set.brief, on: e.target.checked } }))} /><span>Write my daily brief every morning. It uses a little of your Claude budget.</span></label>
+      <div className="switch"><label htmlFor="brief-at">Daily brief</label><span className="pair tight"><input id="brief-at" className="field time" type="time" value={set.brief.at} disabled={!set.brief.on} onChange={(e) => e.target.value && void act(() => api.update({ brief: { ...set.brief, at: e.target.value } }))} /><button className="secondary" disabled={!s.hasKey} onClick={() => void act(async () => open((await api.briefNow()).id))}>Write one now</button></span></div>
+      <div className="switch"><span>Sync with GitHub</span><span className="pair tight">{set.syncAt.map((t, i) => <input key={i} className="field time" type="time" aria-label={i ? 'Evening sync' : 'Morning sync'} value={t} onChange={(e) => e.target.value && void act(() => api.update({ syncAt: set.syncAt.map((x, n) => (n === i ? e.target.value : x)) }))} />)}</span></div>
+      <p className="help">Each sync brings in what your team saved and sends anything you approved while offline. Saving never waits for it.</p>
+      <label className="tick"><input type="checkbox" checked={set.often} onChange={(e) => void act(() => api.update({ often: e.target.checked }))} /><span>Also bring in changes every 10 minutes</span></label></section>
     <section className="group"><h3>iPhone</h3><PhonePair /></section>
     <section className="group"><h3>Workspaces</h3><p className="help">Yours are only on this Mac. Shared ones belong to the whole team, so changing one takes approval.</p>{s.workspaces.map((x) => <button key={x.id} className="row" onClick={() => show({ kind: 'space', id: x.id })}><Seal look={lookFor(set.looks, x)} size={36} /><span className="grow"><strong>{x.name}</strong><small>{x.purpose}</small></span><span className="hint">{x.mine ? 'Yours' : 'Shared'}</span></button>)}<button className="secondary" onClick={() => show({ kind: 'builder' })}>Add a workspace</button></section>
     <section className="group"><h3>Claude</h3>{s.hasKey ? <div className="switch"><span>Your key is stored and working</span><button className="quiet" onClick={() => void act(() => api.removeKey())}>Remove it</button></div> : <KeyForm />}</section>

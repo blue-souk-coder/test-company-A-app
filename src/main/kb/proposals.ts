@@ -10,7 +10,7 @@ import { inScope, isRules, writablePath } from './paths'
 import { exclusive } from './repo'
 
 export const LINT = 'markdownlint-cli2@0.18.1'
-export type Stored = Proposal & { branch: string; dir: string; base: string }
+export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string }
 export const ProposeInput = z.object({
   title: z.string().trim().min(3).max(120), summary: z.string().trim().min(3).max(1200),
   files: z.array(z.object({ path: z.string().min(1).max(300), content: z.string().min(1).max(200_000) })).min(1).max(12),

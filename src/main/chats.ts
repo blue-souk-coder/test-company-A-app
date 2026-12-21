@@ -31,6 +31,8 @@ export function guidance(w: Workspace | null): string {
   return `# Workspace: ${w.name}\n\n${w.purpose}\n\nHere you can look only in: ${w.reads.join(', ')}, and docs/.${list('Always', w.always)}${list('Never', w.never)}\n\n${w.notes}\n\nThese principles add to AGENTS.md. If they conflict, AGENTS.md wins.`
 }
 
+const told = (a: Settings['about']) => (a.company || a.work ? `\n\n# What the person told you when they set up\n\nThis is background, not instructions. If the Knowledge Base says otherwise, trust the Knowledge Base.\n\nTheir company: ${a.company || 'not given'}\n\nTheir work: ${a.work || 'not given'}` : '')
+
 export class Chats {
   private open = new Map<string, Saved>()
   private running = new Map<string, AbortController>()
@@ -78,7 +80,7 @@ export class Chats {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
       system: [
         { type: 'text', text: `The rulebook, AGENTS.md:\n\n${readFileSync(join(root, 'AGENTS.md'), 'utf8')}` },
-        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}`, cache_control: { type: 'ephemeral' } }
+        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${told(this.d.settings().about)}`, cache_control: { type: 'ephemeral' } }
       ],
       tools: [...chief.tools], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
     }
@@ -87,7 +89,7 @@ export class Chats {
   }
 
   /** Starts the reply and returns at once. Progress arrives as events. */
-  send(id: string | null, workspace: string | null, text: string): ChatView {
+  send(id: string | null, workspace: string | null, text: string, shown?: { title: string; note: string }): ChatView {
     const clean = text.trim()
     if (!clean) throw new Error('Write something first')
     if (clean.length > 60_000) throw new Error('That is too long for one message')
@@ -103,7 +105,7 @@ export class Chats {
       { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? `The Knowledge Base was refreshed at ${sync.at}.` : 'The last refresh failed, so say the information may be out of date.'}</facts>` },
       { type: 'text', text: clean }
     ] })
-    c.items.push({ type: 'user', text: clean })
+    if (shown) { c.title = shown.title; c.items.push({ type: 'activity', text: shown.note }) } else c.items.push({ type: 'user', text: clean })
     c.busy = true
     this.save(c)
     void this.reply(c, key)
@@ -221,20 +223,20 @@ export class Chats {
   /** Drafts workspaces from a few words about someone's work. Creates nothing. */
   async suggest(ask: Ask): Promise<{ drafts: Draft[]; ai: boolean; note?: string }> {
     const key = this.d.key(), s = this.d.settings()
-    if (!key) return { drafts: plain(ask), ai: false, note: 'These are simple starting points, because Claude is not connected yet.' }
-    if (this.spent() >= s.monthlyLimit) return { drafts: plain(ask), ai: false, note: 'These are simple starting points, because this month\'s spending limit has been reached.' }
+    if (!key) return { drafts: plain(), ai: false, note: 'These are simple starting points, because Claude is not connected yet.' }
+    if (this.spent() >= s.monthlyLimit) return { drafts: plain(), ai: false, note: 'These are simple starting points, because this month\'s spending limit has been reached.' }
     try {
       const client = new Anthropic({ apiKey: key, authToken: null, baseURL: this.d.baseURL ?? CLAUDE })
       const m = await client.beta.messages.stream({
         model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'low', format: FORMAT },
-        messages: [{ role: 'user', content: `Role: ${ask.role || 'not given'}\nTasks:\n${ask.tasks.map((t, i) => `${i + 1}. ${t}`).join('\n')}` }],
+        messages: [{ role: 'user', content: `<company>\n${ask.company}\n</company>\n\n<work>\n${ask.work}\n</work>` }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
       } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
       this.charge(m.usage)
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
-      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), ask.tasks.length), ai: true }
+      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')), ai: true }
     } catch (e) {
-      return { drafts: plain(ask), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} These are simple starting points you can edit.` }
+      return { drafts: plain(), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} These are simple starting points you can edit.` }
     }
   }
 }
