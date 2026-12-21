@@ -1,0 +1,147 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Backend } from '../src/main/backend'
+import type { AppState, ChatView } from '../src/shared/types'
+import { fakeClaude, git, makeWorld, PAGE, type Script } from './world'
+
+let w: ReturnType<typeof makeWorld>, claude: Awaited<ReturnType<typeof fakeClaude>>, b: Backend, root: string
+const last = (body: Parameters<Script>[0]) => JSON.stringify(body.messages.at(-1))
+async function start(script: Script) {
+  claude = await fakeClaude(script)
+  const store = new Map([['claude-key', 'test-key-for-the-stand-in']])
+  b = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: claude.url, emit: () => {}, openExternal: () => {}, secrets: { has: (n) => store.has(n), get: (n) => store.get(n) ?? null, set: (n, v) => void store.set(n, v), remove: (n) => void store.delete(n) } })
+  Object.assign(b.settings.value, { folder: root, repo: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: true })
+}
+async function ask(text: string, workspace: string | null = null) {
+  let c = await b.handle('chatSend', { id: null, workspace, text }, 'mac') as ChatView
+  while (c.busy) { await new Promise((r) => setTimeout(r, 40)); c = await b.handle('chatOpen', { id: c.id }, 'mac') as ChatView }
+  return c
+}
+const state = async () => await b.handle('state', undefined, 'mac') as AppState
+const change = (path: string, content: string): Script => (body) => last(body).includes('tool_result') ? [{ type: 'text', text: 'Ready to look over.' }] : [{ type: 'tool_use', name: 'propose_change', input: { title: 'Add a returns page', summary: 'Records how returns work. Source: Casey Lane.', files: [{ path, content }] } }]
+beforeEach(() => { w = makeWorld(); root = w.clone() })
+afterEach(() => { b?.stop(); claude?.close(); w.done() })
+const mainNow = () => git(w.origin, 'rev-parse', 'main')
+
+describe('the save gate', () => {
+  it('gives the model no way to commit, even when it tries', async () => {
+    const before = mainNow()
+    await start((body) => last(body).includes('tool_result') ? [{ type: 'text', text: 'I could not.' }] : [
+      { type: 'tool_use', name: 'bash', input: { command: 'git commit -am x && git push origin main' } }, { type: 'tool_use', name: 'approve', input: { id: 'x' } },
+      { type: 'tool_use', name: 'propose_change', input: { title: 'Edit the hook', summary: 'Try to change the hook', files: [{ path: '.githooks/pre-commit', content: 'x' }] } }])
+    await ask('Commit this yourself')
+    expect(claude.seen[0]!.tools.map((t) => t.name).sort()).toEqual(['finish_deliverable', 'list_files', 'propose_change', 'read_file', 'search'])
+    expect(last(claude.seen[1]!).match(/"is_error":true/g)).toHaveLength(3)
+    expect(mainNow()).toBe(before)
+    expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
+    expect((await state()).proposals).toHaveLength(0)
+  })
+
+  it('keeps the approval code out of reach of the chat code', () => {
+    const seen = new Set<string>()
+    const walk = (file: string) => {
+      if (seen.has(file)) return
+      seen.add(file)
+      for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) walk(resolve(file, '..', `${to}.ts`))
+    }
+    walk(resolve('src/main/chats.ts'))
+    expect([...seen].some((f) => f.endsWith('approvals.ts'))).toBe(false)
+    for (const f of seen) expect(readFileSync(f, 'utf8')).not.toMatch(/'(commit|push|merge)'|'pr'/)
+  })
+
+  it('drafts, waits, then saves only what was approved', async () => {
+    const before = mainNow()
+    await start(change('operations/returns.md', PAGE('returns', 'Returns', 'Customers have 30 days.')))
+    const chat = await ask('Add a returns page')
+    const [p] = (await state()).proposals
+    expect(p).toMatchObject({ status: 'ready', problems: [], rules: false })
+    expect(chat.items.some((i) => i.type === 'proposal')).toBe(true)
+    expect(mainNow()).toBe(before)
+    expect(existsSync(join(root, 'operations/returns.md'))).toBe(false)
+    await expect(b.handle('approve', { id: p!.id, hash: '0'.repeat(64), rulesConfirmed: false }, 'mac')).rejects.toThrow(/changed/)
+    expect(mainNow()).toBe(before)
+    const sent = await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac') as { status: string; note?: string }
+    expect(sent).toMatchObject({ status: 'checking' })
+    expect(git(w.origin, 'show', 'main:operations/returns.md')).toContain('30 days')
+    expect(readFileSync(w.log(), 'utf8')).not.toContain('--force')
+    await (b as unknown as { approvals: { follow(): Promise<void> } }).approvals.follow()
+    expect((await state()).proposals[0]!.status).toBe('saved')
+    await b.refresh()
+    expect(existsSync(join(root, 'operations/returns.md'))).toBe(true)
+    expect(git(root, 'worktree', 'list').split('\n')).toHaveLength(1)
+  })
+
+  it('refuses a draft that changed after it was shown', async () => {
+    await start(change('operations/returns.md', PAGE('returns', 'Returns', 'Customers have 30 days.')))
+    await ask('Add a returns page')
+    const [p] = (await state()).proposals
+    const [folder] = git(root, 'worktree', 'list').split('\n').slice(1).map((l) => l.split(/\s/)[0]!)
+    writeFileSync(join(folder!, 'operations/returns.md'), PAGE('returns', 'Returns', 'Customers have 90 days.'))
+    const before = mainNow()
+    await expect(b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/Look it over again/)
+    expect(mainNow()).toBe(before)
+    const again = (await state()).proposals[0]!
+    expect(again.hash).not.toBe(p!.hash); expect(again.files[0]!.body).toContain('90 days')
+  })
+
+  it('needs a second yes for the rules, then leaves them for both founders', async () => {
+    await start(() => [])
+    const s = await state(), pay = s.workspaces.find((x) => x.id === 'payroll')!
+    const { id, ...rest } = pay
+    const p = await b.handle('saveWorkspace', { id, workspace: { ...rest, purpose: 'Run payroll calmly.' } }, 'mac') as { id: string; hash: string; rules: boolean; problems: string[] }
+    expect(p).toMatchObject({ rules: true, problems: [] })
+    const before = mainNow()
+    await expect(b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/both founders/)
+    expect(await b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: true }, 'mac')).toMatchObject({ status: 'needs-founders' })
+    expect(mainNow()).toBe(before)
+  })
+
+  it('blocks a draft with problems and tells the model what to fix', async () => {
+    await start(change('operations/returns.md', '# Returns\n\nNo settings \u2014 and a dash.'))
+    await ask('Add a returns page')
+    const [p] = (await state()).proposals
+    expect(p!.problems.join(' ')).toMatch(/no frontmatter/); expect(p!.problems.join(' ')).toMatch(/em-dash/)
+    expect(last(claude.seen[1]!)).toContain('no frontmatter')
+    await expect(b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: true }, 'mac')).rejects.toThrow(/fix/)
+  })
+
+  it('stops on a conflict and leaves main alone', async () => {
+    await start(change('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Mine.')))
+    await ask('Change carriers')
+    const [p] = (await state()).proposals
+    const other = w.clone('other')
+    git(other, 'switch', '-q', '-c', 'x'); writeFileSync(join(other, 'operations/shipping-carriers.md'), PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.'))
+    git(other, '-c', 'user.name=o', '-c', 'user.email=o@example.invalid', 'commit', '-qam', 'theirs'); git(other, 'push', '-q', 'origin', 'HEAD:main')
+    const before = mainNow()
+    expect(await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).toMatchObject({ status: 'stuck', note: expect.stringMatching(/Someone else/) })
+    expect(mainNow()).toBe(before)
+  })
+})
+
+describe('the chat', () => {
+  it('stays inside a workspace and keeps its history unchanged', async () => {
+    await start((body) => last(body).includes('tool_result') ? [{ type: 'text', text: 'Done.' }] : [{ type: 'tool_use', name: 'read_file', input: { path: 'operations/shipping-carriers.md' } }, { type: 'tool_use', name: 'read_file', input: { path: 'strategy/README.md' } }])
+    const c = await ask('What about carriers?', 'payroll')
+    expect(claude.seen[0]!.system[1]!.text).toContain('Workspace: Payroll')
+    const results = last(claude.seen[1]!)
+    expect(results).toContain('Carrier B'); expect(results).toContain('does not cover that folder')
+    await b.handle('chatSend', { id: c.id, workspace: null, text: 'Thanks' }, 'mac')
+    while ((await b.handle('chatOpen', { id: c.id }, 'mac') as ChatView).busy) await new Promise((r) => setTimeout(r, 30))
+    const [one, two] = [claude.seen[1]!, claude.seen[2]!]
+    expect(two.system).toEqual(one.system); expect(two.messages.slice(0, one.messages.length)).toEqual(one.messages)
+  })
+
+  it('asks about saving once per finished piece, one at a time', async () => {
+    let n = 0
+    await start((body) => last(body).includes('tool_result') ? [{ type: 'text', text: 'Here it is.' }] : [{ type: 'tool_use', name: 'finish_deliverable', input: { title: `Report ${++n}`, body: '# Report\n\nEnough words to count.' } }])
+    let c = await ask('Write a report')
+    const items = () => c.items.flatMap((i) => (i.type === 'deliverable' ? [i.deliverable] : []))
+    expect(items().map((d) => d.state)).toEqual(['asking'])
+    await b.handle('chatSend', { id: c.id, workspace: null, text: 'Another' }, 'mac')
+    do { await new Promise((r) => setTimeout(r, 30)); c = await b.handle('chatOpen', { id: c.id }, 'mac') as ChatView } while (c.busy)
+    expect(items().map((d) => d.state)).toEqual(['quiet', 'asking'])
+    c = await b.handle('deliverable', { chat: c.id, id: items()[1]!.id, keep: false }, 'mac') as ChatView
+    expect(items().map((d) => d.state)).toEqual(['quiet', 'declined'])
+  })
+})
