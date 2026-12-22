@@ -58,3 +58,11 @@ it('serves only its own files', async () => {
   const status = (p: string) => fetch(`http://127.0.0.1:${PORT}${p}`).then((r) => r.status)
   expect(await Promise.all(['/', '/../../etc/passwd', '/%2e%2e/%2e%2e/etc/passwd', '/nope.js'].map(status))).toEqual([200, 404, 404, 404])
 })
+
+it('says when this Mac is holding iPhones back, and knows its own network', async () => {
+  const { beside } = await import('../src/main/phone')
+  const held = new Phone({ dir: tmpdir(), load: () => devices, save: () => {}, handle: async () => null, changed: () => {}, reach: async () => 'blocked' }); phone.off()
+  expect(await held.pair()).toMatchObject({ reach: 'blocked', on: true }); held.off()
+  const away = new Phone({ dir: tmpdir(), load: () => devices, save: () => {}, handle: async () => null, changed: () => {}, reach: async () => 'offline' }); const info = await away.pair(); expect(info.reach).toBe('offline'); expect(info.qr).toBeUndefined(); away.off()
+  expect(beside('2001:db8:1:2::9', ['2001:db8:1:2:aaaa:bbbb:cccc:dddd'])).toBe(true); expect(beside('2001:db8:1:3::9', ['2001:db8:1:2:aaaa:bbbb:cccc:dddd'])).toBe(false)
+})

@@ -10,7 +10,7 @@ export function macClient(): Client {
   return make(async (m, p) => { const r = await bridge.call(m, p); if (r.error) throw new Error(r.error); return r.value }, (fn) => bridge.on(fn))
 }
 
-export type Link = 'connecting' | 'ready' | 'away' | 'unpaired'
+export type Link = 'connecting' | 'ready' | 'away' | 'unpaired' | 'expired'
 /** The phone keeps its key in the address after #, which browsers never send over the network. */
 export function phoneClient(onLink: (l: Link) => void): Client {
   const listeners = new Set<(e: AppEvent) => void>(), waiting = new Map<number, { ok(v: unknown): void; no(e: Error): void }>()
@@ -38,7 +38,7 @@ export function phoneClient(onLink: (l: Link) => void): Client {
       if (ws !== s) return
       ready = false
       waiting.forEach((w) => w.no(new Error('Your Mac is out of reach'))); waiting.clear()
-      if (ev.code === 4001) { localStorage.removeItem('phone'); history.replaceState(null, '', '/'); return onLink('unpaired') }
+      if (ev.code === 4001) { localStorage.removeItem('phone'); history.replaceState(null, '', '/'); return onLink(me!.id === 'new' ? 'expired' : 'unpaired') }
       onLink('away'); setTimeout(connect, delay); delay = Math.min(delay * 2, 8000)
     }
   }

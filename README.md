@@ -21,6 +21,12 @@ The tour runs the first time you open the app. Replay it from **Help** or Settin
 
 Under Settings, Connections, you can add Mercury, Google, GitHub, Supabase, another web API, or an MCP server, and choose which workspaces may use each. If a service is missing, **Request another** opens a public GitHub page with your request filled in. The app only reads from them. It cannot send, change or pay for anything. Keys stay in the Mac's Keychain. Google needs your company's own client ID, and MCP servers that ask you to sign in through a browser are not supported yet.
 
+## Commit: give and get
+
+**Commit**, beside the chat icon, works both ways. **Get the latest** asks GitHub right then and brings in what your team has saved. **Build commits** looks at what is new in this session, your Chief of Staff chats, your workspaces and team chat, compares it with the Knowledge Base, and drafts what is missing. You read each draft and approve the ones you want. The app cannot approve anything by itself.
+
+It looks back two weeks, or to your last commit. If a commit does not finish, everything in it stays on the list. Private one-to-one chats are left out unless you choose them, and if the Knowledge Base is public you are asked before team messages are used.
+
 ## Filing a session
 
 Work freely in any chat and choose **File this session** when you are ready. You pick what to keep and which workspace each piece belongs to. Nothing reaches the Knowledge Base until you approve it.
@@ -31,7 +37,9 @@ Team chat lives in a private GitHub repository beside the Knowledge Base, create
 
 ## On your iPhone
 
-Open Settings, choose **Connect an iPhone**, and scan the code with the Camera app. Then tap Share and **Add to Home Screen**. The phone talks to your Mac over your own Wi-Fi, so the Mac needs to be awake with the app open. Messages between them are encrypted. Phone access is off until you turn it on, and any phone can be removed.
+Open Settings, then **iPhone**, choose **Connect an iPhone**, and scan the code with the Camera app. Then tap Share and **Add to Home Screen**. The phone talks to your Mac over your own Wi-Fi, so the Mac needs to be awake with the app open. Messages between them are encrypted. Phone access is off until you turn it on, and any phone can be removed.
+
+If the Mac's firewall is on, macOS holds the iPhone's connection until you allow Knowledge Base. The app checks for this and shows you what to do. Until the app is signed with an Apple Developer ID, your Mac may ask again after an update. Run the app from Applications, not from the installer disk.
 
 ## How saving works
 
@@ -46,7 +54,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 
 ## Good to know
 
-- The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Advanced.
+- The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Claude.
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.

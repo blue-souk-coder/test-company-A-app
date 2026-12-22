@@ -35,7 +35,7 @@ const words = (at: string | number, title: string, more?: string, rest?: React.R
 
 // Six specialists leave the house together. As the real work gets done, the lines around them come into tune: this figure is the progress bar.
 const AWAY = 1.9, LAND = 1.6, BEGIN = 3.2, SMALL = 0.94, PACE = 0.09, PARTS = [1 / 3, 2 / 3, 1], TUNED = [0.45, 0.76, 1]
-const LAUNCH: Move[] = [{ at: -4, to: 'figure2' }, { at: AWAY + 0.4, to: 'forming', quick: 0.62 }]
+const LAUNCH: Move[] = [{ at: -4, to: 'home' }, { at: AWAY + 0.4, to: 'forming', quick: 0.62 }]
 type Live = { goal: number; shown: number; t: number; rang: number[]; whole: number }
 /** Three pulses, one for each part that is done. Each one passes slowly, and leaves the lines a step closer to order. */
 const settled = (live: Live, t: number) => calm() ? TUNED[PARTS.filter((p) => live.shown >= p).length - 1] ?? 0 : live.rang.reduce((o, x, i) => o + (TUNED[i]! - (TUNED[i - 1] ?? 0)) * ease((t - x - 0.15) / 2.6), 0)
@@ -48,7 +48,7 @@ function advance(live: Live, t: number) {
 }
 function launching(pen: Pen, live: Live) {
   const { c, t, tall } = pen; advance(live, t); c.save(); c.translate(0, -0.03 * (1 - SMALL)); c.scale(SMALL, SMALL); const u = pen.u * SMALL, n = { ...pen, u }, view = { c, u, tall, t, order: settled(live, t) }, since = t - live.whole, R = WIDE(tall)
-  swarm(view, LAUNCH, ease(t / 1) * (1 - 0.12 * ease((since - 2.4) / 2.2)), undefined, 0.24 * (1 - ease((t - AWAY - 0.4) / 1)))
+  swarm(view, LAUNCH, ease(t / 1) * (0.8 - 0.2 * ease((since - 1.4) / 2.4)), undefined, 0.24 * (1 - ease((t - AWAY - 0.4) / 1)))
   if (since > 2) whole({ ...n, p: since - 2, s: ease((since - 2) / 1.4) }, true)
   const house = 1 - ease((t - AWAY - 0.5) / 1.1); if (house > 0) { c.save(); const k = 0.4 * (0.9 + 0.1 * ease(t / 1)) * (1 + 0.05 * Math.exp(-(((t - AWAY) / 0.22) ** 2))); c.scale(k, k); c.translate(0, -0.045); logo({ ...n, u: u * k, p: 9, s: house * ease(t / 0.8) }); c.restore(); c.globalAlpha = 1 }
   pulse(view, t - 0.1, 0.5); pulse(view, t - AWAY, 1); for (const x of live.rang) pulse(view, (t - x) * 0.6, 0.8, 0, -0.03, 4)
@@ -79,7 +79,7 @@ export function Launch({ work, onRetry, onBack, onDone }: { work: Work; onRetry:
 }
 
 // The last movement: the workspaces gather around the Chief of Staff, everyone takes their place, and the figure dissolves into the app.
-const ARRIVE: Move[] = [{ at: -4, to: 'figure3' }, { at: 0.3, to: 'figure1', quick: 1.2 }], GO = 2.8, OVER = 5.5
+const ARRIVE: Move[] = [{ at: -4, to: 'figure' }, { at: 0.3, to: 'home', quick: 1.2 }], GO = 2.8, OVER = 5.5
 function arriving(n: Pen) {
   const { c, u, t, tall } = n, view = { c, u, tall, t }, out = ease((t - GO) / 1.5), away = ease((t - GO - 1.4) / 3)
   glow(n, 0, -0.03, 0.9, BLUE, 0.2 * (1 - out)); c.save(); c.scale(1 + away * 0.8, 1 + away * 0.8); swarm(view, ARRIVE, 0.62 * ease(t / 0.9) * (1 - ease((t - GO - 1.4) / 2.8)), undefined, 0.2 * ease(t / 1.2) * (1 - out)); c.restore()
