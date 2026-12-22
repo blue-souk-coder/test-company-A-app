@@ -49,6 +49,19 @@ it('keeps own workspaces on this Mac, usable at once, and through a restart', as
   expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
   b.stop(); b = make(); expect((await state()).workspaces.some((x) => x.id === 'my-runway')).toBe(true)
 })
+it('replaces the earlier ones when setup is run again, and keeps the chats', async () => {
+  let names = ['Payroll', 'Runway', 'Suppliers']
+  await start((x) => (x.output_config?.format ? [{ type: 'text', text: reply(names) }] : [{ type: 'text', text: 'Hello.' }]))
+  const mine = async () => (await state()).workspaces.filter((x) => x.mine).map((x) => x.id)
+  await b.handle('addMine', { workspaces: (await suggest('Payroll and runway.')).drafts, replace: true }, 'mac'); expect(await mine()).toHaveLength(3)
+  for (const workspace of ['my-runway', 'my-suppliers']) await b.handle('setLook', { workspace, look: { stone: 'moss', symbol: 'leaf' } }, 'mac')
+  await b.handle('chatSend', { id: null, workspace: 'my-suppliers', text: 'Hi' }, 'mac'); await expect.poll(() => claude.seen.length).toBe(2)
+  names = ['Runway', 'Hiring', 'Press']; await b.handle('addMine', { workspaces: (await suggest('Runway and hiring.')).drafts, replace: true }, 'mac')
+  expect((await mine()).sort()).toEqual(['my-hiring', 'my-press', 'my-runway'])
+  const s = await state(); expect(Object.keys(s.settings.looks)).toContain('my-runway'); expect(Object.keys(s.settings.looks)).not.toContain('my-suppliers'); expect(s.chats).toHaveLength(1)
+  // Adding from the menu still adds
+  names = ['Events']; await b.handle('addMine', { workspaces: (await suggest('Events all year.')).drafts.slice(0, 1) }, 'mac'); expect(await mine()).toHaveLength(4)
+})
 it('shares one only through approval, then shows it once', async () => {
   await start(() => [{ type: 'text', text: reply(['Runway']) }])
   await b.handle('addMine', { workspaces: (await suggest('Watching the runway.')).drafts }, 'mac')

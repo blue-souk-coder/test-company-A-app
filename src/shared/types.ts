@@ -28,7 +28,11 @@ export type Proposal = {
   rules: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
 }
 
-export type Deliverable = { id: string; title: string; body: string; workspace?: string | null; state: 'asking' | 'waiting' | 'quiet' | 'kept' | 'declined' }
+export type Deliverable = { id: string; title: string; body: string; workspace?: string | null; state: 'asking' | 'waiting' | 'quiet' | 'kept' | 'declined'
+  /** The chat behind the scenes that drafts it, and why no draft came of it. */
+  draft?: string; said?: string }
+/** A commit being drafted behind the scenes. `share` is how far along it seems, from the steps taken so far. */
+export type Drafting = { chat: string; title: string; doing: string; share: number; pieces: string[] }
 export type ChatItem =
   | { type: 'user' | 'assistant' | 'notice'; text: string }
   | { type: 'activity'; text: string }
@@ -36,8 +40,10 @@ export type ChatItem =
   | { type: 'proposal'; proposalId: string }
 export type ChatView = { id: string; workspace: string | null; title: string; items: ChatItem[]; busy: boolean; updatedAt: string; cost: number
   /** Workspaces this work belongs to, when it was done with the Chief of Staff. */
-  homes?: string[] }
-export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state'] }
+  homes?: string[]
+  /** Set when this chat rests in an earlier setup. */
+  earlier?: string }
+export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state']; draft?: string }
 export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'> & { homes: string[]; work: Finished[] }
 
 export const KINDS = ['mercury', 'google', 'supabase', 'github', 'api', 'mcp'] as const
@@ -51,6 +57,11 @@ export type TeamMessage = { id: number; channel: number; login: string; card: Ca
 export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean }[]; messages: TeamMessage[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
+export const TINTS = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
+/** How chats look to this person. */
+export type Bubbles = { tint: (typeof TINTS)[number]; finish: (typeof FINISHES)[number]; shape: (typeof SHAPES)[number]; float: boolean }
+/** A setup that was set aside when setup was run again. */
+export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: Pick<Workspace, 'id' | 'name' | 'purpose' | 'symbol' | 'stone'>[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
 export type Settings = {
   setupDone: boolean; introSeen: boolean; theme: 'dark' | 'light'; repo: string; folder: string; company: string
   name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
@@ -61,6 +72,9 @@ export type Settings = {
   lastSync: string; lastBrief: string; briefChat: string | null
   /** Job title, the company name as shown to teammates, and which of the two to show. */
   title: string; team: string; card: { title: boolean; company: boolean }; chatSeen: number
+  /** Set while setup is being run again: whose setup it was. */
+  before: { repo: string; company: string; team: string } | null
+  bubbles: Bubbles
   /** The last message read in each team chat. */
   chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
@@ -70,6 +84,9 @@ export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
   connections: Connection[]; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
+  /** Setups that were set aside, on this Mac. */
+  earlier: number
+  drafting: Drafting[]
   /** Pieces of work not yet committed. */
   uncommitted: number
 }
@@ -90,7 +107,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>
@@ -98,12 +115,22 @@ export type Api = {
   commitBuild(p: { chat: string | null; sources: string[]; publicOk: boolean }): Promise<CommitView>
   suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
-  /** Starts the Mac's own dictation in the field that has the cursor. */
-  dictate(): Promise<void>
+  /** Starts or stops listening. What is heard arrives as `heard` events. Resolves once the microphone is on. */
+  dictate(p: { on: boolean }): Promise<void>
   describe(p: { name: string; purpose: string; about: string; tools: string[]; items: string[]; watch: string[] }): Promise<{ about: string }>
-  addMine(p: { workspaces: Omit<Workspace, 'id'>[] }): Promise<void>
+  /** `replace` is for a setup that is run again: these take the place of this person's earlier ones. */
+  addMine(p: { workspaces: Omit<Workspace, 'id'>[]; replace?: boolean }): Promise<void>
   saveMine(p: { id: string; workspace: Omit<Workspace, 'id'> }): Promise<void>
   removeMine(p: { id: string }): Promise<void>
+  /** Puts the setup in use into the archive. Its chats rest there too, unless they come along. */
+  setAside(p: { bring: boolean }): Promise<void>
+  setups(): Promise<EarlierSetup[]>
+  setupJoin(p: { id: string }): Promise<void>
+  /** Trades places: the setup in use is archived, and this one comes back whole. */
+  setupReturn(p: { id: string }): Promise<void>
+  workspaceReturn(p: { id: string; workspace: string }): Promise<void>
+  /** Asks for a change to a draft, in words. */
+  revise(p: { id: string; text: string }): Promise<void>
   chatOpen(p: { id: string }): Promise<ChatView>
   chatSend(p: { id: string | null; workspace: string | null; text: string; files?: string[] }): Promise<ChatView>
   /** Reads a file's words so it can go with the next message. */
@@ -149,9 +176,12 @@ export type Api = {
 }
 export type Method = keyof Api
 /** What a paired phone may ask for. Setup, the key, settings and pairing stay on the Mac. */
-export const PHONE_METHODS: Method[] = ['state', 'sync', 'chatOpen', 'chatSend', 'chatStop', 'deliverable', 'search', 'page', 'approve', 'discard']
+export const PHONE_METHODS: Method[] = ['state', 'sync', 'chatOpen', 'chatSend', 'chatStop', 'deliverable', 'search', 'page', 'approve', 'discard', 'revise']
 
+/** Dictation, as it happens. `text` is everything heard so far, and earlier words may still be corrected. */
+export type Heard = { state?: 'asking' | 'fetching' | 'on' | 'off'; text?: string; level?: number }
 export type AppEvent =
+  | { type: 'heard'; heard: Heard }
   | { type: 'state' }
   | { type: 'chat'; chat: ChatView }
   | { type: 'delta'; chat: string; text: string }

@@ -9,15 +9,17 @@ import { lookFor, Seal } from './Seal'
 import { CardLook, KeyForm } from './Settings'
 import { Halo } from './Story'
 import { useStore } from './store'
+import { Plate } from './Pulse'
 
-const YOU = 0, LOOK = 1, HOME = 2, CLAUDE = 3, TOOLS = 4, PAST = 5, READY = 6, LAUNCH = 7, SHAPE = 8, ARRIVE = 9, STEPS = 6
+const KEEP = -1, YOU = 0, LOOK = 1, HOME = 2, CLAUDE = 3, TOOLS = 4, PAST = 5, READY = 6, LAUNCH = 7, SHAPE = 8, ARRIVE = 9, STEPS = 6
 const looksLikeRepo = (link: string) => /[\w-]+\/[\w.-]+/.test(link.replace(/^(https?:\/\/)?(www\.)?github\.com\/?/, ''))
 const proper = (t: string) => t.trim().split(/\s+/).map((w) => (w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ')
 
 /** From "who are you" to the open app, in one piece. Whatever the app can check or do by itself, it does by itself, and only speaks up when it needs you. */
 export function Setup() {
-  const { s, api, act, steps, code, clearSteps } = useStore(), set = s.settings, seat = useRef<HTMLDivElement>(null), look = lookFor(set.looks, null)
-  const [at, setAt] = useState(YOU), [name, setName] = useState(set.name), [title, setTitle] = useState(set.title), [team, setTeam] = useState(set.team), [card, setCard] = useState(set.card), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false)
+  const { s, api, act, steps, code, clearSteps, show } = useStore(), set = s.settings, seat = useRef<HTMLDivElement>(null), look = lookFor(set.looks, null)
+  useEffect(() => { show(null) }, [show]) // Settings, where setup is run again, does not wait open underneath
+  const had = set.before ? s.workspaces.filter((w) => w.mine).length + s.chats.length : 0, [at, setAt] = useState(had ? KEEP : YOU), [along, setAlong] = useState(true), [name, setName] = useState(set.name), [title, setTitle] = useState(set.title), [team, setTeam] = useState(set.team), [card, setCard] = useState(set.card), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false)
   const [tools, setTools] = useState<ToolCheck[] | null>(null), [login, setLogin] = useState<string | null | undefined>(undefined), [link, setLink] = useState(set.repo && `github.com/${set.repo}`), [repo, setRepo] = useState<RepoCheck | null>(null), [mode, setMode] = useState<'join' | 'new'>('join'), [second, setSecond] = useState(''), [isPublic, setPublic] = useState(false), [built, setBuilt] = useState(false), [failed, setFailed] = useState<string | null>(null), [checked, setChecked] = useState(0), [silent, setSilent] = useState<string[]>([])
   const [past, setPast] = useState(false), [months, setMonths] = useState<0 | 6 | 12 | 24>(6), [without, setWithout] = useState<string[]>([]), [sure, setSure] = useState(false), chosen = s.connections.filter((c) => !without.includes(c.id)), bring = past ? chosen : [], open = mode === 'new' ? isPublic : repo?.isPublic ?? null
   const initials = name.trim().split(/\s+/).map((p) => p[0]).join('').replace(/[^A-Za-z]/g, '').slice(0, 3).toLowerCase() || set.initials, company = proper(team), repoName = `${company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-knowledge-base`
@@ -32,7 +34,7 @@ export function Setup() {
   const launch = () => {
     const begun = steps.some((l) => l.id === 'save' && l.state === 'done'); clearSteps(); setFailed(null); setChecked(0); setSilent([]); setAt(LAUNCH)
     void (async () => {
-      if (!built) { await api.update({ team: company }); await (mode === 'join' ? api.connect({ repo: repo!.repo }) : begun ? api.connect({ repo: `${login}/${repoName}` }) : api.createCompany({ company, repoName, founder: name.trim(), second: second.trim() || undefined, isPublic })); setBuilt(true) }
+      if (!built) { if (set.before) await api.setAside({ bring: along }); await api.update({ team: company }); await (mode === 'join' ? api.connect({ repo: repo!.repo }) : begun ? api.connect({ repo: `${login}/${repoName}` }) : api.createCompany({ company, repoName, founder: name.trim(), second: second.trim() || undefined, isPublic })); setBuilt(true) }
       for (const [i, c] of s.connections.entries()) { if (!await api.connectionCheck({ id: c.id })) setSilent((x) => [...x, c.name]); setChecked(i + 1) }
       if (bring.length) void act(async () => { for (const c of bring) await api.bringHistory({ id: c.id, months, publicOk: sure }) })
     })().catch((e: Error) => setFailed(e.message))
@@ -45,10 +47,14 @@ export function Setup() {
   if (at === LAUNCH) return <main className="setup"><div className="drag" /><Launch work={{ goal, fresh: mode === 'new', tools: s.connections.length, failed, notes, importing: bring.length > 0 }} onRetry={launch} onBack={() => { setFailed(null); setAt(built ? READY : HOME) }} onDone={() => setAt(SHAPE)} /></main>
   if (at === ARRIVE) return <main className="setup"><div className="drag" /><Arrive chief={look} company={company} name={name.trim().split(/\s+/)[0] ?? ''} spaces={s.workspaces.slice(0, 5).map((w) => ({ id: w.id, name: w.name, look: lookFor(set.looks, w) }))} onDone={() => void act(() => api.update({ setupDone: true, introSeen: true }))} /></main>
   return (
-    <main className={at === SHAPE ? 'setup late' : 'setup'}><Halo seat={seat} done={at >= READY || built ? 1 : at / STEPS} /><div className="drag" />
+    <main className={at === SHAPE ? 'setup late' : 'setup'}><Halo seat={seat} done={at >= READY || built ? 1 : Math.max(0, at) / STEPS} /><div className="drag" />
       <div className="setup-mid"><div className={at === LOOK || at === TOOLS || at === SHAPE ? 'setup-one dense' : 'setup-one'}><div ref={seat} className="seat"><Seal look={look} size={132} /></div>
-        <p className="step" role="status">{at < STEPS && !built ? `Step ${at + 1} of ${STEPS}` : '\u00a0'}</p>
+        <p className="step" role="status">{at >= YOU && at < STEPS && !built ? `Step ${at + 1} of ${STEPS}` : '\u00a0'}</p>
         <div key={at} className="setup-card">
+          {at === KEEP && <div className="stack">{Head({ title: 'Bring your work history?', lead: `You have ${[s.chats.length && `${s.chats.length} chat${s.chats.length === 1 ? '' : 's'}`, s.workspaces.filter((w) => w.mine).length && `${s.workspaces.filter((w) => w.mine).length} workspaces of your own`].filter(Boolean).join(' and ')} here. Nothing is deleted, whichever you choose.` })}
+            <div className="paths"><button onClick={() => { setAlong(true); setAt(YOU) }}><Icon name="history" size={24} /><strong>Yes, bring my chats</strong><small>They carry on in the new setup.</small></button><button onClick={() => { setAlong(false); setAt(YOU) }}><Icon name="layers" size={24} /><strong>No, start clean</strong><small>They wait in the archive. Bring them over any time.</small></button></div>
+            <p className="help center">Your old workspaces go to Settings, Workspaces, Earlier setups. You can open them there, or bring them back. Team chat carries on with your company.</p>
+            <div className="asides"><button onClick={() => void act(() => api.update({ setupDone: true }))}>Never mind, keep the setup I have</button></div></div>}
           {at === YOU && <form className="stack" onSubmit={(e) => { e.preventDefault(); if (name.trim() && initials) work(() => api.update({ name: name.trim(), initials, title: title.trim(), team: company, card }), () => { setTeam(company); setAt(LOOK) }) }}>{Head({ title: 'First, you', lead: 'So your Chief of Staff and your team know who they are working with.' })}
             <input className="field" autoFocus placeholder="Your name" aria-label="Your name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /><div className="pair"><input className="field" value={title} maxLength={60} placeholder="Your title" aria-label="Your title" onChange={(e) => setTitle(e.target.value)} /><input className="field" value={team} maxLength={60} placeholder="Your company" aria-label="Your company" onChange={(e) => setTeam(e.target.value)} onBlur={() => setTeam(proper(team))} /></div>
             <button className="primary big full" disabled={!name.trim() || !initials || busy}>Continue</button>
@@ -57,7 +63,7 @@ export function Setup() {
 
           {at === HOME && <div className="stack">{Head({ title: 'One home for everything', lead: ready ? mode === 'join' ? 'Paste the GitHub link your company gave you.' : 'We create it on GitHub for you when you launch.' : login === null ? 'Your company keeps its pages safe on GitHub. Sign in there once, and you are done.' : 'Checking that this Mac is ready.' })}
             {missing.map((t) => <div key={t.id} className="line"><span className="grow"><strong>{t.label} is missing</strong><small>Paste this into Terminal: <code>{t.fix}</code></small></span><button className="quiet" onClick={() => void navigator.clipboard.writeText(t.fix!)}>Copy</button></div>)}{missing.length > 0 && <button className="secondary full" onClick={check}>Check again</button>}
-            {!missing.length && (!tools || login === undefined) && <div className="surveying" aria-label="Checking"><i /><i /><i /></div>}
+            {!missing.length && (!tools || login === undefined) && <div className="checking" role="status" aria-label="Checking"><Plate size={120} grains={1700} /></div>}
             {!missing.length && tools && login === null && (code ? <div className="code"><p>Type this code on the GitHub page</p><output>{code}</output><button className="primary big" onClick={() => { void navigator.clipboard.writeText(code); void act(() => api.openExternal({ url: 'https://github.com/login/device' })) }}>Copy it and open GitHub</button><p className="help">This page moves on by itself.</p></div> : <button className="primary big full" disabled={busy} onClick={() => work(async () => setLogin((await api.githubSignIn()).login))}>Sign in to GitHub</button>)}
             {ready && <form className="stack" onSubmit={(e) => { e.preventDefault(); if (company.length > 1 && (mode === 'new' || repo?.ok)) setAt(CLAUDE) }}>
               {mode === 'join' ? <><input className="field" autoFocus spellCheck={false} placeholder="github.com/company/knowledge-base" aria-label="Your company's GitHub link" value={link} onChange={(e) => setLink(e.target.value)} /><p className={repo ? repo.ok ? 'found good' : 'found' : 'found wait'} role="status">{repo ? repo.message : looksLikeRepo(link) ? 'Looking' : `Signed in to GitHub as ${login}`}</p>{repo?.ok && <label className="named">Company name, spelled this way for everyone<input className="field" maxLength={60} value={team} onChange={(e) => setTeam(e.target.value)} /></label>}</>

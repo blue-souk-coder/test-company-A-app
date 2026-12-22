@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { PageHit, PageView } from '../../shared/types'
+import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
 import { IconButton } from './Icon'
 import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
 import { lookFor, Seal } from './Seal'
 import { Builder } from './Builder'
-import { Commit } from './Commit'
-import { FileSession } from './File'
+import { Commit, toApprove } from './Commit'
+import { Sounding } from './Pulse'
+import { Mic } from './Told'
 import { Help } from './Tour'
 import { useStore } from './store'
 import { Text } from './Text'
@@ -27,7 +28,7 @@ export function Sheet({ title, children, foot, wide, className = '' }: { title: 
   return <section ref={ref} tabIndex={-1} className={`sheet${wide ? ' wide' : ''} ${className}`} role="dialog" aria-label={title}><header><h2>{title}</h2><IconButton name="close" label="Close" onClick={() => show(null)} /></header><div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</section>
 }
 
-export function Panels({ change }: { change: (t: string) => void }) {
+export function Panels() {
   const { panel, chat, show, setTour } = useStore()
   if (!panel) return null
   switch (panel.kind) {
@@ -37,20 +38,33 @@ export function Panels({ change }: { change: (t: string) => void }) {
     case 'settings': return <Settings at={panel.at} />
     case 'help': return <Help onTour={() => { show(null); setTour(true) }} />
     case 'builder': return <Sheet wide title="New workspaces"><Builder onDone={() => show(null)} /></Sheet>
-    case 'file': return <FileSession />
     case 'commit': return <Commit />
+    case 'earlier': return <Earlier key={panel.id} id={panel.id} />
     case 'space': return <SpaceEditor key={panel.id} id={panel.id} />
-    case 'review': return <Review key={panel.id} id={panel.id} back={panel.back} change={change} />
+    case 'review': return <Review key={panel.id} id={panel.id} back={panel.back} />
     case 'page': return <Page key={panel.path} path={panel.path} />
     case 'work': { const d = chat?.items.flatMap((i) => (i.type === 'deliverable' && i.deliverable.id === panel.id ? [i.deliverable] : []))[0]; return d ? <Sheet title={d.title}><Text>{d.body}</Text></Sheet> : null }
   }
 }
 
 function Past() {
-  const { s, open, fresh } = useStore()
+  const { s, open, fresh, show } = useStore()
   return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button><div className="list">{s.chats.map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
     <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{w?.name ?? 'Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>) })}
-    {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this Mac.</p>}</div></Sheet>
+    {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this Mac.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
+}
+/** One setup from the archive. Everything in it can be opened, and brought back piece by piece or whole. */
+function Earlier({ id }: { id: string }) {
+  const { s, api, act, show, open } = useStore(), [all, setAll] = useState<EarlierSetup[] | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false)
+  useEffect(() => { void api.setups().then(setAll, () => {}) }, [api, s])
+  const x = all?.find((k) => k.id === id); if (!x) return null
+  const work = (job: () => Promise<unknown>, then?: () => void) => { setBusy(true); void act(async () => { await job(); then?.() }).finally(() => setBusy(false)) }, day = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+  return <Sheet wide title={`Setup until ${day(x.at)}`}><button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Back to workspaces</button>
+    <p className="lead">{x.here ? 'Team chat and the Knowledge Base carried on, because the company is the same.' : `This was for ${x.company}. Its Knowledge Base and team chat are safe on GitHub, and come back when you switch to it.`}</p>
+    {!!x.workspaces.length && <><h3>Workspaces</h3><div className="list">{x.workspaces.map((w) => <div key={w.id} className="row still"><Seal look={w} size={36} /><span className="grow"><strong>{w.name}</strong><small>{w.purpose}</small></span><button className="secondary" disabled={busy} aria-label={`Bring back ${w.name}`} onClick={() => work(() => api.workspaceReturn({ id, workspace: w.id }))}>Bring back</button></div>)}</div></>}
+    <h3>Chats</h3>{x.chats.length ? <><div className="list">{x.chats.map((c) => <button key={c.id} className="row" onClick={() => open(c.id)}><span className="grow"><strong>{c.title}</strong><small>{x.workspaces.find((w) => w.id === c.workspace)?.name ?? 'Chief of Staff'}, {day(c.updatedAt)}</small></span><span className="hint">Open</span></button>)}</div><button className="secondary left" disabled={busy} onClick={() => work(() => api.setupJoin({ id }))}>Bring {x.chats.length === 1 ? 'this chat' : `all ${x.chats.length} chats`} into my setup</button></> : <p className="empty">{x.came ? 'Its chats are with you, under Past chats.' : 'It had no chats.'}</p>}
+    <section className="swap"><h3>Go back to this setup</h3><p>Everything here becomes your setup again. The one you have now takes its place in the archive.</p>{sure ? <div className="actions"><button className="quiet" disabled={busy} onClick={() => setSure(false)}>Cancel</button><button className="primary" disabled={busy} onClick={() => work(() => api.setupReturn({ id }), () => location.reload())}>{busy ? 'Switching' : 'Yes, switch'}</button></div> : <button className="secondary left" onClick={() => setSure(true)}>Switch back</button>}</section>
+  </Sheet>
 }
 function Search() {
   const { api, show } = useStore(), [text, setText] = useState(''), [hits, setHits] = useState<PageHit[] | null>(null)
@@ -73,20 +87,25 @@ function changes(diff: string, path: string) {
   const part = diff.split(/^diff --git /m).find((d) => d.includes(` b/${path}\n`)) ?? ''
   return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim() }))
 }
-function Review({ id, back, change }: { id: string; back?: 'commit'; change: (t: string) => void }) {
-  const { s, api, act, show, phone, open, chat } = useStore()
+function Review({ id, back }: { id: string; back?: 'commit' }) {
+  const { s, api, act, show, phone } = useStore()
   const p = s.proposals.find((x) => x.id === id)
-  const [both, setBoth] = useState(false), [sure, setSure] = useState(false), [busy, setBusy] = useState(false)
+  const [both, setBoth] = useState(false), [sure, setSure] = useState(false), [stage, setStage] = useState<'look' | 'sending' | 'sent'>('look'), [edit, setEdit] = useState<string | null>(null), words = useRef<HTMLTextAreaElement>(null)
   useEffect(() => setSure(false), [p?.hash])
+  useEffect(() => { if (stage !== 'sent') return; const t = setTimeout(() => show(back || (!phone && toApprove(s).length) ? { kind: 'commit' } : null), 2300); return () => clearTimeout(t) }, [stage])
   if (!p) return null
-  const open_ = ['ready', 'stuck'].includes(p.status), blocked = p.problems.length > 0 || (p.rules && !both) || busy
-  const approve = async () => { if (phone && !sure) return setSure(true); setBusy(true); const done = await act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })); if (done && back) return show({ kind: back }); setBusy(false); setSure(false) }
+  const job = s.drafting.find((d) => d.chat === p.chatId), busy = stage !== 'look', open_ = ['ready', 'stuck'].includes(p.status), blocked = p.problems.length > 0 || (p.rules && !both) || busy || !!job, leave = () => show(back ? { kind: back } : null)
+  const approve = async () => { if (phone && !sure) return setSure(true); setStage('sending'); const [done] = await Promise.all([act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })), new Promise((r) => setTimeout(r, 1500))]); setSure(false); setStage(done && done.status !== 'stuck' ? 'sent' : 'look') }
+  const revise = () => { const text = edit!.trim(); if (text) void act(async () => { await api.revise({ id, text }); setEdit(null) }) }
+  if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules ? 'Both founders sign off on GitHub, then everyone has it.' : `${p.title}. Everyone has it once GitHub finishes its checks.`} /></Sheet>
   return (
-    <Sheet wide title={open_ ? 'Look it over' : p.title} foot={open_ ? <>
-      <button className="quiet" disabled={busy} onClick={() => void act(async () => { await api.discard({ id }); show(back ? { kind: back } : null) })}>Set aside</button>
-      {p.chatId && <button className="secondary" disabled={busy} onClick={() => { if (chat?.id !== p.chatId) open(p.chatId!); else show(null); change(`In "${p.title}", please change `) }}>Change something</button>}
-      <button className="primary" disabled={blocked} onClick={() => void approve()}>{busy ? 'Saving' : phone && sure ? 'Yes, save it' : 'Approve and save'}</button></> : undefined}>
+    <Sheet wide title={open_ ? 'Review this commit' : p.title} foot={open_ && edit === null ? <>
+      <button className="quiet" onClick={() => void act(async () => { await api.discard({ id }); leave() })}>Reject</button>
+      {p.chatId && <button className="secondary" disabled={!!job} onClick={() => setEdit('')}>Edit</button>}
+      <button className="primary go" disabled={blocked} onClick={() => void approve()}>{phone && sure ? 'Yes, commit it' : 'Approve and commit'}</button></> : undefined}>
       {back && <button className="source" onClick={() => show({ kind: back })}>Back to your commits</button>}
+      {edit !== null && <div className="told revise"><label>What should change?<textarea ref={words} autoFocus className="field" rows={3} maxLength={6000} value={edit} placeholder="Say who decided this, and shorten the first part." onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) revise() }} /></label><Mic field={words} small value={edit} onChange={setEdit} /><div className="actions"><button className="quiet" onClick={() => setEdit(null)}>Cancel</button><button className="primary" disabled={edit.trim().length < 2} onClick={revise}>Redraft it</button></div></div>}
+      {job && <div className="notice" role="status"><strong>Redrafting</strong>{job.doing}<span className="job-fill" style={{ transform: `scaleX(${job.share})` }} /></div>}
       {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
       {p.note && <div className="notice">{p.note}</div>}
       {!!p.problems.length && <div className="notice"><strong>Not ready yet</strong><ul>{p.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}
@@ -101,4 +120,4 @@ function Review({ id, back, change }: { id: string; back?: 'commit'; change: (t:
     </Sheet>
   )
 }
-const STATUS_LONG: Record<string, string> = { saving: 'Saving now.', checking: 'Approved. GitHub is running the final checks, then it saves by itself.', 'needs-founders': 'Sent to GitHub, where both founders sign off.', saved: 'Saved. Everyone has it.' }
+const STATUS_LONG: Record<string, string> = { saving: 'Committing now.', checking: 'Approved. GitHub is running the final checks, then it is committed by itself.', 'needs-founders': 'Sent to GitHub, where both founders sign off.', saved: 'Committed. Everyone has it.' }
