@@ -3,25 +3,38 @@ import picomatch from 'picomatch'
 import { z } from 'zod'
 import { listPages, readPage, searchPages } from './kb/pages'
 import { ProposeInput, type Stored } from './kb/proposals'
+import { CREW, CREW_IDS, type SpecialistId } from './kb/specialists'
 
 export type ToolContext = {
   root: string; reads: string[] | null
   activity(text: string): void
   draft(input: z.infer<typeof ProposeInput>): Promise<Stored>
-  deliver(title: string, body: string): string
+  deliver(title: string, body: string, workspace?: string): string
+  specialist?(id: SpecialistId, task: string): Promise<string>
+  recent?(): Promise<string>
+  connect?(ask: { connection: string; path?: string; tool?: string; arguments?: Record<string, unknown> }): Promise<{ name: string; text: string }>
+  home?(workspace: string): string
 }
 
 const schemas = {
+  ask_specialist: z.object({ specialist: z.enum(CREW_IDS), task: z.string().trim().min(10).max(60_000) }),
+  recent_changes: z.object({}),
+  use_connection: z.object({ connection: z.string().max(40), path: z.string().max(2000).optional(), tool: z.string().max(200).optional(), arguments: z.record(z.string(), z.unknown()).optional() }),
+  choose_workspace: z.object({ workspace: z.string().max(80) }),
   list_files: z.object({ pattern: z.string().max(200).optional() }),
   read_file: z.object({ path: z.string().min(1).max(300) }),
   search: z.object({ text: z.string().min(1).max(200) }),
   propose_change: ProposeInput,
-  finish_deliverable: z.object({ title: z.string().trim().min(3).max(120), body: z.string().trim().min(20).max(200_000) })
+  finish_deliverable: z.object({ workspace: z.string().max(80).optional(), title: z.string().trim().min(3).max(120), body: z.string().trim().min(20).max(200_000) })
 }
 export type ToolName = keyof typeof schemas
 
 const str = (description: string) => ({ type: 'string' as const, description })
 const DEFS: Record<ToolName, Omit<Anthropic.Beta.BetaTool, 'name'>> = {
+  ask_specialist: { description: `Hand a task to a specialist, who looks into it and reports back to you. Specialists cannot see this conversation, so include everything they need, with the full text of any draft. They can look but never save.\n${CREW_IDS.map((id) => `${id}: ${CREW[id]}`).join('\n')}`, input_schema: { type: 'object', properties: { specialist: { type: 'string', enum: [...CREW_IDS] }, task: str('The whole task, with any text to work on') }, required: ['specialist', 'task'], additionalProperties: false } },
+  use_connection: { description: 'Read from a connected outside service. The services, their ids and how to ask each one are in the facts of the latest message. This can only read. If it fails because of the key, tell the person to check that connection in Settings.', input_schema: { type: 'object', properties: { connection: str('The id of the connection'), path: str('For most services: the path to read, with any query'), tool: str('For MCP connections only: the tool to call'), arguments: { type: 'object', description: 'For MCP connections only' } }, required: ['connection'], additionalProperties: false } },
+  choose_workspace: { description: 'Outside a workspace: note which workspace this conversation belongs to, so the person finds it there too.', input_schema: { type: 'object', properties: { workspace: str('The id of the workspace') }, required: ['workspace'], additionalProperties: false } },
+  recent_changes: { description: 'What was saved to the Knowledge Base in the last three months: date, person, title and pages.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   list_files: { description: 'List pages in the Knowledge Base. Use it to see what exists in a folder.', input_schema: { type: 'object', properties: { pattern: str('Optional glob such as finance/**') }, additionalProperties: false } },
   read_file: { description: 'Read one page in full, with any warnings about its age or status. Read a page before relying on it.', input_schema: { type: 'object', properties: { path: str('Path such as operations/shipping-carriers.md') }, required: ['path'], additionalProperties: false } },
   search: { description: 'Find pages by plain words. Returns the best matches with a short excerpt.', input_schema: { type: 'object', properties: { text: str('A few words to look for') }, required: ['text'], additionalProperties: false } },
@@ -33,7 +46,7 @@ const DEFS: Record<ToolName, Omit<Anthropic.Beta.BetaTool, 'name'>> = {
       proposal_id: str('Only when revising a draft from this conversation')
     }, required: ['title', 'summary', 'files'], additionalProperties: false }
   },
-  finish_deliverable: { description: 'Hand over a finished piece of work, such as a report, checklist or summary. The app shows it and asks once whether to keep it. This saves nothing.', input_schema: { type: 'object', properties: { title: str('Short title'), body: str('The finished text in Markdown, starting with a # title') }, required: ['title', 'body'], additionalProperties: false } }
+  finish_deliverable: { description: 'Hand over a finished piece of work, such as a report, checklist or summary. The app shows it and asks once whether to keep it. This saves nothing.', input_schema: { type: 'object', properties: { workspace: str('Only outside a workspace: the id of the one this belongs in, when it is clear'), title: str('Short title'), body: str('The finished text in Markdown, starting with a # title') }, required: ['title', 'body'], additionalProperties: false } }
 }
 
 export function toolDefs(allowed: Set<string>): Anthropic.Beta.BetaTool[] {
@@ -69,9 +82,30 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
         const p = await ctx.draft(parsed.data as z.infer<typeof ProposeInput>)
         return { content: JSON.stringify({ proposal_id: p.id, pages: p.files.map((f) => f.path), problems: p.problems, next: p.problems.length ? 'Fix these problems and call again with this proposal_id' : 'Shown to the person, who decides whether to approve it' }) }
       }
+      case 'ask_specialist': {
+        const { specialist, task } = parsed.data as z.infer<typeof schemas.ask_specialist>
+        if (!ctx.specialist) return { content: 'Specialists cannot hand work on', is_error: true }
+        ctx.activity(CREW[specialist])
+        return { content: await ctx.specialist(specialist, task) }
+      }
+      case 'use_connection': {
+        if (!ctx.connect) return { content: 'Not available here', is_error: true }
+        const r = await ctx.connect(parsed.data as z.infer<typeof schemas.use_connection>)
+        ctx.activity(`Reading from ${r.name}`)
+        return { content: r.text }
+      }
+      case 'choose_workspace': {
+        if (!ctx.home) return { content: 'Not available here', is_error: true }
+        return { content: ctx.home((parsed.data as { workspace: string }).workspace) }
+      }
+      case 'recent_changes': {
+        if (!ctx.recent) return { content: 'Not available here', is_error: true }
+        ctx.activity('Looking at recent changes')
+        return { content: await ctx.recent() || 'Nothing was saved in that time' }
+      }
       case 'finish_deliverable': {
-        const d = parsed.data as { title: string; body: string }
-        return { content: ctx.deliver(d.title, d.body) }
+        const d = parsed.data as { title: string; body: string; workspace?: string }
+        return { content: ctx.deliver(d.title, d.body, d.workspace) }
       }
     }
   } catch (e) { return { content: (e as Error).message, is_error: true } }

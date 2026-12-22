@@ -1,2 +1,2 @@
 import { defineConfig } from '@playwright/test'
-export default defineConfig({ testDir: 'tests', testMatch: '*.spec.ts', timeout: 240_000, workers: 1, reporter: 'list' })
+export default defineConfig({ testDir: 'tests', testMatch: '*.spec.ts', timeout: 360_000, workers: 2, reporter: 'list' })

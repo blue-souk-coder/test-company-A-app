@@ -6,7 +6,7 @@ files: [out/**, package.json]
 electronLanguages: [en]
 mac:
   category: public.app-category.productivity
-  icon: build/icon.png
+  icon: build/icon.icns
   target: [dmg]
   identity: '-' # Signed for this Mac only. A public release needs an Apple Developer ID.
   hardenedRuntime: false

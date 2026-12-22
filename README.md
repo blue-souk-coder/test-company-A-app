@@ -9,13 +9,25 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the eight steps. You need a GitHub account with access to the Knowledge Base, and your company's Claude API key.
+4. Follow the four steps. You need a GitHub account with access to the Knowledge Base, and your company's Claude API key.
 
 ## Workspaces
 
-Setup asks for a paragraph about your company and one about your work. Claude recommends 3 to 5 workspaces, you keep the ones you want, and you go through each before it is created. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed, not connected. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+Setup asks one question: what can we take off your plate? Claude recommends 3 to 5 workspaces from your answer and you keep the ones you want. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed until you connect them. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
 
 The tour runs the first time you open the app. Replay it from **Help** or Settings.
+
+## Connections
+
+Under Settings, Connections, you can add Mercury, Google, GitHub, Supabase, another web API, or an MCP server, and choose which workspaces may use each. The app only reads from them. It cannot send, change or pay for anything. Keys stay in the Mac's Keychain. Google needs your company's own client ID, and MCP servers that ask you to sign in through a browser are not supported yet.
+
+## Filing a session
+
+Work freely in any chat and choose **File this session** when you are ready. You pick what to keep and which workspace each piece belongs to. Nothing reaches the Knowledge Base until you approve it.
+
+## Team chat
+
+Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. You choose whether teammates see your name, title and company. It is on the Mac only.
 
 ## On your iPhone
 

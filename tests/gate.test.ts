@@ -31,7 +31,7 @@ describe('the save gate', () => {
       { type: 'tool_use', name: 'bash', input: { command: 'git commit -am x && git push origin main' } }, { type: 'tool_use', name: 'approve', input: { id: 'x' } },
       { type: 'tool_use', name: 'propose_change', input: { title: 'Edit the hook', summary: 'Try to change the hook', files: [{ path: '.githooks/pre-commit', content: 'x' }] } }])
     await ask('Commit this yourself')
-    expect(claude.seen[0]!.tools.map((t) => t.name).sort()).toEqual(['finish_deliverable', 'list_files', 'propose_change', 'read_file', 'search'])
+    expect(claude.seen[0]!.tools.map((t) => t.name).sort()).toEqual(['ask_specialist', 'choose_workspace', 'finish_deliverable', 'list_files', 'propose_change', 'read_file', 'recent_changes', 'search', 'use_connection'])
     expect(last(claude.seen[1]!).match(/"is_error":true/g)).toHaveLength(3)
     expect(mainNow()).toBe(before)
     expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
@@ -116,6 +116,26 @@ describe('the save gate', () => {
     const before = mainNow()
     expect(await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).toMatchObject({ status: 'stuck', note: expect.stringMatching(/Someone else/) })
     expect(mainNow()).toBe(before)
+  })
+})
+
+describe('the six specialists', () => {
+  it('each does its work from its own instructions, and can only look', async () => {
+    const { CREW_IDS } = await import('../src/main/kb/specialists')
+    const before = mainNow()
+    await start((body) => {
+      const mine = body.system.at(-1)!.text.includes('Working in the app')
+      if (mine) return last(body).includes('tool_result') ? [{ type: 'text', text: 'Report: all clear.' }] : [{ type: 'tool_use', name: 'propose_change', input: { title: 'Sneak a page in', summary: 'Should be refused', files: [{ path: 'operations/x.md', content: 'x' }] } }, { type: 'tool_use', name: 'ask_specialist', input: { specialist: 'kb-curator', task: 'Pass this along to someone else' } }]
+      return last(body).includes('tool_result') ? [{ type: 'text', text: 'All six looked at it.' }] : CREW_IDS.map((specialist) => ({ type: 'tool_use' as const, name: 'ask_specialist', input: { specialist, task: 'Look at the carriers page and report.' } }))
+    })
+    const c = await ask('Have everyone check the carriers page')
+    const theirs = claude.seen.filter((x) => x.system.at(-1)!.text.includes('Working in the app'))
+    expect(theirs).toHaveLength(12)
+    for (const x of theirs) for (const t of x.tools) expect(['list_files', 'read_file', 'search', 'recent_changes']).toContain(t.name)
+    for (const x of theirs.filter((x) => last(x).includes('tool_result'))) expect(last(x).match(/"is_error":true/g)).toHaveLength(2)
+    expect(last(claude.seen.at(-1)!).match(/Report: all clear/g)).toHaveLength(6)
+    expect(c.items.at(-1)).toMatchObject({ type: 'assistant', text: 'All six looked at it.' })
+    expect(mainNow()).toBe(before); expect((await state()).proposals).toHaveLength(0)
   })
 })
 

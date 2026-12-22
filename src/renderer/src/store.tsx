@@ -1,17 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppState, ChatView, Client, StepLine, Workspace } from '../../shared/types'
 
-export type Panel = { kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'builder' } | { kind: 'review'; id: string } | { kind: 'page'; path: string } | { kind: 'work'; id: string } | { kind: 'space'; id: string | null } | null
+export type Panel = { kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'builder' | 'file' } | { kind: 'review'; id: string } | { kind: 'page'; path: string } | { kind: 'work'; id: string } | { kind: 'space'; id: string | null } | null
 type Store = {
   api: Client; s: AppState; phone: boolean; workspace: Workspace | null; chat: ChatView | null; live: string; panel: Panel; toast: string | null; steps: StepLine[]; code: string | null
-  tour: boolean; setTour(on: boolean): void; show(p: Panel): void; go(workspace: string | null): void; open(id: string): void; fresh(): void; send(text: string): Promise<boolean>; act<T>(job: () => Promise<T>): Promise<T | undefined>; clearSteps(): void; setChat(c: ChatView): void
+  tour: boolean; setTour(on: boolean): void; show(p: Panel): void; go(workspace: string | null): void; open(id: string): void; fresh(): void; send(text: string, files?: string[]): Promise<boolean>; act<T>(job: () => Promise<T>): Promise<T | undefined>; clearSteps(): void; setChat(c: ChatView): void
 }
 const Ctx = createContext<Store | null>(null)
 export const useStore = () => useContext(Ctx)!
 
 export function Provider({ api, phone, children, waiting }: { api: Client; phone: boolean; children: ReactNode; waiting: ReactNode }) {
   const [s, setS] = useState<AppState | null>(null), [space, setSpace] = useState<string | null>(null), [chat, setChatRaw] = useState<ChatView | null>(null)
-  const [live, setLive] = useState(''), [panel, show] = useState<Panel>(null), [toast, setToast] = useState<string | null>(null), [steps, setSteps] = useState<StepLine[]>([]), [code, setCode] = useState<string | null>(null)
+  const [live, setLive] = useState(''), [panel, setPanel] = useState<Panel>(null), [toast, setToast] = useState<string | null>(null), [steps, setSteps] = useState<StepLine[]>([]), [code, setCode] = useState<string | null>(null)
   const [tour, setTour] = useState(false), current = useRef<string | null>(null)
   const setChat = useCallback((c: ChatView | null) => { current.current = c?.id ?? null; setLive(''); setChatRaw(c) }, [])
   const load = useCallback(() => void api.state().then(setS, () => {}), [api])
@@ -28,6 +28,15 @@ export function Provider({ api, phone, children, waiting }: { api: Client; phone
   useEffect(() => { if (s) document.documentElement.dataset.theme = s.settings.theme }, [s?.settings.theme])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
 
+  // A window leaves the way it came, instead of vanishing
+  const showing = useRef<Panel>(null)
+  const show = useCallback((p: Panel) => {
+    const root = document.documentElement
+    if (p) { delete root.dataset.leaving; showing.current = p; return setPanel(p) }
+    if (!showing.current) return
+    const was = showing.current; showing.current = null; root.dataset.leaving = ''
+    setTimeout(() => { if (showing.current) return; delete root.dataset.leaving; setPanel((now) => (now === was ? null : now)) }, 170)
+  }, [])
   const act = useCallback(async <T,>(job: () => Promise<T>) => { try { const r = await job(); setToast(null); return r } catch (e) { setToast((e as Error).message); return undefined } }, [])
   const store = useMemo<Store | null>(() => s && {
     api, s, phone, chat, live, panel, toast, steps, code, tour, setTour, show, act, setChat, clearSteps: () => { setSteps([]); setCode(null) },
@@ -35,7 +44,7 @@ export function Provider({ api, phone, children, waiting }: { api: Client; phone
     go: (id) => { setSpace(id); setChat(null); show(null) },
     fresh: () => { setChat(null); show(null) },
     open: (id) => void act(async () => { const c = await api.chatOpen({ id }); setSpace(c.workspace); setChat(c); show(null) }),
-    send: async (text) => !!(await act(async () => { const c = await api.chatSend({ id: chat?.id ?? null, workspace: space, text }); setChat(c); return true }))
-  }, [api, s, phone, chat, live, panel, toast, steps, code, tour, space, act, setChat])
+    send: async (text, files) => !!(await act(async () => { const c = await api.chatSend({ id: chat?.id ?? null, workspace: space, text, ...(files?.length ? { files } : {}) }); setChat(c); return true }))
+  }, [api, s, phone, chat, live, panel, toast, steps, code, tour, space, act, setChat, show])
   return store ? <Ctx.Provider value={store}>{children}{toast && <div className="toast" role="alert">{toast}</div>}</Ctx.Provider> : <>{waiting}</>
 }

@@ -1,3 +1,4 @@
+import type { OpenItem } from './routines'
 import type { Proposal, Workspace } from '../shared/types'
 import { watches } from '../shared/notes'
 
@@ -15,7 +16,7 @@ export function lastSlot(times: string[], now: Date): string | null {
 }
 export const briefDue = (brief: { on: boolean; at: string }, last: string, now: Date) => brief.on && last !== dayKey(now) && clock(now) >= brief.at
 
-type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean }
+type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean; open: OpenItem[]; rules: string[] }
 export function briefRequest(f: Facts): string {
   const y = new Date(f.now); y.setDate(f.now.getDate() - 1)
   const long = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
@@ -34,6 +35,15 @@ ${rows(f.chats)}
 Drafts waiting:
 ${rows(f.waiting.map((p) => `${p.title} (${p.status === 'ready' ? 'needs my approval' : p.status})`))}
 
+My open actions, soonest first:
+${rows(f.open.filter((o) => o.mine).slice(0, 30).map((o) => `${o.task} (${o.due ? `due ${o.due}${o.proposed ? ', proposed' : ''}` : 'no date'}) from ${o.path}`))}
+
+Everyone else's open actions:
+${rows(f.open.filter((o) => !o.mine).slice(0, 30).map((o) => `${o.owner}: ${o.task} (${o.due ? `due ${o.due}` : 'no date'}) from ${o.path}`))}
+
+Changes to the rules everyone works by:
+${rows(f.rules)}
+
 What each workspace keeps an eye on:
 ${rows(f.workspaces.map((w) => `${w.name}: ${watches(w.notes).join('; ') || w.purpose}`))}${f.syncOk ? '' : '\n\nThe last refresh failed, so say near the top that this may be out of date.'}
 </records>
@@ -42,7 +52,9 @@ First read the pages that changed. Then look for open actions, due dates and dec
 
 Use exactly these headings, in this order:
 ## Highlights
-What happened yesterday that matters. Up to 4 points.
+What happened yesterday that matters. Up to 4 points. If the rules everyone works by changed, say so first.
+## Your open items
+Every open action that is mine, soonest first, each with its due date and a link to where it came from. Mark the ones that are overdue.
 ## Urgent
 What needs me today, with the owner and date when known. Up to 4 points.
 ## On the horizon

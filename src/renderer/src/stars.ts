@@ -39,7 +39,6 @@ export function constellations(c: CanvasRenderingContext2D, w: number, h: number
       c.fillStyle = `rgb(${tint})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillStyle = '#FFF'; c.globalAlpha = night; c.beginPath(); c.arc(x, y, r * 0.55, 0, 7); c.fill()
       if (star[2] < 1) { c.globalAlpha = night * 0.38 * shine; c.strokeStyle = `rgb(${tint})`; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x - r * 5, y); c.lineTo(x + r * 5, y); c.moveTo(x, y - r * 5); c.lineTo(x, y + r * 5); c.stroke(); c.lineWidth = 0.7 }
     })
-    if (h <= w) { c.globalAlpha = 0.5 * night * ease((t - 7.4 - i * 0.3) / 1.6); c.fillStyle = '#A9A092'; c.font = '500 9.500px -apple-system, "SF Pro Text", sans-serif'; c.letterSpacing = '2.200px'; c.textAlign = 'center'; c.fillText(f.name.toUpperCase(), x0 + wide / 2, y0 + high + 22) }
   })
   c.globalAlpha = 1
 }

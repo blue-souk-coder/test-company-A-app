@@ -1,14 +1,22 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
+import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { FACE, STONES, SYMBOLS, type Api, type AppEvent, type AppState, type Method, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { FACE, KINDS, STONES, SYMBOLS, type Api, type AppEvent, type AppState, type ChatView, type Method, type Settings, type SyncState, type Workspace } from '../shared/types'
 import { Approvals } from './approvals'
+import { Connections } from './connections'
+import { Google } from './google'
+import { historyRequest } from './history'
+import { crewHere } from './kb/specialists'
+import { CHEERS, Team } from './team'
 import { Chats, testKey } from './chats'
 import { readPage, searchPages } from './kb/pages'
 import { Proposals } from './kb/proposals'
 import { exclusive, latest, loadChief, loadWorkspaces, syncNow, WorkspaceSchema } from './kb/repo'
 import { Phone, type Device } from './phone'
+import { readFileWords, type Brought } from './bring'
+import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
 import { briefDue, briefRequest, dayKey, lastSlot } from './rhythm'
 import { run } from './exec'
 import { isDue } from './schedule'
@@ -16,19 +24,23 @@ import type { Secrets } from './secrets'
 import { Setup } from './setup'
 import { JsonFile } from './store'
 
-const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null }
+const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } } }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.enum(FACE.hair), skin: z.number().int().min(0).max(5), tone: z.number().int().min(0).max(5), beard: z.enum(FACE.beard), hat: z.enum(FACE.hat), wear: z.enum(FACE.wear), extras: z.array(z.enum(FACE.extras)).max(8) })
 const inputs: Partial<Record<Method, z.ZodType>> = {
   setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(STONES), symbol: z.enum(SYMBOLS), face: face.optional() }) }),
-  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }) }).partial().strict(),
-  chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text }), chatStop: z.object({ id }),
+  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }) }).partial().strict(),
+  chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }),
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
+  place: z.object({ chat: id, id, workspace: id.nullable() }), fileSession: z.object({ chat: id, picks: z.array(z.object({ id, workspace: id.nullable() })).min(1).max(12) }),
+  connectionAdd: z.object({ kind: z.enum(KINDS), name: z.string().trim().min(1).max(40).regex(/^[^<>\n"]+$/), workspaces: z.array(id).max(50).nullable(), url: z.string().max(500).optional(), key: z.string().max(4000).optional(), header: z.string().max(60).optional(), client: z.string().max(300).optional() }),
+  connectionAssign: z.object({ id, workspaces: z.array(id).max(50).nullable() }), connectionRemove: z.object({ id }), bringHistory: z.object({ id, months: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)]), publicOk: z.boolean() }),
+  team: z.object({ near: z.boolean() }), teamInvite: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamChannel: z.object({ name: z.string().trim().min(1).max(40) }), teamPerson: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamPost: z.object({ channel: z.number().int().positive(), text: z.string().trim().min(1).max(8000) }), teamCheer: z.object({ id: z.number().int().positive(), kind: z.enum(CHEERS) }),
   describe: z.object({ name: z.string().max(80), purpose: z.string().max(400), about: z.string().max(2000), tools: z.array(z.string().max(80)).max(20), items: z.array(z.string().max(200)).max(20), watch: z.array(z.string().max(200)).max(20) }),
-  suggest: z.object({ company: z.string().trim().min(10).max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
+  suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional() }),
@@ -49,10 +61,14 @@ export class Backend {
   private chats: Chats
   private setup: Setup
   private phone: Phone
+  private connections: Connections
+  private team: Team
+  private isPublic: boolean | null = null
   private timers: NodeJS.Timeout[] = []
   private ran = new Set<string>()
+  private brought = new Map<string, Brought>()
 
-  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: () => void; baseURL?: string; every?: number }) {
+  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: () => void; notify?: (from: string, text: string) => void; web?: typeof fetch; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
@@ -61,7 +77,10 @@ export class Backend {
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed)
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
-    this.chats = new Chats({ dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
+    const token = async () => (await run('gh', ['auth', 'token'])).trim()
+    this.connections = new Connections(o.dataDir, o.secrets, new Google(o.secrets, o.openExternal, o.web), token, changed, o.web)
+    this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: () => this.settings.value.chatSeen, setSeen: (n) => { this.settings.value.chatSeen = n; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
+    this.chats = new Chats({ connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed })
   }
@@ -81,10 +100,14 @@ export class Backend {
 
   async start() {
     if (this.devices.value.on) await this.phone.on().catch(() => {})
-    if (this.settings.value.folder) void this.rhythm(new Date(), true)
+    if (this.settings.value.folder) { void this.rhythm(new Date(), true); void this.open_().then(() => this.emit({ type: 'state' })) }
+    this.team.pace(false)
     this.timers = [setInterval(() => void this.check(), this.o.every ?? 30_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
   }
-  stop() { this.timers.forEach(clearInterval); this.phone.off() }
+  private card() { const s = this.settings.value; return { name: s.name, ...(s.card.title && s.title ? { title: s.title } : {}), ...(s.card.company && s.team ? { company: s.team } : {}) } }
+  /** Whether strangers can read this Knowledge Base. Asked again each time it matters. */
+  private async open_() { this.isPublic = await run('gh', ['repo', 'view', this.settings.value.repo, '--json', 'isPrivate']).then((t) => (JSON.parse(t) as { isPrivate?: boolean }).isPrivate !== true, () => null); return this.isPublic }
+  stop() { this.team.stop(); this.timers.forEach(clearInterval); this.phone.off() }
 
   async refresh(): Promise<SyncState> {
     if (!this.settings.value.folder) return this.sync
@@ -133,15 +156,25 @@ export class Backend {
     const changes = await run('git', ['log', `--since=${from.toISOString()}`, '--name-only', '--format=%n%an: %s', '-n', '60'], { cwd: root }).catch(() => '')
     const chats = this.chats.list().filter((c) => new Date(c.updatedAt) >= from && !c.title.startsWith('Daily brief')).slice(0, 30).map((c) => c.title)
     const waiting = this.proposals.list().filter((p) => !['saved', 'discarded'].includes(p.status))
+    const rules = (await run('git', ['log', `--since=${from.toISOString()}`, '--format=%an: %s', '--', 'AGENTS.md', '.github/CODEOWNERS', 'governance/policies', 'docs/schema'], { cwd: root }).catch(() => '')).split('\n').filter(Boolean).slice(0, 10)
     const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
+    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
     this.set({ lastBrief: dayKey(now), briefChat: c.id })
+    return c
+  }
+
+  private runRoutine(r: Routine, now: Date): ChatView {
+    const g = r === 'meetings' ? this.connections.list().find((c) => c.kind === 'google') : undefined, was = this.settings.value.routines[r]
+    if (r === 'meetings' && !g) throw new Error('Connect Google Workspace first, under Connections')
+    const c = this.chats.send(null, null, routineRequest(r, now, was.last, g?.id), { title: `${ROUTINES[r].title}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: r === 'meetings' ? 'Looking for new meeting notes' : 'Checking for pages that disagree or need a review' })
+    this.set({ routines: { ...this.settings.value.routines, [r]: { ...was, last: dayKey(now) } } })
     return c
   }
 
   /** Recurring work starts a chat and leaves the result waiting. It never saves. */
   private tick(now: Date) {
     if (!this.settings.value.setupDone) return
+    for (const r of ['meetings', 'sweep'] as const) if (routineDue(r, this.settings.value, now) && this.o.secrets.has('claude-key')) try { this.runRoutine(r, now) } catch { /* tried again on the next tick */ }
     try {
       for (const w of this.workspaces()) for (const r of w.recurring) {
         const once = `${w.id}/${r.name}/${now.toDateString()}/${r.at}`
@@ -156,7 +189,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), chats: this.chats.list(), spent: this.chats.spent(), where }
+    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), chats: this.chats.list(), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic }
   }
 
   async handle(method: Method, params: unknown, where: 'mac' | 'phone'): Promise<unknown> {
@@ -188,12 +221,34 @@ export class Backend {
         if (at < 0) throw new Error('That workspace is no longer here')
         this.mine.value.list[at] = { ...x!.workspace, id: x!.id, mine: true }; this.mine.save(); this.emit({ type: 'state' })
       },
-      removeMine: (x) => { this.mine.value.list = this.mine.value.list.filter((w) => w.id !== x!.id); this.mine.save(); this.emit({ type: 'state' }) },
+      removeMine: (x) => { this.mine.value.list = this.mine.value.list.filter((w) => w.id !== x!.id); this.mine.save(); this.connections.forget(x!.id); this.emit({ type: 'state' }) },
       sync: () => this.refresh(),
       chatOpen: (x) => this.chats.view(x!.id),
-      chatSend: (x) => this.chats.send(x!.id, x!.workspace, x!.text),
+      chatSend: (x) => {
+        const files = (where === 'mac' ? x!.files ?? [] : []).map((f) => { const b = this.brought.get(f); if (!b) throw new Error('Add that file again'); return b })
+        const c = this.chats.send(x!.id, x!.workspace, x!.text, undefined, files)
+        for (const f of files) this.brought.delete(f.id)
+        return c
+      },
+      attach: async (x) => { const b = await readFileWords(x!.name, x!.data); this.brought.set(b.id, b); if (this.brought.size > 20) this.brought.delete(this.brought.keys().next().value!); return { id: b.id, name: b.name } },
+      routine: (x) => { const all = this.settings.value.routines; this.set({ routines: { ...all, [x!.id]: { ...all[x!.id], on: x!.on } } }); return x!.now ? this.runRoutine(x!.id, new Date()) : null },
       chatStop: (x) => this.chats.stop(x!.id),
       deliverable: (x) => this.chats.decide(x!.chat, x!.id, x!.keep),
+      place: (x) => this.chats.place(x!.chat, x!.id, x!.workspace),
+      fileSession: (x) => this.chats.fileWork(x!.chat, x!.picks),
+      connectionAdd: (x) => this.connections.add(x!),
+      connectionAssign: (x) => this.connections.assign(x!.id, x!.workspaces),
+      connectionRemove: (x) => this.connections.remove(x!.id),
+      bringHistory: async (x) => {
+        const c = this.connections.get(x!.id), open = await this.open_()
+        this.emit({ type: 'state' })
+        if (open !== false && !x!.publicOk) throw new Error(open ? 'Anyone on the internet can read this Knowledge Base. Confirm before bringing in company history.' : 'I could not check whether this Knowledge Base is private. Try again when you are online.')
+        return this.chats.send(null, c.workspaces?.[0] ?? null, historyRequest(c, x!.months), { title: `${c.name} history`, note: `Bringing in ${x!.months ? `the last ${x!.months} months` : 'everything'} from ${c.name}` })
+      },
+      team: async (x) => { this.team.pace(x!.near); return this.team.view() },
+      teamStart: () => this.team.start(), teamMissing: () => this.team.missing(), teamInvite: (x) => this.team.invite(x!.login), teamChannel: (x) => this.team.channel(x!.name),
+      teamPerson: (x) => this.team.person(x!.login),
+      teamPost: (x) => this.team.post(x!.channel, x!.text), teamCheer: (x) => this.team.cheer(x!.id, x!.kind), teamRead: () => this.team.read(),
       search: (x) => searchPages(this.root(), x!.text, null),
       page: (x) => { const { raw: _, ...page } = readPage(this.root(), x!.path, null); return page },
       approve: async (x) => { await this.approvals.approve(x!); return this.proposals.list().find((q) => q.id === x!.id) },
