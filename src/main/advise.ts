@@ -2,10 +2,13 @@ import { z } from 'zod'
 import { SIGNS } from '../shared/signs'
 import { writeNotes } from '../shared/notes'
 import { SYMBOLS, type Connection, type ConnectionKind, type Plan, type StoneName, type SymbolName, type Workspace } from '../shared/types'
+import { SIGN_IN, type SignInKind } from '../shared/services'
 import { neat } from './suggest'
 
 /** The guide: decides which workspace each connected service belongs to, what to pull each morning, and when an area of work deserves a workspace of its own. It only recommends. */
 export const HOLDS: Record<ConnectionKind, string> = {
+  ...(Object.fromEntries(Object.entries(SIGN_IN).map(([k, v]) => [k, v.holds])) as Record<SignInKind, string>),
+  gmail: 'email messages, sent and received', calendar: 'meetings, past and coming up, and who is in them', drive: 'documents, sheets and PDFs the team keeps', meet: 'Gemini notes and transcripts of Google Meet calls',
   google: 'Gmail messages, Google Calendar events, Drive files and Gemini meeting notes', mercury: 'bank balances and transactions, money in and out', github: 'projects, issues and recent technical work',
   supabase: 'tables in the company database, such as customers, orders or users', api: 'whatever this service keeps. Judge by its name', mcp: 'whatever this service keeps. Judge by its name'
 }
@@ -50,7 +53,13 @@ export function toPlan(raw: string, a: Pick<Asked, 'workspaces' | 'connections'>
   }
 }
 
+const TALKS = /call|meeting|client|customer|hiring|recruit|sales|partner|relation|proposal|schedule|calendar|plan/i
 const FITS: Partial<Record<ConnectionKind, [RegExp, string]>> = {
+  gmail: [/client|customer|sales|partner|relation|proposal|support|supplier|vendor|hiring|recruit|call/i, 'Brings in the messages that belong to this work.'],
+  calendar: [TALKS, 'Brings in what is coming up, and who will be there.'],
+  meet: [TALKS, 'Brings in what was said and agreed on your calls.'], granola: [TALKS, 'Brings in what was said and agreed on your calls.'], fireflies: [TALKS, 'Brings in what was said and agreed on your calls.'],
+  linear: [/project|product|engineer|develop|software|technical|release|roadmap/i, 'Brings in projects and what is being worked on.'], attio: [/client|customer|sales|partner|deal|proposal|pipeline/i, 'Brings in your customers and open deals.'],
+  klaviyo: [/market|campaign|email|brand|content|customer/i, 'Brings in how each campaign did.'], calendly: [TALKS, 'Brings in who has booked time with you.'],
   mercury: [/cash|financ|money|invest|budget|account|pricing|payroll|runway|revenue|spend|billing/i, 'Brings in balances and what came in and went out.'],
   google: [/call|meeting|client|customer|hiring|recruit|sales|partner|relation|proposal|schedule|calendar|plan/i, 'Brings in the calendar, messages and notes that belong to this work.'],
   github: [/project|product|engineer|develop|software|technical|release|roadmap/i, 'Brings in projects, issues and recent work.']

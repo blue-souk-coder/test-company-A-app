@@ -1,8 +1,12 @@
 import react from '@vitejs/plugin-react'
+import { existsSync, readFileSync } from 'node:fs'
 import { defineConfig } from 'electron-vite'
 
+// How Google knows this app. Whoever publishes it keeps this file beside the code, and it is never committed. See README, Google.
+const file = 'google-client.json', google = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { installed: { client_id: string; client_secret: string } }).installed : null
+
 export default defineConfig({
-  main: { build: { rollupOptions: { input: 'src/main/index.ts' } } },
+  main: { define: { __GOOGLE_CLIENT__: JSON.stringify(google && { id: google.client_id, secret: google.client_secret }) }, build: { rollupOptions: { input: 'src/main/index.ts' } } },
   preload: { build: { rollupOptions: { input: 'src/preload/index.ts', output: { format: 'cjs', entryFileNames: 'index.cjs' } } } },
   renderer: { root: 'src/renderer', plugins: [react()], build: { rollupOptions: { input: 'src/renderer/index.html' } } }
 })

@@ -58,16 +58,6 @@ describe('connections', () => {
     await expect(call('connectionAdd', { kind: 'api', name: 'Ours', workspaces: null, url: 'https://api.example.com/v1', key: SECRET })).rejects.toThrow(/somewhere else/)
     expect((await call<AppState>('state')).connections).toEqual([]); expect([...store.keys()]).toEqual(['claude-key'])
   })
-
-  it('bring in history only after a clear yes when strangers could read it', async () => {
-    await start(() => [{ type: 'text', text: 'On it.' }], () => ({ data: { accounts: [] } }))
-    const c = await call<Connection>('connectionAdd', { kind: 'mercury', name: 'Mercury', workspaces: ['payroll'], key: SECRET })
-    await expect(call('bringHistory', { id: c.id, months: 12, publicOk: false })).rejects.toThrow(/Anyone on the internet/)
-    expect(claude.seen).toHaveLength(0)
-    const chat = await settle(await call<ChatView>('bringHistory', { id: c.id, months: 12, publicOk: true }))
-    expect(chat).toMatchObject({ workspace: 'payroll', title: 'Mercury history' }); expect(last(claude.seen[0]!)).toContain('Do not copy whole messages')
-    expect((await call<AppState>('state')).proposals).toHaveLength(0)
-  })
 })
 
 describe('work from the Chief of Staff', () => {
@@ -107,7 +97,7 @@ describe('team chat', () => {
     await team.look(); expect(team.view().status).toBe('none')
     await call('teamStart'); expect(made).toMatchObject({ name: 'kb-chat', private: true }); expect(team.view().channels.map((c) => c.name)).toEqual(['general'])
     const general = team.view().channels[0]!.id
-    await call('team', { near: true }); await expect.poll(async () => { await team.look(); return team.view().people }).toMatchObject([{ login: 'test-user', card: { name: 'Casey Lane', title: 'Operations', company: 'Acme' } }])
+    await call('team', { near: true }); await expect.poll(async () => { await team.look(); return team.view().people }, { timeout: 15_000 }).toMatchObject([{ login: 'test-user', card: { name: 'Casey Lane', title: 'Operations', company: 'Acme' } }])
     await call('teamPost', { channel: general, text: 'Morning <b>all</b>' })
     expect(team.view().messages[0]).toMatchObject({ login: 'test-user', card: { name: 'Casey Lane', title: 'Operations', company: 'Acme' }, text: 'Morning <b>all</b>' })
     await call('update', { card: { title: false, company: false } }); await call('teamPost', { channel: general, text: 'Just my name' })

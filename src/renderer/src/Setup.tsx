@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RepoCheck, ToolCheck } from '../../shared/types'
 import { Builder } from './Builder'
-import { Connections, SERVICES, SPANS } from './Connections'
+import { Connections } from './Connections'
+import { busy as reading, Choose, Fair, History, type Months } from './History'
 import { Icon } from './Icon'
 import { Arrive, Launch, own } from './Launch'
 import { PersonPicker } from './Person'
@@ -11,7 +12,7 @@ import { Halo } from './Story'
 import { useStore } from './store'
 import { Plate } from './Pulse'
 
-const KEEP = -1, YOU = 0, LOOK = 1, HOME = 2, CLAUDE = 3, TOOLS = 4, PAST = 5, READY = 6, LAUNCH = 7, SHAPE = 8, ARRIVE = 9, STEPS = 6
+const KEEP = -1, YOU = 0, LOOK = 1, HOME = 2, CLAUDE = 3, TOOLS = 4, PAST = 5, READY = 6, LAUNCH = 7, SHAPE = 8, ARRIVE = 9, GATHER = 10, STEPS = 6
 const looksLikeRepo = (link: string) => /[\w-]+\/[\w.-]+/.test(link.replace(/^(https?:\/\/)?(www\.)?github\.com\/?/, ''))
 const proper = (t: string) => t.trim().split(/\s+/).map((w) => (w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ')
 
@@ -21,7 +22,7 @@ export function Setup() {
   useEffect(() => { show(null) }, [show]) // Settings, where setup is run again, does not wait open underneath
   const had = set.before ? s.workspaces.filter((w) => w.mine).length + s.chats.length : 0, [at, setAt] = useState(had ? KEEP : YOU), [along, setAlong] = useState(true), [name, setName] = useState(set.name), [title, setTitle] = useState(set.title), [team, setTeam] = useState(set.team), [card, setCard] = useState(set.card), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false)
   const [tools, setTools] = useState<ToolCheck[] | null>(null), [login, setLogin] = useState<string | null | undefined>(undefined), [link, setLink] = useState(set.repo && `github.com/${set.repo}`), [repo, setRepo] = useState<RepoCheck | null>(null), [mode, setMode] = useState<'join' | 'new'>('join'), [second, setSecond] = useState(''), [isPublic, setPublic] = useState(false), [built, setBuilt] = useState(false), [failed, setFailed] = useState<string | null>(null), [checked, setChecked] = useState(0), [silent, setSilent] = useState<string[]>([])
-  const [past, setPast] = useState(false), [months, setMonths] = useState<0 | 6 | 12 | 24>(6), [without, setWithout] = useState<string[]>([]), [sure, setSure] = useState(false), chosen = s.connections.filter((c) => !without.includes(c.id)), bring = past ? chosen : [], open = mode === 'new' ? isPublic : repo?.isPublic ?? null
+  const [past, setPast] = useState(false), [months, setMonths] = useState<Months>(12), [without, setWithout] = useState<string[]>([]), [sure, setSure] = useState(false), chosen = s.connections.filter((c) => !without.includes(c.id)), bring = past ? chosen : [], open = mode === 'new' ? isPublic : repo?.isPublic ?? null
   const initials = name.trim().split(/\s+/).map((p) => p[0]).join('').replace(/[^A-Za-z]/g, '').slice(0, 3).toLowerCase() || set.initials, company = proper(team), repoName = `${company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-knowledge-base`
   const check = () => { setTools(null); void act(async () => setTools(await api.tools())) }, missing = tools?.filter((t) => !t.ok) ?? [], ready = !!tools && !missing.length && !!login
   const work = (job: () => Promise<unknown>, then?: () => void) => { setBusy(true); void act(async () => { await job(); then?.() }).finally(() => setBusy(false)) }
@@ -36,19 +37,23 @@ export function Setup() {
     void (async () => {
       if (!built) { if (set.before) await api.setAside({ bring: along }); await api.update({ team: company }); await (mode === 'join' ? api.connect({ repo: repo!.repo }) : begun ? api.connect({ repo: `${login}/${repoName}` }) : api.createCompany({ company, repoName, founder: name.trim(), second: second.trim() || undefined, isPublic })); setBuilt(true) }
       for (const [i, c] of s.connections.entries()) { if (!await api.connectionCheck({ id: c.id })) setSilent((x) => [...x, c.name]); setChecked(i + 1) }
-      if (bring.length) void act(async () => { for (const c of bring) await api.bringHistory({ id: c.id, months, publicOk: sure }) })
+      if (bring.length && !s.past) void act(() => api.bringHistory({ ids: bring.map((c) => c.id), months, publicOk: sure }))
     })().catch((e: Error) => setFailed(e.message))
   }
   const did = (id: string) => steps.some((l) => l.id === id && (l.state === 'done' || l.state === 'note')), github = built || did(mode === 'join' ? 'protect' : 'repo'), parts = mode === 'join' ? ['folder', 'copy', 'checks', 'spaces'] : ['folder', 'name', 'checks', 'save', 'protect', 'copy', 'spaces']
   const goal = (built ? 2 + (s.connections.length ? checked / s.connections.length : 1) : github ? 1 + 0.9 * parts.filter(did).length / parts.length : 0) / 3
   const notes = [...steps.flatMap((l) => (l.state === 'note' && l.detail ? [l.detail] : [])), ...(silent.length ? [`${silent.join(', ')} did not answer. You can reconnect in Settings.`] : [])]
+  // The app opens on a full Knowledge Base for anyone who waits a moment, and nobody has to
+  const shaped = () => setAt(s.past && s.past.stage !== 'empty' ? GATHER : ARRIVE)
   const afterClaude = () => setAt(built ? SHAPE : TOOLS), canImport = s.connections.length > 0 && s.hasKey
   const Head = ({ title, lead }: { title: string; lead: string }) => <div className="heading"><h1>{title}</h1><p className="lead">{lead}</p></div>
+  // Every step begins at its top
+  useEffect(() => { document.querySelector('.setup-mid')?.scrollTo(0, 0) }, [at, past])
   if (at === LAUNCH) return <main className="setup"><div className="drag" /><Launch work={{ goal, fresh: mode === 'new', tools: s.connections.length, failed, notes, importing: bring.length > 0 }} onRetry={launch} onBack={() => { setFailed(null); setAt(built ? READY : HOME) }} onDone={() => setAt(SHAPE)} /></main>
   if (at === ARRIVE) return <main className="setup"><div className="drag" /><Arrive chief={look} company={company} name={name.trim().split(/\s+/)[0] ?? ''} spaces={s.workspaces.slice(0, 5).map((w) => ({ id: w.id, name: w.name, look: lookFor(set.looks, w) }))} onDone={() => void act(() => api.update({ setupDone: true, introSeen: true }))} /></main>
   return (
-    <main className={at === SHAPE ? 'setup late' : 'setup'}><Halo seat={seat} done={at >= READY || built ? 1 : Math.max(0, at) / STEPS} /><div className="drag" />
-      <div className="setup-mid"><div className={at === LOOK || at === TOOLS || at === SHAPE ? 'setup-one dense' : 'setup-one'}><div ref={seat} className="seat"><Seal look={look} size={132} /></div>
+    <main className={at === SHAPE || at === GATHER ? 'setup late' : 'setup'}><Halo seat={seat} done={at >= READY || built ? 1 : Math.max(0, at) / STEPS} /><div className="drag" />
+      <div className="setup-mid"><div className={at === LOOK || at === TOOLS || at === SHAPE || at === GATHER ? 'setup-one dense' : 'setup-one'}><div ref={seat} className="seat"><Seal look={look} size={132} /></div>
         <p className="step" role="status">{at >= YOU && at < STEPS && !built ? `Step ${at + 1} of ${STEPS}` : '\u00a0'}</p>
         <div key={at} className="setup-card">
           {at === KEEP && <div className="stack">{Head({ title: 'Bring your work history?', lead: `You have ${[s.chats.length && `${s.chats.length} chat${s.chats.length === 1 ? '' : 's'}`, s.workspaces.filter((w) => w.mine).length && `${s.workspaces.filter((w) => w.mine).length} workspaces of your own`].filter(Boolean).join(' and ')} here. Nothing is deleted, whichever you choose.` })}
@@ -72,13 +77,14 @@ export function Setup() {
               <div className="asides"><button type="button" onClick={() => setMode(mode === 'join' ? 'new' : 'join')}>{mode === 'join' ? 'We do not have one yet' : 'We already have one'}</button></div></form>}</div>}
           {at === CLAUDE && <div className="stack">{Head({ title: 'The mind behind it', lead: 'Your Chief of Staff thinks with Claude. A key connects the two.' })}{s.hasKey ? <><p className="found good">Claude is connected.</p><button className="primary big full" onClick={afterClaude}>Continue</button></> : <><KeyForm onDone={afterClaude} /><div className="asides"><button onClick={afterClaude}>Do this later</button></div></>}</div>}
           {at === TOOLS && <div className="stack">{Head({ title: 'Where does the noise come from?', lead: 'Let\u2019s connect the apps you use for your work. You can skip this, and add them later in Settings.' })}<Connections setup /><button className="primary big full keep" onClick={() => setAt(canImport ? PAST : READY)}>{s.connections.length ? 'Continue' : 'Continue without tools'}</button></div>}
-          {at === PAST && <div className="stack">{Head({ title: past ? 'How far back should we go?' : 'Start fresh, or bring your past?', lead: past ? 'Your Chief of Staff reads it and drafts files for you to approve.' : 'We are nearly ready to launch your Knowledge Base.' })}
-            {!past ? <div className="paths"><button onClick={() => setAt(READY)}><Icon name="page" size={24} /><strong>Start from scratch</strong><small>A clear map. It fills in as you work.</small></button><button onClick={() => setPast(true)}><Icon name="history" size={24} /><strong>Bring in our history</strong><small>From the tools you connected.</small></button></div>
-              : <><div className="seg">{SPANS.map(([m, t]) => <button key={m} type="button" aria-pressed={months === m} onClick={() => setMonths(m)}>{t}</button>)}</div><div className="offers">{s.connections.map((c) => { const on = !without.includes(c.id); return <button key={c.id} type="button" className="offer" aria-pressed={on} onClick={() => setWithout(on ? [...without, c.id] : without.filter((x) => x !== c.id))}><span className="paper"><Icon name={SERVICES[c.kind].icon} /></span><span className="grow"><strong>{c.name}</strong><small>{SERVICES[c.kind].line}</small></span><span className="tickmark"><Icon name="check" size={14} /></span></button> })}</div>
+          {at === PAST && <div className="stack">{Head({ title: past ? 'How far back should we go?' : 'Start fresh, or bring your past?', lead: past ? 'We read it, keep what still matters, and show you the files before anything is saved.' : 'We are nearly ready to launch your Knowledge Base.' })}
+            {!past ? <div className="paths"><button onClick={() => setPast(true)}><Icon name="history" size={24} /><strong>Bring your past</strong><small>Open it already knowing your people, decisions and plans.</small></button><button onClick={() => setAt(READY)}><Icon name="page" size={24} /><strong>Start fresh</strong><small>A clear map. It fills in as you work.</small></button></div>
+              : <><Choose {...{ months, setMonths, without, setWithout }} />
                 {open !== false && <label className="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>{open ? 'Anyone on the internet can read this Knowledge Base. I understand that what I approve becomes public.' : 'I could not confirm this Knowledge Base is private. I understand that what I approve could be public.'}</span></label>}
-                <button className="primary big full" disabled={!chosen.length || (open !== false && !sure)} onClick={() => setAt(READY)}>Continue</button><p className="help center">Longer periods use more of your Claude budget, and may take several rounds.</p><div className="asides"><button onClick={() => { setPast(false); setAt(READY) }}>Start from scratch instead</button></div></>}</div>}
+                <button className="primary big full" disabled={!chosen.length || (open !== false && !sure)} onClick={() => setAt(READY)}>Continue</button><Fair months={months} /><div className="asides"><button onClick={() => { setPast(false); setAt(READY) }}>Start fresh instead</button></div></>}</div>}
           {at === READY && <div className="stack ready">{Head({ title: 'Ready when you are', lead: `${mode === 'new' ? `We create ${own(company)} ${isPublic ? 'public' : 'private'} Knowledge Base on GitHub, copy it to this Mac` : `We copy ${own(company)} Knowledge Base to this Mac`}${s.connections.length ? ' and connect your tools' : ' and set it up'}${bring.length ? `, then read ${months ? `${months} months` : 'all'} of history from ${bring.map((c) => c.name).join(', ')}` : ''}.` })}<button className="launcher" autoFocus onClick={launch}><i /><i /><i /><span>Launch</span></button></div>}
-          {at === SHAPE && <Builder first onDone={() => setAt(ARRIVE)} onLater={() => setAt(ARRIVE)} onKey={() => setAt(CLAUDE)} />}
+          {at === SHAPE && <Builder first onDone={shaped} onLater={shaped} onKey={() => setAt(CLAUDE)} />}
+          {at === GATHER && <div className="stack gather"><History first onDone={() => setAt(ARRIVE)} /><button className={s.past?.stage === 'kept' ? 'primary big full' : 'secondary full'} onClick={() => setAt(ARRIVE)}>{s.past?.stage === 'kept' ? 'Open your Knowledge Base' : reading(s.past) ? 'Open the app now, and carry on in the background' : 'Look at it later'}</button></div>}
         </div>
         {at > YOU && at <= READY && !built && <button className="step-back" aria-label="Previous step" disabled={busy} onClick={() => { if (at === PAST && past) return setPast(false); setAt(at === READY && !canImport ? TOOLS : at - 1) }}><Icon name="back" size={18} /></button>}
       </div></div>

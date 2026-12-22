@@ -9,6 +9,7 @@ import { Builder } from './Builder'
 import { Commit, toApprove } from './Commit'
 import { Sounding } from './Pulse'
 import { Mic } from './Told'
+import { HistorySheet } from './History'
 import { Help } from './Tour'
 import { useStore } from './store'
 import { Text } from './Text'
@@ -38,6 +39,7 @@ export function Panels() {
     case 'settings': return <Settings at={panel.at} />
     case 'help': return <Help onTour={() => { show(null); setTour(true) }} />
     case 'builder': return <Sheet wide title="New workspaces"><Builder onDone={() => show(null)} /></Sheet>
+    case 'history': return <HistorySheet />
     case 'commit': return <Commit />
     case 'earlier': return <Earlier key={panel.id} id={panel.id} />
     case 'space': return <SpaceEditor key={panel.id} id={panel.id} />

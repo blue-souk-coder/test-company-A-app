@@ -36,11 +36,11 @@ export function routineRequest(r: Routine, now: Date, last: string, google = '')
 Only report. Do not draft or change anything. If all is well, say so in one line.`
   return `File the meeting notes from ${last ? `after ${last}` : 'the last 7 days'} until now, using the connection ${google}.
 
-1. In Google Drive, find the Gemini notes and the transcripts. Read the transcript when there is one, not only the summary.
+1. Find the meeting notes and the transcripts. In Google Drive they are the Gemini notes. Read the transcript when there is one, not only the summary.
 2. Skip any meeting already filed: search meetings/ for its document ID in source_document.
 3. For each new meeting, write a file in meetings/YYYY/MM/<type>/ from docs/templates/meeting-note.md: attendees, decisions, and actions under "## Actions and owners" as "- [ ] @owner: task (due YYYY-MM-DD)". If no date was agreed, suggest one and write "(due YYYY-MM-DD, proposed)". Use the spellings in docs/glossary.md.
 4. Put the document ID in source_document and its link in source_url. Leave out private remarks about people.
 5. Propose them together in one draft for me to approve.
 
-End with what you filed, and any meeting on today's calendar that has no notes. If there is nothing new, say so in one line and draft nothing.`
+End with what you filed and, if a calendar is connected, any meeting on it today that has no notes. If there is nothing new, say so in one line and draft nothing.`
 }

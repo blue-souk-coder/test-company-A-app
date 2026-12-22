@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
 import { useReveal, Working } from './Reveal'
 import { Mic } from './Told'
+import { busy, HistoryCard } from './History'
 import { lift, Plate } from './Pulse'
 import { useStore } from './store'
 import { settle, Text } from './Text'
@@ -40,7 +41,7 @@ export function Chat() {
   useLayoutEffect(follow, [chat?.items.length, live, chat?.busy, s.sessions, follow])
   const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current); const q = b.querySelector('.asked')?.getBoundingClientRect(), v = b.getBoundingClientRect(); setPast(!q ? '' : q.bottom < v.top + 26 ? 'up' : q.top > v.bottom - 60 ? 'down' : '') }
   const look = lookFor(s.settings.looks, workspace)
-  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
+  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat), pull = workspace ? s.settings.pulls[workspace.id] : undefined, feeds = workspace ? s.connections.filter((c) => c.workspaces?.includes(workspace.id)) : []
   if (!chat) return (
     <div className="hello">
@@ -51,7 +52,8 @@ export function Chat() {
       {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
       {workspace && pull?.on && pull.day === today && pull.chat && s.chats.some((c) => c.id === pull.chat) && <button className="brief" onClick={() => open(pull.chat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{s.pulling.includes(workspace.id) ? 'Bringing in what is new' : 'Your morning update is ready'}</strong><small>{feeds.length ? `From ${feeds.map((c) => c.name).join(', ')}` : 'From your connected services'}</small></span><span className="hint">Open</span></button>}
-      {!workspace && !phone && s.idea && <Idea />}
+      {!workspace && <HistoryCard />}
+      {!workspace && !phone && s.idea && !busy(s.past) && <Idea />}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
       {workspace && <Recent id={workspace.id} />}
