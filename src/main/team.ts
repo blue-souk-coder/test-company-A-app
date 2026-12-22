@@ -1,7 +1,8 @@
 import nacl from 'tweetnacl'
+import { SIGNS, signFor, type SignName } from '../shared/signs'
 import type { Card, TeamMessage, TeamState } from '../shared/types'
 
-type Issue = { number: number; title: string; state: string; pull_request?: unknown }
+type Issue = { number: number; title: string; state: string; body?: string | null; user?: { login: string } | null; pull_request?: unknown }
 type Comment = { id: number; body: string; created_at: string; issue_url: string; user: { login: string } | null; reactions?: Record<string, number | string> }
 export const CHEERS = ['+1', 'heart', 'hooray', 'rocket', 'laugh', 'eyes'] as const
 const API = 'https://api.github.com/', PEOPLE = 'people', LOCK = /^kb-private ([\w-]+)\.([\w-]+)$/
@@ -10,6 +11,8 @@ const pair = (a: string, b: string) => `private-${[a.toLowerCase(), b.toLowerCas
 const MARK = /\n*<!-- kb-card (\{.*\}) -->\s*$/s
 const short = (v: unknown) => (typeof v === 'string' ? v.replace(/[<>\n]/g, '').trim().slice(0, 60) : '')
 
+/** A chat's symbol, kept in the body of its issue. */
+const worn = (body?: string | null) => { const s = /<!-- kb-symbol ([a-z]+) -->/.exec(body ?? '')?.[1] as SignName | undefined; return s && SIGNS.includes(s) ? s : null }, wear = (s: SignName) => `<!-- kb-symbol ${s} -->`
 export const sign = (text: string, card: Card) => `${text}\n\n<!-- kb-card ${JSON.stringify(card).replace(/[<>]/g, '').replace(/--/g, '-')} -->`
 export function unsign(body: string): { text: string; card: Card } {
   const m = MARK.exec(body)
@@ -30,6 +33,8 @@ export class Team {
   private timer: NodeJS.Timeout | null = null
   private people = new Map<string, { card: Card; key: string }>()
   private hall = 0; private told_ = ''
+  /** What this person just changed, until GitHub's own list says the same. */
+  private gone = new Set<number>(); private dressed = new Map<number, SignName>(); private runs: boolean | null = null
   private busy = false; private near = false; private rest = 0; private first = true; private for = ''
   constructor(private d: { repo: () => string; me: () => string; card: () => Card; token: () => Promise<string>; seen: (channel: number) => number; setSeen: (channel: number, id: number) => void; key: () => string; emit: () => void; notify: (from: string, text: string) => void; web?: typeof fetch }) {}
 
@@ -82,10 +87,11 @@ export class Team {
     if (this.busy || !this.d.repo() || Date.now() < this.rest) return
     this.busy = true
     try {
-      if (this.for !== this.repo) { this.for = this.repo; this.tags.clear(); this.channels = []; this.messages = []; this.people.clear(); this.first = true; this.status = 'unknown' }
+      if (this.for !== this.repo) { this.for = this.repo; this.tags.clear(); this.channels = []; this.messages = []; this.people.clear(); this.gone.clear(); this.dressed.clear(); this.runs = null; this.first = true; this.status = 'unknown' }
       const issues = await this.call(`repos/${this.repo}/issues?state=open&sort=created&direction=asc&per_page=100`)
       if (issues.status === 404) { if (this.status !== 'none') { this.status = 'none'; this.d.emit() } return }
       if (issues.status !== 200) throw new Error()
+      if (this.runs === null) { const r = await this.call(`repos/${this.repo}`); if (r.status < 500) this.runs = r.status === 200 && !!(r.data as { permissions?: { push?: boolean } }).permissions?.push }
       const comments = await this.call(`repos/${this.repo}/issues/comments?sort=created&direction=desc&per_page=100`)
       if (comments.status !== 200) throw new Error()
       const list = (issues.data as Issue[]).filter((i) => !i.pull_request), known = await this.meet(list)
@@ -93,10 +99,11 @@ export class Team {
       if (issues.same && comments.same && known && this.status === 'ready') return
       const newest = Math.max(0, ...this.messages.map((m) => m.id)), me = this.d.me()
       // Other people's private conversations are left out altogether
-      this.channels = list.filter((i) => i.title !== PEOPLE).flatMap((i) => {
-        if (!i.title.startsWith('private-')) return [{ id: i.number, name: i.title.slice(0, 60), unread: 0 }]
+      for (const id of this.gone) if (!list.some((i) => i.number === id)) this.gone.delete(id)
+      this.channels = list.filter((i) => i.title !== PEOPLE && !this.gone.has(i.number)).flatMap((i): TeamState['channels'] => {
+        if (!i.title.startsWith('private-')) { const own = worn(i.body), new_ = this.dressed.get(i.number); if (new_ && own === new_) this.dressed.delete(i.number); return [{ id: i.number, name: i.title.slice(0, 60), unread: 0, sign: new_ ?? own ?? signFor(i.title) ?? 'hash', mine: !!this.runs || i.user?.login === me }] }
         const other = [...this.people.keys()].find((x) => x !== me && pair(x, me) === i.title)
-        return other ? [{ id: i.number, name: this.people.get(other)!.card.name || other, unread: 0, with: other }] : []
+        return other ? [{ id: i.number, name: this.people.get(other)!.card.name || other, unread: 0, with: other, mine: true }] : []
       })
       const at = (c: Comment) => this.channels.find((x) => x.id === Number(c.issue_url.split('/').pop()))
       this.messages = (comments.data as Comment[]).filter(at).map((c) => {
@@ -132,11 +139,26 @@ export class Team {
     const r = await this.call(`repos/${this.repo}/collaborators/${encodeURIComponent(login)}`, { method: 'PUT', body: { permission: 'triage' } })
     if (r.status >= 300) throw new Error('GitHub did not send the invitation')
   }
-  async channel(name: string): Promise<void> {
+  async channel(name: string, symbol?: SignName): Promise<number> {
     if (/^(people|private)\b/i.test(name.trim()) && this.channels.length) throw new Error('Choose another name for that channel')
-    const r = await this.call(`repos/${this.repo}/issues`, { method: 'POST', body: { title: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'channel' } })
-    if (r.status !== 201) throw new Error('The channel could not be added')
+    const r = await this.call(`repos/${this.repo}/issues`, { method: 'POST', body: { title: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'channel', ...(symbol ? { body: wear(symbol) } : {}) } })
+    if (r.status !== 201) throw new Error('The chat could not be added')
     await this.look()
+    return (r.data as { number?: number } | null)?.number ?? 0
+  }
+  private own(channel: number) { const c = this.channels.find((x) => x.id === channel); if (!c) throw new Error('That chat is no longer here'); if (!c.mine) throw new Error('Only the person who made this chat, or an admin, can change it'); return c }
+  async sign(channel: number, symbol: SignName): Promise<void> {
+    const c = this.own(channel); if (c.with) throw new Error('A private chat wears the other person\'s icon')
+    const r = await this.call(`repos/${this.repo}/issues/${channel}`, { method: 'PATCH', body: { body: wear(symbol) } })
+    if (r.status !== 200) throw new Error('The symbol was not changed. Try again in a moment.')
+    this.dressed.set(channel, symbol); this.channels = this.channels.map((x) => (x.id === channel ? { ...x, sign: symbol } : x)); this.d.emit()
+  }
+  /** Only from a person's click. The issue is closed, not erased, so an admin can open it again on GitHub. */
+  async remove(channel: number): Promise<void> {
+    if (this.own(channel).name === 'general' && !this.own(channel).with) throw new Error('General is where everyone meets, so it stays')
+    const r = await this.call(`repos/${this.repo}/issues/${channel}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'not_planned' } })
+    if (r.status !== 200) throw new Error('The chat was not deleted. Try again in a moment.')
+    this.gone.add(channel); this.channels = this.channels.filter((x) => x.id !== channel); this.messages = this.messages.filter((m) => m.channel !== channel); this.d.emit()
   }
   async person(login: string): Promise<{ channel: number }> {
     const me = this.d.me()

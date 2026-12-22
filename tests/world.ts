@@ -104,7 +104,7 @@ export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-$
 /** Stands in for the parts of GitHub that team chat uses, with one teammate already there. */
 export async function fakeGitHub() {
   let made = false
-  const issues: { number: number; title: string }[] = [], comments: { id: number; body: string; created_at: string; issue_url: string; user: { login: string }; reactions: Record<string, number> }[] = []
+  const issues: { number: number; title: string; body?: string; state: string; user: { login: string } }[] = [], comments: { id: number; body: string; created_at: string; issue_url: string; user: { login: string }; reactions: Record<string, number> }[] = []
   const say = (login: string, n: number, body: string) => comments.unshift({ id: comments.length + 1, body, created_at: new Date().toISOString(), issue_url: `https://api.github.com/x/issues/${n}`, user: { login }, reactions: {} })
   const server = createServer((req, res) => {
     let raw = ''; req.on('data', (d) => { raw += d }); req.on('end', () => {
@@ -115,9 +115,11 @@ export async function fakeGitHub() {
       if (!made) return out(404)
       if (post && cheer) { const c = comments.find((x) => x.id === Number(cheer[1]))!; c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201) }
       if (post && n) { say('test-user', n, body.body); return out(201) }
-      if (post && p.endsWith('/issues')) { issues.push({ number: issues.length + 1, title: body.title }); return out(201) }
+      if (post && p.endsWith('/issues')) { const i = { number: issues.length + 1, title: body.title, body: body.body, state: 'open', user: { login: 'test-user' } }; issues.push(i); return out(201, i) }
+      const one = issues.find((i) => p.endsWith(`/issues/${i.number}`)); if (one && req.method === 'PATCH') { Object.assign(one, body); return out(200, one) }
+      if (/\/repos\/[^/]+\/[^/]+$/.test(p)) return out(200, { permissions: { push: true } })
       if (n) return out(200, comments.filter((c) => c.issue_url.endsWith(`/${n}`)).reverse())
-      return p.endsWith('/issues/comments') ? out(200, comments) : p.endsWith('/issues') ? out(200, issues) : out(404)
+      return p.endsWith('/issues/comments') ? out(200, comments) : p.endsWith('/issues') ? out(200, issues.filter((i) => i.state === 'open')) : out(404)
     })
   })
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))

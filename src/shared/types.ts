@@ -1,3 +1,4 @@
+import type { SignName } from './signs'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
 export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', 'people', 'book', 'spark', 'sun', 'moon', 'wave',
   'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm',
@@ -57,15 +58,16 @@ export type Connection = { id: string; kind: ConnectionKind; name: string; works
 /** What teammates see beside a message. Only what the person chose to show is ever sent. */
 export type Card = { name: string; title?: string; company?: string }
 export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number> }
-export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
+/** `sign` is the chat's symbol. `mine` is true where GitHub lets this person change or delete it. */
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
-export const TINTS = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
+export const HUED = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, /** Bubbles can be white as well. Chat icons have an off-white of their own. */ TINTS = [...HUED, 'white'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
 /** How chats look to this person. */
 export type Bubbles = { tint: (typeof TINTS)[number]; finish: (typeof FINISHES)[number]; shape: (typeof SHAPES)[number]; float: boolean }
 export const GRAINS = ['both', 'glass', 'sand'] as const, FORMS = ['round', 'pebble'] as const
 /** How the round chat icons look. `own` is off-white, with a slight tint of their own for each person. */
-export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | Bubbles['tint'] }
+export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | (typeof HUED)[number] }
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
 /** A setup that was set aside when setup was run again. */
@@ -165,7 +167,11 @@ export type Api = {
   teamStart(): Promise<void>
   teamMissing(): Promise<string[]>
   teamInvite(p: { login: string }): Promise<void>
-  teamChannel(p: { name: string }): Promise<void>
+  /** Adds a chat for everyone. Without a symbol, one is chosen from its name. */
+  teamChannel(p: { name: string; sign?: SignName }): Promise<{ channel: number }>
+  teamSign(p: { channel: number; sign: SignName }): Promise<void>
+  /** Takes a chat out of everyone's app. GitHub keeps what was said. */
+  teamDelete(p: { channel: number }): Promise<void>
   /** Opens the private conversation with one person, making it the first time. */
   teamPerson(p: { login: string }): Promise<{ channel: number }>
   teamPost(p: { channel: number; text: string }): Promise<void>

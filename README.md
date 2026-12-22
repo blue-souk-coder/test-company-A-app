@@ -39,7 +39,7 @@ Settings, Knowledge Base, Run setup again replaces the setup in use. The old one
 
 ## Team chat
 
-Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only.
+Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
 
 ## Make it yours
 
@@ -82,3 +82,5 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | `npm run dist` | Builds the installer |
 
 `src/main/approvals.ts` is the only file that commits, pushes or opens a pull request during normal use. `src/main/setup.ts` does so once, when someone starts a new company. `tests/gate.test.ts` fails if the chat code can reach either path.
+
+The chat symbols are from [Lucide](https://lucide.dev), under the ISC license.

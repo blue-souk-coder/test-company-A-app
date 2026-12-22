@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from '../../shared/types'
+import { home, sky as night } from './night'
 import { Story } from './Story'
 import { coast } from './terrain'
 
@@ -37,10 +38,24 @@ function flat(el: HTMLCanvasElement): (t: number) => void {
   }
 }
 
+/** A still page before anything moves, so the opening starts when the person is ready. */
+function Cover({ onOpen }: { onOpen: () => void }) {
+  const back = useRef<HTMLCanvasElement>(null), mark = useRef<HTMLCanvasElement>(null), [gone, setGone] = useState(false)
+  useEffect(() => {
+    const draw = () => {
+      const d = Math.min(devicePixelRatio, 2), fit = (el: HTMLCanvasElement) => { el.width = el.clientWidth * d; el.height = el.clientHeight * d; return el.getContext('2d')! }
+      const b = fit(back.current!); b.scale(d, d); night(b, back.current!.clientWidth, back.current!.clientHeight, 4, 0.4)
+      const m = fit(mark.current!), z = mark.current!.width / 640; m.scale(z, z); m.translate(-192, -195); home(m, 1)
+    }
+    draw(); addEventListener('resize', draw); return () => removeEventListener('resize', draw)
+  }, [])
+  return <div className={gone ? 'cover gone' : 'cover'}><canvas ref={back} aria-hidden="true" /><div className="cover-in"><canvas ref={mark} aria-hidden="true" /><h1>Knowledge Base</h1><button className="primary big" autoFocus disabled={gone} onClick={() => { setGone(true); setTimeout(onOpen, 900) }}>Open</button></div></div>
+}
+
 /** The first thing anyone sees: a contour map that rises into mountains, an ocean and a night sky. */
 export function Intro({ onDone, look, setup, again }: { onDone: () => void; look: Look; setup?: boolean; /** Watched once more, from Settings. It plays by itself, and can be left at any moment. */ again?: boolean }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [line, setLine] = useState(still ? 3 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null)
+  const [line, setLine] = useState(still ? 3 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null), [cover, setCover] = useState(!!setup), wait = useRef(!!setup)
   useEffect(() => {
     const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!)
     let frame = 0, t = 0, last = 0, said = -1, warm = 0
@@ -49,6 +64,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
       if (still) return paint(14)
       frame = requestAnimationFrame(draw)
       if (warm < WARM.length) { paint(WARM[warm++]!); if (warm === WARM.length) { paint(0); setReady(true) } return }
+      if (wait.current) { last = 0; return }
       // One clock for the words and the picture. After a pause it carries on from where it was instead of jumping ahead.
       t += Math.min(last ? now - last : 0, 34) / 1000; last = now
       paint(t)
@@ -66,7 +82,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
   const tell = () => { rest.current = 1; setStory(true) } // The scene holds still underneath
   const leave = () => { if (leaving) return; if (setup) return onDone(); setLeaving(true); setTimeout(onDone, still ? 0 : 650) } // Setup carries on from the very same picture
   return (
-    <div className={`intro${ready ? '' : ' unseen'}${story ? ' telling' : ''}${leaving ? ' leaving' : ''}`}><div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
+    <div className={`intro${ready ? '' : ' unseen'}${story ? ' telling' : ''}${leaving ? ' leaving' : ''}`}>{cover && <Cover onOpen={() => { wait.current = false; setCover(false) }} />}<div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
       {story ? <Story look={look} setup={setup} again={again} onDone={leave} /> : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={Math.min(line, 2)}><h1>{LINES[Math.min(line, 2)]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
           <div className="intro-foot">{again ? <><button className="exit" onClick={leave}>Exit</button>{still && <button className="primary big" onClick={tell}>Continue</button>}</> : line === 3 && <button className="primary big" onClick={tell}>Continue</button>}</div></>}
     </div>
