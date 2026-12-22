@@ -40,7 +40,11 @@ export type Deliverable = { id: string; title: string; body: string; workspace?:
   draft?: string; said?: string }
 /** A commit being drafted behind the scenes. `share` is how far along it seems, from the steps taken so far. */
 export type Drafting = { chat: string; title: string; doing: string; share: number; pieces: string[]; /** Has not begun yet. */ waiting?: true }
+/** A PDF, document, spreadsheet or set of slides made in a chat. It waits on this Mac until the person saves a copy. */
+export type MadeKind = 'pdf' | 'document' | 'spreadsheet' | 'slides'
+export type Made = { id: string; name: string; title: string; kind: MadeKind }
 export type ChatItem =
+  | { type: 'made'; made: Made }
   | { type: 'user' | 'assistant' | 'notice'; text: string }
   | { type: 'activity'; text: string }
   | { type: 'deliverable'; deliverable: Deliverable }
@@ -176,6 +180,10 @@ export type Api = {
   attach(p: { name: string; data: string }): Promise<{ id: string; name: string }>
   routine(p: { id: 'meetings' | 'sweep'; on: boolean; now?: boolean }): Promise<ChatView | null>
   chatStop(p: { id: string }): Promise<void>
+  /** Opens a file made in a chat, in whichever app the Mac uses for it. */
+  madeOpen(p: { chat: string; id: string }): Promise<void>
+  /** Asks where to keep a copy, and gives back the folder's name, or null when the person changed their mind. */
+  madeSave(p: { chat: string; id: string }): Promise<string | null>
   deliverable(p: { chat: string; id: string; keep: boolean }): Promise<ChatView>
   /** Puts one finished piece in a workspace, or nowhere for now. Saves nothing. */
   place(p: { chat: string; id: string; workspace: string | null }): Promise<ChatView>

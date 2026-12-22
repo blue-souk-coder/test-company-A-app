@@ -34,6 +34,12 @@ Google wants to know an app before people can sign in with it. One person does t
 3. Under Clients, make a client of the type **Desktop app**, tick that it is for an AI-powered agent, and download its file. Google shows the file only once.
 4. Save it as `google-client.json` in this folder and build the app. Git ignores that file. A copy built without it asks for the file the first time someone adds Google.
 
+## Charts and files
+
+Ask for a graph and the Chief of Staff gives plain figures, which the app draws itself: columns, bars, lines, parts of a whole, headline figures and steps. Point at a chart to read a value, or open **See the figures** under it.
+
+Ask for a PDF, a Word document, a spreadsheet or slides and the finished file appears in the chat, with **Open** and **Save a copy**. It is made on the Mac, by the app, and stays there until you save it. Making a file never adds anything to the Knowledge Base. Spreadsheets hold real numbers, dates and sums, and only formulas that stay inside the file. On the iPhone you see that a file is ready, and open it on the Mac. A chat begun before this version can draw charts but not make files: start a new one for that.
+
 ## Bringing in your history
 
 In setup, or later under Settings, Connections, the app can read what the connected services already know: 6, 12 or 24 months, or everything. One reader for each kind of service works at the same time: mail, calendar, meetings, documents, money and projects. They take notes with sources. A librarian joins the notes, settles duplicates and plans up to 18 files. A writer drafts them, and two of the six specialists check them against the notes and the house rules. Their instructions live in the Knowledge Base, under `.claude/agents`, so a company can change how they work.

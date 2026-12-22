@@ -14,6 +14,8 @@ import { run } from './exec'
 import { DESCRIBE, described, FORMAT, plain, SYSTEM, toDrafts, type Ask, type Describe, type Draft } from './suggest'
 import { JsonFile } from './store'
 import { runTool, toolDefs } from './tools'
+import { EXTENSION, make, type Studio } from './make'
+import { HOW_TO_CHART } from '../shared/chart'
 
 export const MODEL = 'claude-sonnet-5-5'
 /** Fixed here so nothing in the Mac's environment can send the key elsewhere. */
@@ -43,6 +45,7 @@ type Saved = ChatView & {
 type Deps = {
   dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null; space: () => string | null
   connections: Pick<Connections, 'read' | 'facts' | 'list'>
+  studio?: Studio
   workspaces: () => Workspace[]; proposals: Proposals; emit: (e: AppEvent) => void; baseURL?: string
 }
 
@@ -125,9 +128,9 @@ export class Chats {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
       system: [
         { type: 'text', text: `The rulebook, AGENTS.md:\n\n${readFileSync(join(root, 'AGENTS.md'), 'utf8')}` },
-        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${TEAM}${told(this.d.settings().about)}`, cache_control: { type: 'ephemeral' } }
+        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}`, cache_control: { type: 'ephemeral' } }
       ],
-      tools: [...chief.tools, 'ask_specialist', 'recent_changes', 'use_connection', ...(w ? [] : ['choose_workspace'])], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
+      tools: [...chief.tools, 'ask_specialist', 'recent_changes', 'use_connection', 'make_file', ...(w ? [] : ['choose_workspace'])], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
     }
     this.open.set(c.id, c)
     return c
@@ -146,8 +149,10 @@ export class Chats {
     if (c.busy) throw new Error('Still working on the last message')
     const sync = this.d.sync()
     const today = new Date().toLocaleDateString('en-CA')
+    // A chat's instructions never change once it has begun, so one from before the app could draw is told here, once.
+    const late = !c.tools.includes('make_file') && !JSON.stringify(c.messages).includes('# Charts and pictures')
     c.messages.push({ role: 'user', content: [
-      { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? 'The Knowledge Base is up to date.' : 'The last refresh failed, so say the information may be out of date.'}${c.tools.includes('use_connection') ? this.d.connections.facts(c.workspace) : ''}${c.workspace ? '' : ` Workspaces: ${this.d.workspaces().map((w) => `${w.name} (id ${w.id}): ${w.purpose}`).join(' | ') || 'none yet'}.`}</facts>` },
+      { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? 'The Knowledge Base is up to date.' : 'The last refresh failed, so say the information may be out of date.'}${c.tools.includes('use_connection') ? this.d.connections.facts(c.workspace) : ''}${c.workspace ? '' : ` Workspaces: ${this.d.workspaces().map((w) => `${w.name} (id ${w.id}): ${w.purpose}`).join(' | ') || 'none yet'}.`}${late ? `\n\n${HOW_TO_CHART}\n\nPDFs, documents, spreadsheets and slides can be made in any new chat. This one began before the app could make them, so if asked for one, say to start a new chat for it.` : ''}</facts>` },
       ...files.map((f) => ({ type: 'text' as const, text: material(f) })),
       { type: 'text', text: clean }
     ] })
@@ -224,7 +229,7 @@ export class Chats {
   /** A specialist gets a clean page: its own instructions, the task, and only the means to look. */
   private async specialist(c: Saved, key: string, signal: AbortSignal, id: SpecialistId, task: string): Promise<string> {
     const root = this.d.root(), who = loadSpecialist(root, id), client = connect(key, this.d.space(), this.d.baseURL), s = this.d.settings()
-    const ctx = { ...this.looking(c), draft: async () => { throw new Error('Specialists cannot draft files') }, deliver: () => 'Give your result as text instead', connect: undefined, home: undefined }
+    const ctx = { ...this.looking(c), draft: async () => { throw new Error('Specialists cannot draft files') }, deliver: () => 'Give your result as text instead', connect: undefined, home: undefined, make: undefined }
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: task }]
     for (let step = 0; step < CREW_STEPS; step++) {
       if (this.spent() >= s.monthlyLimit) return 'Stopped: this month\'s spending limit has been reached.'
@@ -267,6 +272,16 @@ export class Chats {
         if (!c.homes?.includes(id)) { c.homes = [...(c.homes ?? []), id]; this.push(c, { type: 'activity', text: `Kept with ${w.name}` }); this.d.emit({ type: 'state' }) }
         return 'Noted'
       },
+      make: async (m: Parameters<typeof make>[0]) => {
+        if (!this.d.studio) throw new Error('Files can only be made on the Mac')
+        const data = await make(m, this.d.studio), id = randomBytes(6).toString('hex'), name = `${m.title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^\.+/, '').trim().slice(0, 80) || 'File'}.${EXTENSION[m.kind]}`
+        if (signal.aborted) throw new Error('The person pressed stop')
+        mkdirSync(join(this.d.dir, 'made', id), { recursive: true, mode: 0o700 }); writeFileSync(join(this.d.dir, 'made', id, name), data, { mode: 0o600 })
+        // The card takes the place of the line that said it was being made
+        const said = c.items.at(-1); if (said?.type === 'activity' && said.text.startsWith('Making the ')) c.items.pop()
+        this.push(c, { type: 'made', made: { id, name, title: m.title, kind: m.kind } })
+        return `Made "${name}". The person sees it in the chat, with buttons to open it and save a copy. Do not repeat what is in it.`
+      },
       deliver: (title: string, body: string, to?: string) => {
         const home = c.workspace ?? (to && this.d.workspaces().some((x) => x.id === to) ? to : null)
         const all = c.items.flatMap((i) => (i.type === 'deliverable' ? [i.deliverable] : []))
@@ -283,6 +298,12 @@ export class Chats {
     if (c.prompts === 'end-of-chat') return 'waiting'
     for (const o of others) if (o.state === 'asking') o.state = 'quiet'
     return 'asking'
+  }
+  /** Where a file made in a chat waits. Only what that chat made can be asked for. */
+  made(chat: string, id: string) {
+    const m = this.load(chat).items.flatMap((i) => (i.type === 'made' && i.made.id === id ? [i.made] : []))[0], path = m && join(this.d.dir, 'made', m.id, m.name)
+    if (!m || !path || !existsSync(path)) throw new Error('That file is no longer here. Ask for it again.')
+    return { path, name: m.name }
   }
   place(chat: string, id: string, workspace: string | null): ChatView {
     const c = this.load(chat), d = c.items.flatMap((i) => (i.type === 'deliverable' ? [i.deliverable] : [])).find((x) => x.id === id)

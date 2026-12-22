@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { phoneClient, type Link } from './client'
 import { PhoneShell, PhoneWaiting } from './PhoneShell'
 import { Provider } from './store'
+import '../../shared/chart.css'
 import './theme.css'
 
 let tell: (l: Link) => void = () => {}, last: Link = 'connecting'
