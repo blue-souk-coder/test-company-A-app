@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { about, produces } from '../../shared/notes'
 import type { Workspace } from '../../shared/types'
 import { Icon } from './Icon'
@@ -9,15 +9,20 @@ import { useStore } from './store'
 import { Plate } from './Pulse'
 
 type Draft = Omit<Workspace, 'id'> & { why?: string }
+type Stage = 'ask' | 'drafting' | 'pick' | 'stuck' | 'place'
+/** What was already drafted, so going back and forth in setup never loses it. */
+export type Drafted = { stage: Stage; offers: Draft[]; kept: number[]; note: string }
 const COMPANY = 'We are four people who make and sell rugs online, mostly to homeowners and designers.', WORK = 'I run operations and money. I chase suppliers, write the monthly investor update, and forget deadlines.'
 const lines = ['Reading what you wrote', 'Finding what your weeks are made of', 'Shaping workspaces around you']
 
 /** Two questions, then a choice Claude makes for this one person. Everything about a workspace can be changed later, inside it. */
-export function Builder({ onDone, onLater, onKey, first }: { onDone: () => void; onLater?: () => void; onKey?: () => void; first?: boolean }) {
-  const { api, act, s } = useStore(), before = s.settings.about, old = first ? s.workspaces.filter((w) => w.mine).length : 0
-  const [stage, setStage] = useState<'ask' | 'drafting' | 'pick' | 'stuck' | 'place'>('ask'), [company, setCompany] = useState(before.company), [work, setWork] = useState(before.work), [offers, setOffers] = useState<Draft[]>([]), [kept, setKept] = useState<number[]>([]), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [line, setLine] = useState(0), ready = work.trim().length >= 10
+export function Builder({ onDone, onLater, onKey, first, memory, onBack }: { onDone: () => void; onLater?: () => void; onKey?: () => void; first?: boolean; memory?: { current: Drafted | null }; /** Setup shows one Back button for every step. This says what it does here, or that there is nothing before this. */ onBack?: (go: (() => void) | null) => void }) {
+  const { api, act, s } = useStore(), before = s.settings.about, old = first ? s.workspaces.filter((w) => w.mine).length : 0, was = memory?.current, run = useRef(0)
+  const [stage, setStage] = useState<Stage>(was?.offers.length && (was.stage === 'pick' || was.stage === 'place') ? 'pick' : 'ask'), [company, setCompany] = useState(before.company), [work, setWork] = useState(before.work), [offers, setOffers] = useState<Draft[]>(was?.offers ?? []), [kept, setKept] = useState<number[]>(was?.kept ?? []), [note, setNote] = useState(was?.note ?? ''), [busy, setBusy] = useState(false), [line, setLine] = useState(0), ready = work.trim().length >= 10
   useEffect(() => { if (stage !== 'drafting') return; setLine(0); const t = setInterval(() => setLine((n) => Math.min(n + 1, lines.length - 1)), 5000); return () => clearInterval(t) }, [stage])
-  const draft = async () => { setStage('drafting'); const r = await act(async () => { await api.update({ about: { company, work } }); return api.suggest({ company, work }) }); if (!r) return setStage('ask'); const have = new Set(first ? [] : s.workspaces.map((w) => w.name.toLowerCase())), fresh = r.drafts.filter((d) => !have.has(d.name.toLowerCase())); setOffers(fresh.length ? fresh : r.drafts); setKept(fresh.map((_, i) => i)); setNote(r.note ?? ''); setStage(r.ai ? 'pick' : 'stuck') }
+  useEffect(() => { if (memory) memory.current = { stage, offers, kept, note } }, [memory, stage, offers, kept, note])
+  useEffect(() => { onBack?.(stage === 'ask' || busy ? null : () => { run.current++; setStage(stage === 'place' && offers.length ? 'pick' : 'ask') }); return () => onBack?.(null) }, [onBack, stage, busy, offers.length])
+  const draft = async () => { if (first && offers.length && !note && company === before.company && work === before.work) return setStage('pick'); /* Nothing changed, so nothing is drafted twice */ const mine = ++run.current; setStage('drafting'); const r = await act(async () => { await api.update({ about: { company, work } }); return api.suggest({ company, work }) }); if (mine !== run.current) return; if (!r) return setStage('ask'); const have = new Set(first ? [] : s.workspaces.map((w) => w.name.toLowerCase())), fresh = r.drafts.filter((d) => !have.has(d.name.toLowerCase())); setOffers(fresh.length ? fresh : r.drafts); setKept(fresh.map((_, i) => i)); setNote(r.note ?? ''); setStage(r.ai ? 'pick' : 'stuck') }
   const create = async () => { setBusy(true); const ok = await act(async () => { await api.addMine({ workspaces: kept.map((k) => { const { why: _, ...w } = offers[k]!; return w }), replace: first }); return true }); setBusy(false); if (ok) { if (s.connections.length) setStage('place'); else onDone() } }
 
   if (stage === 'place') return <Places first={first} onDone={onDone} />
@@ -34,5 +39,5 @@ export function Builder({ onDone, onLater, onKey, first }: { onDone: () => void;
 
   return <div className="builder stack"><div className="heading"><h1>{note ? 'Three simple places to start' : 'Made for how you work'}</h1><p className="lead">Tap to leave one out. You can change everything later.{old > 0 && ` ${old === 1 ? 'This replaces the workspace' : `These replace the ${old} workspaces`} you have now. Your chats are kept.`}</p></div>
     <div className="offers">{offers.map((x, i) => { const on = kept.includes(i), makes = produces(x.notes); return <button key={i} type="button" className="offer" style={{ animationDelay: `${i * 0.09}s` }} title={about(x.notes)} aria-pressed={on} onClick={() => setKept(on ? kept.filter((k) => k !== i) : [...kept, i].sort())}><Seal look={x} size={44} /><span className="grow"><strong>{x.name}</strong><small>{x.why ?? (makes.length ? makes.slice(0, 2).join(', ') : x.purpose)}</small></span><span className="tickmark"><Icon name="check" size={14} /></span></button> })}</div>
-    <div className="actions"><button className="quiet" onClick={() => setStage('ask')}>Back</button><span className="grow" /><button className="primary big" disabled={!kept.length || busy} onClick={() => void create()}>{busy ? 'Creating' : kept.length === 1 ? 'Create this one' : `Create these ${kept.length}`}</button></div></div>
+    <div className="actions">{!first && <button className="quiet" onClick={() => setStage('ask')}>Back</button>}<span className="grow" /><button className="primary big" disabled={!kept.length || busy} onClick={() => void create()}>{busy ? 'Creating' : kept.length === 1 ? 'Create this one' : `Create these ${kept.length}`}</button></div></div>
 }

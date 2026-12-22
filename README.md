@@ -30,8 +30,8 @@ Meeting notes written by Gemini are Google Docs in Drive, so Google has no small
 Google wants to know an app before people can sign in with it. One person does this once, for everyone:
 
 1. In Google Cloud, make a project and switch on the Gmail, Google Calendar, Google Drive and Google Meet APIs.
-2. Under Branding, name the app. Under Audience, choose **Internal** if everyone uses the same company's Google accounts. Otherwise choose External, and publish it: until Google has verified the app, people see a warning first, and at most 100 people can sign in.
-3. Under Clients, make a client of the type **Desktop app** and download its file.
+2. Under Branding, name the app. Under Audience, choose **Internal** if everyone uses the same company's Google accounts. Otherwise choose External. It starts in testing: only the test users you list can sign in, and Google asks them to connect again every seven days. To publish it, Google wants the address of a home page and a privacy policy. Until Google has verified the app, people see a warning first, and at most 100 people can sign in.
+3. Under Clients, make a client of the type **Desktop app**, tick that it is for an AI-powered agent, and download its file. Google shows the file only once.
 4. Save it as `google-client.json` in this folder and build the app. Git ignores that file. A copy built without it asks for the file the first time someone adds Google.
 
 ## Bringing in your history
@@ -53,6 +53,8 @@ It looks back two weeks, or to your last commit. If a commit does not finish, ev
 Each space reopens on the conversation left there. New chat starts a blank one.
 
 ## Running setup again
+
+During setup, **Back** in the top left returns to the step before, with your answers kept. The launch cannot be taken back, because it has already made things on GitHub and this Mac.
 
 Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. The new workspaces take the place of the old ones, however often you do this. Chats you bring go on in the closest new workspace, or with the Chief of Staff. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
 
