@@ -104,7 +104,7 @@ export class Phone {
     const name = hostname()
     const host = !useAddress && name.endsWith('.local') ? name : address() ?? name
     const url = `http://${host}:${PORT}/#p=${toText(this.pairing.key)}`
-    return { ...this.status(), url, expiresAt: this.pairing.until, qr: await toDataURL(url, { margin: 1, width: 480, color: { dark: '#17130F', light: '#F4EFE7' } }) }
+    return { ...this.status(), url, expiresAt: this.pairing.until, qr: await toDataURL(url, { margin: 1, width: 480, color: { dark: '#0B1220', light: '#F1F5FB' } }) }
   }
   remove(id: string) {
     this.d.save(this.d.load().filter((x) => x.id !== id))

@@ -4,8 +4,8 @@ import type { Look, StoneName, SymbolName, Workspace } from '../../shared/types'
 
 /** Name, lit edge, body, shade. The keys are what the Knowledge Base stores. */
 export const COLORS: Record<StoneName, [string, string, string, string]> = {
-  amber: ['Bronze', '#C49A6C', '#8A6238', '#553A1F'], moss: ['Olive', '#8C9A78', '#5A6849', '#364030'], tide: ['Harbor', '#7F9BAE', '#47657A', '#293D4C'],
-  heather: ['Plum', '#988AA6', '#64556F', '#3D3346'], clay: ['Oxide', '#B98370', '#814C3B', '#4F2C22'], sand: ['Flax', '#B9AB8B', '#7D7056', '#4B4333'], slate: ['Graphite', '#8D9298', '#54595F', '#303438']
+  amber: ['Midnight', '#8FB4E3', '#33558C', '#16294A'], moss: ['Pine', '#7FB0A4', '#3B6E66', '#1F3F3C'], tide: ['Harbor', '#7CB4CF', '#2F7192', '#173C52'],
+  heather: ['Violet', '#9D93CF', '#5A4F93', '#2F2858'], clay: ['Berry', '#B98AA6', '#7A4766', '#43273A'], sand: ['Frost', '#C3D2E8', '#71859F', '#36455C'], slate: ['Graphite', '#8D9298', '#54595F', '#303438']
 }
 const LINES: Partial<Record<SymbolName, string>> = {
   contour: 'M12.300 9.600c1.700-.2 2.900.9 2.800 2.500-.1 1.500-1.400 2.500-2.900 2.400-1.600-.1-2.600-1.300-2.500-2.700.1-1.200 1.100-2.100 2.600-2.200zM12.500 6.400c3.400-.3 5.900 2.100 5.800 5.400-.1 3.500-2.700 6-6.300 5.900-3.500-.1-5.700-2.600-5.500-5.700.2-3.100 2.700-5.300 6-5.600zM12.700 3.200c5.100-.4 8.900 3.300 8.800 8.500-.1 5.400-4.200 9.400-9.700 9.200-5.300-.2-8.800-4-8.500-8.800.3-4.900 4.200-8.500 9.400-8.900z',
@@ -26,8 +26,11 @@ export const NAMES: Partial<Record<SymbolName, string>> = {
 export const SHARED: SymbolName[] = ['card', 'chart', 'calendar', 'compass', 'box', 'people', 'book', 'bulb', 'leaf', 'wave']
 export const PERSONAL: SymbolName[] = ['contour', ...SHARED, 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder']
 
-export function Seal({ look, size = 40, busy }: { look: Look; size?: number; busy?: boolean }) {
-  const id = useId(), [, light, mid, deep] = COLORS[look.stone], thin = size > 70 ? 1.05 : size > 44 ? 1.25 : 1.5
+/** The opening keeps its own warm colors, whatever the app around it wears. */
+const WARM: Partial<Record<StoneName, [string, string, string, string]>> = { amber: ['Bronze', '#C49A6C', '#8A6238', '#553A1F'] }
+
+export function Seal({ look, size = 40, busy, warm }: { look: Look; size?: number; busy?: boolean; warm?: boolean }) {
+  const id = useId(), [, light, mid, deep] = (warm && WARM[look.stone]) || COLORS[look.stone], thin = size > 70 ? 1.05 : size > 44 ? 1.25 : 1.5
   return (
     <svg className={busy ? 'seal busy' : 'seal'} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
       <defs>
@@ -35,7 +38,7 @@ export function Seal({ look, size = 40, busy }: { look: Look; size?: number; bus
         <linearGradient id={`${id}e`} x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stopColor={light} /><stop offset=".55" stopColor={light} stopOpacity=".15" /><stop offset="1" stopColor={light} stopOpacity=".35" /></linearGradient>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id}b)`} /><circle cx="50" cy="50" r="47.200" fill="none" stroke={`url(#${id}e)`} strokeWidth="1.600" />
-      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke="#F6EFE4" strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
+      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke="#EEF3FA" strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
     </svg>
   )
 }

@@ -67,8 +67,12 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
   const u = (n: string) => gl.getUniformLocation(p, n), U = { m: u('m'), eye: u('eye'), t: u('t'), open: u('open'), tilt: u('tilt') }
   const dust = Array.from({ length: 260 }, (_, i) => [hash(i, 1), hash(i, 2) * 0.62, 0.35 + hash(i, 3) * 0.9, hash(i, 4) * 6.3] as const)
 
+  let fine = 1, before = 0, slow = 0, seen = 0
   return (t) => {
-    const w = land.clientWidth, h = land.clientHeight, dpr = Math.min(devicePixelRatio, 2), tall = h > w
+    // Slower computers and very large screens draw a little less finely instead of falling behind
+    const now = performance.now(), gap = now - before; before = now
+    if (t > 0.3 && gap < 120) { seen++; slow += gap; if (seen === 40) { if (slow / seen > 19.5 && fine > 0.55) fine *= 0.8; seen = slow = 0 } }
+    const w = land.clientWidth, h = land.clientHeight, dpr = Math.min(devicePixelRatio, 2) * fine, tall = h > w
     if (!w || !h) return // Nothing to draw on yet, or any more
     for (const el of [land, sky, over]) if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
     const k = ease((t - 1.6) / 5.4), mix = (a: number, b: number) => a + (b - a) * k, near = ease((t - 6.2) / 5)
