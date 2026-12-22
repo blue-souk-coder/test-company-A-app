@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, powerMonitor, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -8,7 +8,7 @@ import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB']) delete process.env[k]
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -43,8 +43,8 @@ app.whenReady().then(async () => {
   if (app.isPackaged && dataDir === join(app.getPath('appData'), app.getName())) bringAlong(join(app.getPath('appData'), 'Test Company A'), dataDir)
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   backend = new Backend({
-    dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined,
-    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, dictate: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+    dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace('https://api.github.com', process.env.TCA_TEST_GITHUB!), init)) as typeof fetch : undefined,
+    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }

@@ -3,14 +3,29 @@ import { about, requests, tools } from '../../shared/notes'
 import type { ChatItem } from '../../shared/types'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
+import { useReveal, Working } from './Reveal'
 import { Mic } from './Told'
 import { useStore } from './store'
 import { Text } from './Text'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+/** Words as they arrive, with a soft edge where they are still being written. */
+function Streaming({ text, onBusy, tick }: { text: string; onBusy: (b: boolean) => void; tick: () => void }) {
+  const { shown, busy } = useReveal(text, true, tick)
+  useLayoutEffect(() => { onBusy(busy) }, [busy])
+  useEffect(() => () => onBusy(false), [])
+  return <div className={busy ? 'arriving' : 'arrived'}><Text>{shown}</Text></div>
+}
+/** What has been made or worked on for a workspace, wherever it was done. */
+function Recent({ id }: { id: string }) {
+  const { s, open } = useStore(), here = s.chats.filter((c) => c.workspace === id || c.homes.includes(id) || c.work.some((d) => d.workspace === id))
+  const work = here.flatMap((c) => c.work.filter((d) => d.workspace === id).map((d) => ({ ...d, chat: c.id, at: c.updatedAt }))).slice(0, 4), chats = here.slice(0, 3)
+  if (!here.length) return null
+  return <section className="recent" aria-label="Recent work"><h2>Recent work</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
+}
 export function Chat() {
   const { chat, live, workspace, s, phone, send, show, open } = useStore()
-  const foot = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true)
+  const foot = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), stick = useRef(true), slot = useRef<{ chat: string; at: number } | null>(null), [typing, setTyping] = useState(false)
   useLayoutEffect(() => { if (stick.current) foot.current?.scrollIntoView({ block: 'end' }) }, [chat?.items.length, live, chat?.busy])
   useEffect(() => { stick.current = true }, [chat?.id])
   const look = lookFor(s.settings.looks, workspace)
@@ -26,16 +41,24 @@ export function Chat() {
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
+      {workspace && <Recent id={workspace.id} />}
       {!workspace && !phone && s.hasKey && !s.workspaces.some((w) => w.mine) && <button className="secondary invite" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={17} />Set up workspaces for your own work</button>}
     </div>
   )
-  const groups: (ChatItem | { type: 'looked'; list: string[] })[] = []
-  for (const i of chat.items) { const last = groups.at(-1); if (i.type !== 'activity') groups.push(i); else if (last?.type === 'looked') last.list.push(i.text); else groups.push({ type: 'looked', list: [i.text] }) }
-  const end = groups.at(-1), working = chat.busy && !live
+  // The answer being written keeps its place when it is finished, so the words never jump
+  if (slot.current?.chat !== chat.id) slot.current = null
+  if (live && slot.current?.at !== chat.items.length) slot.current = { chat: chat.id, at: chat.items.length }
+  const place = slot.current?.at ?? -1, there = chat.items[place], coming = place < 0 ? '' : there?.type === 'assistant' ? there.text : place === chat.items.length ? live : ''
+  const flow = <Streaming key={`s${place}`} text={coming} onBusy={setTyping} tick={() => { if (stick.current) foot.current?.scrollIntoView({ block: 'end' }) }} />
+  const groups: (ChatItem | { type: 'looked'; list: string[] })[] = [], from = new Map<unknown, number>()
+  for (const [n, i] of chat.items.entries()) { const last = groups.at(-1); if (i.type !== 'activity') { groups.push(i); from.set(i, n) } else if (last?.type === 'looked') last.list.push(i.text); else groups.push({ type: 'looked', list: [i.text] }) }
+  const end = groups.at(-1), working = chat.busy && !live && !typing
   return (
     <div className="scroll" ref={box} onScroll={() => { const b = box.current!; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
       <div className="talk">
         {groups.map((g, i) => {
+          if (from.get(g) === place && coming) return flow
+          if (typing && (from.get(g) ?? (g === end ? Infinity : -1)) > place) return null
           if (g.type === 'user') return <div key={i} className="mine">{g.text}</div>
           if (g.type === 'assistant') return <Text key={i}>{g.text}</Text>
           if (g.type === 'notice') return <div key={i} className="notice" role="status">{g.text}</div>
@@ -44,8 +67,8 @@ export function Chat() {
           if (g.type === 'deliverable') return <Work key={i} id={g.deliverable.id} />
           return null
         })}
-        {live && <Text>{live}</Text>}
-        {working && <div className="working" role="status"><Seal look={look} size={26} busy /><span key={end?.type === 'looked' ? end.list.at(-1) : 'x'}>{end?.type === 'looked' ? end.list.at(-1) : 'Thinking'}</span></div>}
+        {place === chat.items.length && coming && flow}
+        {working && <Working said={end?.type === 'looked' ? end.list.at(-1) : undefined} />}
         <div ref={foot} className="foot" />
       </div>
     </div>
@@ -54,13 +77,13 @@ export function Chat() {
 
 /** Finished work, with one quiet question. Saying no is the end of it. */
 function Work({ id }: { id: string }) {
-  const { chat, show, api, act, setChat } = useStore()
+  const { chat, show, api, act, setChat, s } = useStore()
   const d = chat!.items.flatMap((i) => (i.type === 'deliverable' && i.deliverable.id === id ? [i.deliverable] : []))[0]
   if (!d) return null
   const answer = (keep: boolean) => void act(async () => setChat(await api.deliverable({ chat: chat!.id, id, keep })))
   return (
     <div className="card">
-      <button className="card-top" onClick={() => show({ kind: 'work', id })}><span className="paper"><Icon name="page" size={21} /></span><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Going into the Knowledge Base' : 'Finished'}</small></span><span className="hint">Open</span></button>
+      <button className="card-top" onClick={() => show({ kind: 'work', id })}><span className="paper"><Icon name="page" size={21} /></span><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Going into the Knowledge Base' : 'Finished'}{!chat!.workspace && d.workspace ? `, for ${s.workspaces.find((w) => w.id === d.workspace)?.name ?? 'a workspace'}` : ''}</small></span><span className="hint">Open</span></button>
       {d.state === 'asking' && !chat!.busy && <div className="card-ask"><span>Shall I keep this in the Knowledge Base?</span><div><button className="quiet" onClick={() => answer(false)}>Not now</button><button className="primary" onClick={() => answer(true)}>Yes, draft it</button></div></div>}
     </div>
   )
@@ -80,12 +103,15 @@ export function Draft({ id }: { id: string }) {
 
 export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: string) => void }) {
   const { chat, send, api, act, s, phone, workspace } = useStore()
-  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false)
+  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
+  const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => { if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is too large. The limit is 10 MB.`); const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(new Error(`${f.name} could not be read`)); r.readAsDataURL(f) }); return api.attach({ name: f.name, data }) }); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
-  const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (!(await send(text))) setDraft(text); setSending(false) }
+  const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (await send(text, files.map((f) => f.id))) setFiles([]); else setDraft(text); setSending(false) }
   return (
-    <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }}>
+    <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
+      {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}
+      {!phone && <><input ref={pick} type="file" hidden multiple accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.csv,.html,.vtt,.srt" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} />

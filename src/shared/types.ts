@@ -28,14 +28,27 @@ export type Proposal = {
   rules: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
 }
 
-export type Deliverable = { id: string; title: string; body: string; state: 'asking' | 'waiting' | 'quiet' | 'kept' | 'declined' }
+export type Deliverable = { id: string; title: string; body: string; workspace?: string | null; state: 'asking' | 'waiting' | 'quiet' | 'kept' | 'declined' }
 export type ChatItem =
   | { type: 'user' | 'assistant' | 'notice'; text: string }
   | { type: 'activity'; text: string }
   | { type: 'deliverable'; deliverable: Deliverable }
   | { type: 'proposal'; proposalId: string }
-export type ChatView = { id: string; workspace: string | null; title: string; items: ChatItem[]; busy: boolean; updatedAt: string; cost: number }
-export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'>
+export type ChatView = { id: string; workspace: string | null; title: string; items: ChatItem[]; busy: boolean; updatedAt: string; cost: number
+  /** Workspaces this work belongs to, when it was done with the Chief of Staff. */
+  homes?: string[] }
+export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state'] }
+export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'> & { homes: string[]; work: Finished[] }
+
+export const KINDS = ['mercury', 'google', 'supabase', 'github', 'api', 'mcp'] as const
+export type ConnectionKind = (typeof KINDS)[number]
+/** workspaces: null means everywhere. */
+export type Connection = { id: string; kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; ok: boolean; checkedAt: string }
+
+/** What teammates see beside a message. Only what the person chose to show is ever sent. */
+export type Card = { name: string; title?: string; company?: string }
+export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number> }
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean }[]; messages: TeamMessage[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
 export type Settings = {
@@ -46,10 +59,15 @@ export type Settings = {
   /** Times of day, on this Mac's clock. */
   syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
   lastSync: string; lastBrief: string; briefChat: string | null
+  /** Job title, the company name as shown to teammates, and which of the two to show. */
+  title: string; team: string; card: { title: boolean; company: boolean }; chatSeen: number
+  /** Work that starts by itself, and the last day it ran. */
+  routines: Record<'meetings' | 'sweep', { on: boolean; last: string }>
 }
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
+  connections: Connection[]; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
 }
 export type PageHit = { path: string; title: string; excerpt: string; status: string; line: number }
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
@@ -62,7 +80,7 @@ export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: nu
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   suggest(p: { company: string; work: string }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
@@ -73,9 +91,31 @@ export type Api = {
   saveMine(p: { id: string; workspace: Omit<Workspace, 'id'> }): Promise<void>
   removeMine(p: { id: string }): Promise<void>
   chatOpen(p: { id: string }): Promise<ChatView>
-  chatSend(p: { id: string | null; workspace: string | null; text: string }): Promise<ChatView>
+  chatSend(p: { id: string | null; workspace: string | null; text: string; files?: string[] }): Promise<ChatView>
+  /** Reads a file's words so it can go with the next message. */
+  attach(p: { name: string; data: string }): Promise<{ id: string; name: string }>
+  routine(p: { id: 'meetings' | 'sweep'; on: boolean; now?: boolean }): Promise<ChatView | null>
   chatStop(p: { id: string }): Promise<void>
   deliverable(p: { chat: string; id: string; keep: boolean }): Promise<ChatView>
+  /** Puts one finished piece in a workspace, or nowhere for now. Saves nothing. */
+  place(p: { chat: string; id: string; workspace: string | null }): Promise<ChatView>
+  /** Drafts the chosen pieces for their workspaces. The person still approves the pages. */
+  fileSession(p: { chat: string; picks: { id: string; workspace: string | null }[] }): Promise<ChatView>
+  connectionAdd(p: { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string; client?: string }): Promise<Connection>
+  connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
+  connectionRemove(p: { id: string }): Promise<void>
+  /** months: 0 means everything. */
+  bringHistory(p: { id: string; months: 0 | 6 | 12 | 24; publicOk: boolean }): Promise<ChatView>
+  team(p: { near: boolean }): Promise<TeamState>
+  teamStart(): Promise<void>
+  teamMissing(): Promise<string[]>
+  teamInvite(p: { login: string }): Promise<void>
+  teamChannel(p: { name: string }): Promise<void>
+  /** Opens the private conversation with one person, making it the first time. */
+  teamPerson(p: { login: string }): Promise<{ channel: number }>
+  teamPost(p: { channel: number; text: string }): Promise<void>
+  teamCheer(p: { id: number; kind: string }): Promise<void>
+  teamRead(): Promise<void>
   search(p: { text: string }): Promise<PageHit[]>
   page(p: { path: string }): Promise<PageView>
   approve(p: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal>
@@ -100,6 +140,7 @@ export type AppEvent =
   | { type: 'state' }
   | { type: 'chat'; chat: ChatView }
   | { type: 'delta'; chat: string; text: string }
+  | { type: 'team'; team: TeamState }
   | { type: 'step'; line: StepLine }
   | { type: 'code'; code: string }
 export type Client = Api & { on(fn: (e: AppEvent) => void): () => void }

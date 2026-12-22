@@ -1,7 +1,7 @@
 {
   "name": "knowledge-base-app",
   "productName": "Knowledge Base",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "The Chief of Staff for your company's Knowledge Base",
   "author": "Knowledge Base",
   "private": true,
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "motion": "^15.0.3",
     "picomatch": "^4.0.7",
     "qrcode": "^1.5.4",

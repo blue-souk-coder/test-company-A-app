@@ -18,6 +18,7 @@ const prs = fs.existsSync(PRS) ? JSON.parse(fs.readFileSync(PRS)) : []
 const at = (n) => a[a.indexOf(n) + 1]
 const [x, y] = a
 if (x === '--version') console.log('gh test')
+else if (x === 'auth' && y === 'token') console.log('stand-in-token')
 else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')
 else if (x === 'api' && y.includes('/branches/main')) console.log('true')
 else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
@@ -92,3 +93,25 @@ export function makeWorld({ shared = true } = {}) {
   return { dir, origin, home, data, PATH, clone, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true }) }
 }
 export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
+
+/** Stands in for the parts of GitHub that team chat uses, with one teammate already there. */
+export async function fakeGitHub() {
+  let made = false
+  const issues: { number: number; title: string }[] = [], comments: { id: number; body: string; created_at: string; issue_url: string; user: { login: string }; reactions: Record<string, number> }[] = []
+  const say = (login: string, n: number, body: string) => comments.unshift({ id: comments.length + 1, body, created_at: new Date().toISOString(), issue_url: `https://api.github.com/x/issues/${n}`, user: { login }, reactions: {} })
+  const server = createServer((req, res) => {
+    let raw = ''; req.on('data', (d) => { raw += d }); req.on('end', () => {
+      const p = new URL(req.url!, 'http://x').pathname, post = req.method === 'POST', body = raw ? JSON.parse(raw) : {}, n = Number(/issues\/(\d+)\/comments$/.exec(p)?.[1]), cheer = /comments\/(\d+)\/reactions$/.exec(p)
+      const out = (status: number, data: unknown = {}) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
+      if (post && p.endsWith('/repos')) { made = true; return out(201, { private: true }) }
+      if (!made) return out(404)
+      if (post && cheer) { const c = comments.find((x) => x.id === Number(cheer[1]))!; c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201) }
+      if (post && n) { say('test-user', n, body.body); return out(201) }
+      if (post && p.endsWith('/issues')) { issues.push({ number: issues.length + 1, title: body.title }); return out(201) }
+      if (n) return out(200, comments.filter((c) => c.issue_url.endsWith(`/${n}`)).reverse())
+      return p.endsWith('/issues/comments') ? out(200, comments) : p.endsWith('/issues') ? out(200, issues) : out(404)
+    })
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, say, channel: (t: string) => issues.find((i) => i.title === t)!.number, close: () => server.close() }
+}
