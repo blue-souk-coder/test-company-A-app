@@ -66,7 +66,7 @@ const TOPICS: [string, string][] = [
   ['What is the daily brief?', 'Each morning at 7 your Chief of Staff writes up yesterday: highlights, what is urgent, what is ahead, what you may be missing, and ideas for the day. Your Mac needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.'],
   ['Can I bring in a PDF or Word file?', 'Yes. Choose the paper clip beside the message box, or drop the file there. Then say what you want done with it. The words are read and the original stays where it is.'],
   ['Can I use work from another AI tool?', 'Yes. Paste it in and say "keep this". It is checked, put in the right place, and waits for your approval.'],
-  ['Can I talk instead of type?', 'Yes. Choose Dictate and speak. It uses the dictation built into your Mac, so your Mac may ask you to turn it on the first time. On an iPhone, use the microphone on the keyboard.'],
+  ['Can I talk instead of type?', 'Yes. Choose Dictate, or the small microphone in a text box, and speak. It uses the dictation built into your Mac, so your Mac may ask you to turn it on the first time. On an iPhone, use the microphone on the keyboard.'],
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
   ['The answer is wrong. What now?', 'Say what is wrong and ask it to check the page. If the page itself is out of date, ask it to draft a correction, then approve that.'],
   ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe your work. You get recommendations, and choose the ones you want.'],
