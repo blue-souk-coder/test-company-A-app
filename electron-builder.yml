@@ -3,6 +3,7 @@ productName: Knowledge Base
 artifactName: Knowledge-Base-${version}-${arch}.${ext}
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
+extraResources: [{ from: native/bin/listen, to: listen }]
 electronLanguages: [en]
 mac:
   category: public.app-category.productivity
@@ -10,7 +11,10 @@ mac:
   target: [dmg]
   identity: '-' # Signed for this Mac only. A public release needs an Apple Developer ID.
   hardenedRuntime: false
-  extendInfo: { NSLocalNetworkUsageDescription: Lets your own iPhone reach your Chief of Staff on this Mac. }
+  extendInfo:
+    NSLocalNetworkUsageDescription: Lets your own iPhone reach your Chief of Staff on this Mac.
+    NSMicrophoneUsageDescription: Turns what you say into words when you choose Dictate. Nothing is recorded.
+    NSSpeechRecognitionUsageDescription: Turns what you say into words when you choose Dictate, on this Mac.
 dmg: { title: Knowledge Base }
 electronFuses:
   runAsNode: false

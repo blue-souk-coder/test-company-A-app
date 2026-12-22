@@ -27,6 +27,9 @@ const script: Script = (body) => {
     if (last.includes('Shown to the person')) return [{ type: 'text', text: 'Here is the short version. The rise came from express orders, which more than doubled. The full report is below.' }]
     return [{ type: 'finish', name: 'finish_deliverable' } as never].map(() => ({ type: 'tool_use' as const, name: 'finish_deliverable', input: { title: 'Why shipping cost more in November', body: REPORT } }))
   }
+  const topic = /Write up (\w+)/.exec(all)?.[1]
+  if (topic && last.includes('Please keep')) return [{ type: 'tool_use', name: 'propose_change', input: { title: `${topic} notes`, summary: `Records what we do about ${topic.toLowerCase()}. Source: this chat.`, files: [{ path: `operations/${topic.toLowerCase()}-notes.md`, content: PAGE(`${topic.toLowerCase()}-notes`, `${topic} notes`, `What we agreed about ${topic.toLowerCase()}.`) }] } }]
+  if (topic && last.includes('Write up')) return [{ type: 'tool_use', name: 'finish_deliverable', input: { title: `${topic} notes`, body: `# ${topic} notes\n\nWhat we agreed.` } }]
   if (last.includes('Please keep') && all.includes('November')) return [{ type: 'tool_use', name: 'propose_change', input: { title: 'Keep the November shipping report', summary: 'Records why shipping cost more in November. Source: the carrier page and this chat.', files: [{ path: 'operations/november-shipping-costs.md', content: PAGE('november-shipping-costs', 'Why shipping cost more in November', REPORT.replace(/^# .+\n\n/, '').trim()) }] } }]
   if (last.includes('shipping')) return [{ type: 'text', text: 'Let me look at what we have.' }, { type: 'tool_use', name: 'search', input: { text: 'shipping carriers' } }, { type: 'tool_use', name: 'read_file', input: { path: 'operations/shipping-carriers.md' } }]
   return [{ type: 'text', text: 'Happy to. Where shall we start?' }]
@@ -122,8 +125,11 @@ test('first open: setup, the launch and the tour', () => firstOpen('s', async ({
   expect(existsSync(join(folder, 'AGENTS.md'))).toBe(true)
   await expect(mac.getByText('You approve what is kept')).toBeVisible(); await expect.poll(() => claude.seen.some((b) => JSON.stringify(b.messages).includes('Bring the history from GitHub'))).toBe(true)
   // Their company and their role, in their own words, become workspaces
-  await mac.getByRole('button', { name: 'Set up my experience' }).click(); await shot(mac, 'mac-launch-leaving', 450); await expect(mac.getByRole('heading', { name: 'Now, make it yours' })).toBeVisible(); await mac.getByLabel('Your company').last().fill('We are four people who sell handmade rugs online. Orders come through Shopify.'); await mac.getByLabel('Your role').last().fill('I run operations and finance. I write the investor update, prepare proposals, and watch our runway in QuickBooks.'); await expect(mac.getByRole('button', { name: 'Dictate' }).first()).toBeVisible(); await shot(mac, 'mac-setup-role', 700); await mac.getByRole('button', { name: 'Continue' }).click()
-  await expect(mac.getByText('Made for how you work')).toBeVisible({ timeout: 20_000 }); await mac.getByRole('button', { name: /^People & Culture/ }).click(); await shot(mac, 'mac-setup-role-pick', 700)
+  await mac.getByRole('button', { name: 'Set up my experience' }).click(); await shot(mac, 'mac-launch-leaving', 450); await expect(mac.getByRole('heading', { name: 'Now, make it yours' })).toBeVisible()
+  // As if setup had been run before: these two must make way for the new ones
+  await mac.evaluate(() => (window as any).bridge.call('addMine', { workspaces: ['Old One', 'Old Two'].map((name) => ({ name, purpose: 'From before', symbol: 'box', stone: 'moss', members: ['Casey Lane'], reads: ['finance/'], always: [], never: [], notes: '', save_prompts: 'never', recurring: [] })) }).then((r: { error?: string }) => { if (r?.error) throw new Error(r.error) }))
+  await mac.getByLabel('Your company').last().fill('We are four people who sell handmade rugs online. Orders come through Shopify.'); await mac.getByLabel('Your role').last().fill('I run operations and finance. I write the investor update, prepare proposals, and watch our runway in QuickBooks.'); await expect(mac.getByRole('button', { name: 'Dictate' }).first()).toBeVisible(); await shot(mac, 'mac-setup-role', 700); await mac.getByRole('button', { name: 'Continue' }).click()
+  await expect(mac.getByText('Made for how you work')).toBeVisible({ timeout: 20_000 }); await expect(mac.getByText('These replace the 2 workspaces you have now')).toBeVisible(); await mac.getByRole('button', { name: /^People & Culture/ }).click(); await shot(mac, 'mac-setup-role-pick', 700)
   expect(JSON.stringify(claude.seen.find((b) => b.output_config?.format)!.messages)).toMatch(/Operations lead.*GitHub.*handmade rugs.*investor update/)
   await mac.getByRole('button', { name: 'Create these 3' }).click()
   // And into the app, with everyone already in place
@@ -178,9 +184,10 @@ test('a working day, on the Mac and the iPhone', async () => {
     await mac.reload(); await expect(mac.getByText(/, Casey/)).toBeVisible(); await shot(mac, 'mac-home')
     await mac.getByRole('button', { name: 'Investor Relations workspace' }).click(); await expect(mac.getByText('Outline this month')).toBeVisible(); await expect(mac.getByText('ready to review before it is due')).toBeVisible(); await expect(mac.getByText('Tools you use: Shopify')).toBeVisible(); await shot(mac, 'mac-workspace')
     await mac.getByRole('textbox', { name: 'Message' }).fill('Why did shipping cost more last month?'); await mac.keyboard.press('Enter')
-    await expect(mac.getByText('Shall I keep this in the Knowledge Base?')).toBeVisible({ timeout: 30_000 }); await shot(mac, 'mac-answer')
-    await mac.getByRole('button', { name: 'Yes, draft it' }).click()
-    await mac.getByRole('button', { name: /Keep the November shipping report/ }).click({ timeout: 40_000 })
+    await expect(mac.getByText('Shall I commit this to the Knowledge Base?')).toBeVisible({ timeout: 30_000 }); await shot(mac, 'mac-answer')
+    await mac.getByRole('button', { name: 'Yes, draft it' }).click(); for (const [i, wait] of [420, 420, 420].entries()) await shot(mac, `mac-pulse-${i + 1}`, wait)
+    // It is drafted out of the way: the chat is free, and Commit says when it is ready
+    await expect(mac.getByRole('button', { name: 'Commit: 1 draft ready to approve' })).toBeVisible({ timeout: 40_000 }); await expect(mac.locator('.pulse-air')).toHaveCount(0, { timeout: 5000 }); await shot(mac, 'mac-commit-ready'); await expect(mac.locator('.in-commit')).toContainText('Ready in Commit'); await expect(mac.locator('.to-sand')).toHaveCount(0); await mac.locator('.in-commit').click()
     await expect(mac.getByText('All checks passed')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-review')
     await mac.keyboard.press('Escape')
     const before = git(w.origin, 'rev-parse', 'main')
@@ -197,20 +204,22 @@ test('a working day, on the Mac and the iPhone', async () => {
     await small.getByRole('button', { name: 'Finish' }).tap(); await expect(phone.getByText(/, Casey/)).toBeVisible(); await shot(phone, 'phone-home')
     await phone.getByRole('button', { name: 'Choose where to work' }).tap(); await shot(phone, 'phone-switcher'); await phone.getByRole('dialog').getByText('Finance & Accounting').tap()
     await phone.getByRole('button', { name: /Waiting for you/ }).tap(); await phone.getByRole('button', { name: /Keep the November shipping report/ }).tap(); await shot(phone, 'phone-review')
-    await phone.getByRole('button', { name: 'Approve and save' }).tap(); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
-    await phone.getByRole('button', { name: 'Yes, save it' }).tap()
+    await phone.getByRole('button', { name: 'Approve and commit' }).tap(); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
+    await phone.getByRole('button', { name: 'Yes, commit it' }).tap()
     await expect.poll(() => git(w.origin, 'rev-parse', 'main'), { timeout: 40_000 }).not.toBe(before)
     expect(git(w.origin, 'show', 'main:operations/november-shipping-costs.md')).toContain('express')
-    await expect(phone.getByText('Saved. Everyone has it.')).toBeVisible({ timeout: 40_000 }); await shot(phone, 'phone-saved')
+    await expect(phone.getByRole('heading', { name: 'Committed', exact: true })).toBeVisible({ timeout: 40_000 }); await shot(phone, 'phone-saved'); await expect(phone.locator('.sheet')).toHaveCount(0, { timeout: 8000 })
     await phone.reload(); await expect(phone.getByRole('button', { name: 'Choose where to work' })).toBeVisible({ timeout: 10_000 })
     await phone.getByRole('button', { name: 'Past chats' }).tap(); await phone.getByRole('button', { name: /Why did shipping/ }).tap(); await shot(phone, 'phone-chat')
 
-    // Work shows in its workspace, a session can be filed, and a file can come along
-    await mac.getByRole('button', { name: 'File this session' }).click(); await expect(mac.getByRole('dialog', { name: 'File this session' })).toBeVisible(); await shot(mac, 'mac-file-session'); await mac.getByRole('button', { name: 'Close' }).click(); await expect(mac.locator('.sheet')).toHaveCount(0)
+    // Work shows in its workspace, and a file can come along
+    await expect(mac.getByRole('button', { name: 'File this session' })).toHaveCount(0); await expect(mac.locator('.in-commit', { hasText: 'Committed to the Knowledge Base' })).toBeVisible({ timeout: 40_000 })
+    // Each space reopens on the conversation left there
+    await mac.getByRole('button', { name: 'Chief of Staff', exact: true }).click(); await expect(mac.getByText(/, Casey/)).toBeVisible(); await mac.getByRole('button', { name: 'Investor Relations workspace' }).click(); await expect(mac.locator('.mine')).toContainText('Why did shipping cost more')
     await mac.getByRole('button', { name: 'New chat' }).click(); await expect(mac.getByRole('heading', { name: 'Recent work' })).toBeVisible(); await shot(mac, 'mac-workspace-recent')
     await mac.locator('input[type=file]').setInputFiles({ name: 'Returns policy.txt', mimeType: 'text/plain', buffer: Buffer.from('Returns are accepted for 45 days.') }); await expect(mac.locator('.attached')).toContainText('Returns policy.txt'); await shot(mac, 'mac-attached'); await mac.getByRole('button', { name: 'Remove Returns policy.txt' }).click()
     // The menu folds and opens again
-    const grip = mac.getByRole('separator', { name: 'Menu height' }), box = async () => (await mac.locator('.rail').boundingBox())!.height, tall = await box(); await grip.dblclick(); await mac.waitForTimeout(600); expect(await box()).toBeLessThan(110); await shot(mac, 'mac-menu-folded', 200); await grip.focus(); for (let i = 0; i < 5; i++) await mac.keyboard.press('ArrowDown'); await mac.waitForTimeout(600); const half = await box(); expect(half).toBeGreaterThan(200); expect(half).toBeLessThan(tall - 100); await shot(mac, 'mac-menu-half', 200); await mac.keyboard.press('End'); await mac.waitForTimeout(600); expect(Math.abs((await box()) - tall)).toBeLessThan(2)
+    const grip = mac.getByRole('separator', { name: 'Menu height' }), box = async () => (await mac.locator('.rail').boundingBox())!.height, tall = await box(); await grip.dblclick(); await mac.waitForTimeout(600); expect(await box()).toBeLessThan(150); await shot(mac, 'mac-menu-folded', 200); const menu = mac.getByRole('button', { name: /^Menu/ }), gear = mac.getByRole('button', { name: 'Settings', exact: true }); await expect(gear).toHaveCount(0); await menu.click(); await expect(gear).toBeVisible(); await mac.waitForTimeout(600); expect(Math.abs((await box()) - tall)).toBeLessThan(2); await menu.click(); await expect(gear).toHaveCount(0); await mac.waitForTimeout(600); expect(await box()).toBeLessThan(150); await grip.focus(); for (let i = 0; i < 5; i++) await mac.keyboard.press('ArrowDown'); await mac.waitForTimeout(600); const half = await box(); expect(half).toBeGreaterThan(200); expect(half).toBeLessThan(tall - 100); await shot(mac, 'mac-menu-half', 200); await mac.keyboard.press('End'); await mac.waitForTimeout(600); expect(Math.abs((await box()) - tall)).toBeLessThan(2)
     // Team chat, with a teammate
     await mac.getByRole('button', { name: 'Team chat' }).click(); await mac.getByRole('button', { name: 'Set up team chat' }).click({ timeout: 15_000 }); await expect(mac.getByRole('button', { name: '# general' })).toBeVisible({ timeout: 15_000 })
     github.say('sam', github.channel('people'), sign(`kb-key ${'A'.repeat(43)}`, { name: 'Sam Reed', title: 'Design' })); github.say('sam', github.channel('general'), sign('Morning! The new boxes arrived and they look great.', { name: 'Sam Reed', title: 'Design' }))
@@ -221,7 +230,7 @@ test('a working day, on the Mac and the iPhone', async () => {
     const chats = mac.getByRole('navigation', { name: 'Chats' }), hub = chats.getByRole('button', { name: 'Open all chats' }); github.say('sam', github.channel('general'), sign('Samples are on the table.', { name: 'Sam Reed', title: 'Design' })); for (const [i, name] of ['Avery Stone', 'Lee Park', 'Morgan Ellis', 'Noor Haddad', 'Kai Moreno', 'Jules Winter', 'Robin Shah', 'Dana Cole', 'Emery Fox', 'Quinn Adler', 'Rowan Pike'].entries()) github.say(`mate${i}`, github.channel('people'), sign(`kb-key ${'B'.repeat(43)}`, { name, title: 'Team' }))
     await expect(chats.getByRole('button', { name: 'Chat: general, 1 new' })).toBeVisible({ timeout: 40_000 })
     await mac.mouse.move(1240, 220); await expect(chats).not.toHaveClass(/away/); await shot(mac, 'mac-bubbles', 900); await mac.mouse.move(600, 400); await mac.getByRole('textbox').first().fill('Draft'); await mac.keyboard.type('ing'); await expect(chats).toHaveClass(/away/); await shot(mac, 'mac-bubbles-away', 900); await mac.getByRole('textbox').first().fill('')
-    await mac.mouse.move(1254, 348); await expect(chats).not.toHaveClass(/away/); await hub.click(); await expect(chats.getByRole('button', { name: 'Chat: Sam Reed' })).toBeVisible(); await expect(chats.getByRole('button', { name: /^Chat: / })).toHaveCount(13); await shot(mac, 'mac-bubbles-all', 1300); await mac.keyboard.press('Escape'); await expect(hub).toBeVisible()
+    await mac.mouse.move(1258, 408); await expect(chats).not.toHaveClass(/away/); await hub.click(); await expect(chats.getByRole('button', { name: 'Chat: Sam Reed' })).toBeVisible(); await expect(chats.getByRole('button', { name: /^Chat: / })).toHaveCount(13); await shot(mac, 'mac-bubbles-all', 1300); await mac.keyboard.press('Escape'); await expect(hub).toBeVisible()
     await chats.getByRole('button', { name: 'Chat: general, 1 new' }).click(); await expect(mac.locator('.team')).toContainText('Samples are on the table'); await mac.getByRole('button', { name: 'Close team chat' }).click(); await expect(chats.getByRole('button', { name: 'Chat: general', exact: true })).toBeVisible({ timeout: 10_000 })
 
     // The rest of the Mac
@@ -230,21 +239,85 @@ test('a working day, on the Mac and the iPhone', async () => {
     await part('iPhone'); writeFileSync(join(w.data, 'firewall'), ''); await mac.getByRole('button', { name: 'Connect an iPhone' }).click(); await expect(mac.getByText('Your Mac is holding your iPhone back')).toBeVisible(); await expect(mac.getByAltText('Code to scan')).toHaveCount(0); await shot(mac, 'mac-phone-blocked'); rmSync(join(w.data, 'firewall')); await expect(mac.getByAltText('Code to scan with your iPhone camera')).toBeVisible({ timeout: 10_000 }); await shot(mac, 'mac-phone-code')
     const two = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), other = await two.newPage(); await other.goto(`http://127.0.0.1:${Number(process.env.TCA_TEST_PORT ?? 47898) + 1}/#p=${'A'.repeat(43)}`); await expect(other.getByRole('heading', { name: 'That code has run out' })).toBeVisible({ timeout: 10_000 }); await two.close(); await part('Claude'); await expect(mac.locator('.light.agent', { hasText: 'Ready' })).toHaveCount(6); await shot(mac, 'mac-agents'); await part('Knowledge Base'); await shot(mac, 'mac-kb'); await part('Daily rhythm')
     await expect(mac.getByLabel('Keep everything in sync all the time')).toBeChecked(); await shot(mac, 'mac-rhythm'); await mac.getByRole('button', { name: 'Write one now' }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-brief')
-    await mac.getByRole('button', { name: 'Chief of Staff', exact: true }).click(); await expect(mac.getByText('Your daily brief is ready')).toBeVisible(); await shot(mac, 'mac-home-brief'); 
+    await mac.getByRole('button', { name: 'Investor Relations workspace' }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toHaveCount(0); await mac.getByRole('button', { name: 'Chief of Staff', exact: true }).click(); await expect(mac.getByRole('heading', { name: 'Ideas for today' })).toBeVisible()
+    await mac.getByRole('button', { name: 'New chat' }).click(); await expect(mac.getByText('Your daily brief is ready')).toBeVisible(); await shot(mac, 'mac-home-brief'); 
     // Commit: a colleague's page comes down, this person's work goes up, and only an approval saves it
     const there = git(w.origin, 'rev-parse', 'main'); w.colleague('meetings/2026/12/2026-12-21-photo-plan.md', PAGE('2026-12-21-photo-plan', 'Photo plan', 'Photos are on Monday.'), 'Add the photo plan')
-    await mac.getByRole('button', { name: 'Commit', exact: true }).click(); const sheet = mac.getByRole('dialog', { name: 'Commit' }); await expect(sheet.getByText('Add the photo plan')).toBeVisible({ timeout: 30_000 }); await expect(sheet.getByRole('checkbox', { name: 'Team chat' })).toBeChecked(); await expect(sheet.getByRole('checkbox', { name: 'Private chats' })).toHaveCount(0); await expect(sheet.getByRole('button', { name: 'Build commits' })).toBeDisabled(); await sheet.getByText('Use team messages anyway').click(); await shot(mac, 'mac-commit')
-    await sheet.getByRole('button', { name: 'Build commits' }).click(); await expect(sheet.getByText('Comparing your work')).toBeVisible({ timeout: 15_000 }); await expect(sheet.getByRole('button', { name: /Samples and photo day/ })).toBeVisible({ timeout: 40_000 }); await expect(sheet.getByText('1 commit built from your work')).toBeVisible({ timeout: 20_000 }); await expect(sheet.getByText('New since then')).toHaveCount(0); await shot(mac, 'mac-commit-built')
+    await mac.getByRole('button', { name: /^Commit/ }).click(); const sheet = mac.getByRole('dialog', { name: 'Commit' }); await expect(sheet.getByText('Add the photo plan')).toBeVisible({ timeout: 30_000 }); await expect(sheet.getByRole('checkbox', { name: 'Team chat' })).toBeChecked(); await expect(sheet.getByRole('checkbox', { name: 'Private chats' })).toHaveCount(0); await expect(sheet.getByRole('button', { name: 'Build commits' })).toBeDisabled(); await sheet.getByText('Use team messages anyway').click(); await shot(mac, 'mac-commit')
+    await sheet.getByRole('button', { name: 'Build commits' }).click(); await expect(sheet.getByText('Comparing your work')).toBeVisible({ timeout: 15_000 }); await expect(sheet.getByRole('button', { name: /Samples and photo day/ })).toBeVisible({ timeout: 40_000 }); await expect(sheet.getByText('1 commit ready for you')).toBeVisible({ timeout: 20_000 }); await expect(sheet.getByText('New since then')).toHaveCount(0); await shot(mac, 'mac-commit-built')
     const shared = git(w.origin, 'rev-parse', 'main'); expect(shared).not.toBe(there); await sheet.getByRole('button', { name: /Samples and photo day/ }).click(); await expect(mac.getByText('All checks passed')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-commit-review'); expect(git(w.origin, 'rev-parse', 'main')).toBe(shared)
-    await mac.getByRole('button', { name: 'Approve and save' }).click(); await expect.poll(() => git(w.origin, 'ls-tree', '-r', '--name-only', 'main'), { timeout: 40_000 }).toContain('operations/photo-day.md'); expect(git(w.origin, 'show', 'main:operations/photo-day.md')).toContain('Casey books the photos'); await expect(sheet).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-commit-saved'); await mac.keyboard.press('Escape')
+    await mac.getByRole('button', { name: 'Approve and commit' }).click(); await shot(mac, 'mac-committing', 900); await expect(mac.getByRole('heading', { name: 'Committed', exact: true })).toBeVisible({ timeout: 40_000 }); await shot(mac, 'mac-committed', 1100); await expect.poll(() => git(w.origin, 'ls-tree', '-r', '--name-only', 'main'), { timeout: 40_000 }).toContain('operations/photo-day.md'); expect(git(w.origin, 'show', 'main:operations/photo-day.md')).toContain('Casey books the photos'); await expect(sheet).toBeVisible({ timeout: 20_000 }); await shot(mac, 'mac-commit-saved'); await mac.keyboard.press('Escape')
     await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.getByRole('tab', { name: 'Workspaces', exact: true }).click()
     await mac.getByRole('button', { name: /^Investor Relations Write/ }).click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor'); await mac.getByRole('button', { name: 'Write it again' }).click(); await expect(mac.getByLabel('Description')).toHaveValue(/before the board meets/); await mac.getByRole('tab', { name: 'What it takes care of' }).click(); await expect(mac.getByLabel(/Finished documents/)).toHaveValue(/investor update/i); await shot(mac, 'mac-workspace-work')
     await mac.getByRole('tab', { name: 'Recurring tasks' }).click(); await shot(mac, 'mac-recurring')
     await mac.keyboard.press('Escape'); await mac.keyboard.press('Meta+k'); await mac.getByLabel('Find a page').fill('carrier'); await expect(mac.locator('.list .row').first()).toBeVisible(); await mac.locator('.list .row').first().click(); await shot(mac, 'mac-page')
-    await mac.getByRole('button', { name: 'Switch to light' }).click(); await mac.keyboard.press('Escape'); await mac.getByRole('button', { name: 'Hide names' }).click(); await shot(mac, 'mac-light'); await mac.getByRole('button', { name: 'Team chat' }).click(); await shot(mac, 'mac-light-team')
+    await mac.getByRole('button', { name: 'Switch to Light Mode' }).click(); await mac.keyboard.press('Escape'); await mac.getByRole('button', { name: 'Hide names' }).click(); await shot(mac, 'mac-light'); await mac.getByRole('button', { name: 'Team chat' }).click(); await shot(mac, 'mac-light-team')
     expect(errors).toEqual([])
   } catch (e) {
     console.log('Last inputs in the Mac window:', await app.windows()[0]?.evaluate(() => (window as unknown as { inputs: string[] }).inputs.slice(-12)).catch(() => 'none'))
     throw e
   } finally { await browser.close(); await app.close(); claude.close(); github.close(); w.done() }
+})
+
+/** Stands in for the listening helper: a voice, some words, and a last correction once it is told to stop. */
+const VOICE = `#!/usr/bin/env node
+const say = (x) => console.log(JSON.stringify(x)), words = 'We ship on Tuesdays and'.split(' '); let i = 0
+setTimeout(() => { say({ state: 'on' }); setInterval(() => say({ level: 0.35 + 0.6 * Math.abs(Math.sin(Date.now() / 130)) }), 50); setInterval(() => { if (i < words.length) say({ text: words.slice(0, ++i).join(' ') }) }, 160) }, 500)
+process.stdin.resume().on('end', () => { say({ text: 'We ship on Tuesdays and Fridays.' }); say({ state: 'off' }); process.exit(0) })`
+test('dictating, and a menu with many workspaces', async () => {
+  const w = makeWorld({ shared: false }), claude = await fakeClaude(script)
+  writeFileSync(join(w.data, 'listen'), process.env.REAL_LISTEN ?? VOICE, { mode: 0o755 })
+  const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: w.data, TCA_TEST_CLAUDE: claude.url, TCA_TEST_PORT: String(Number(process.env.TCA_TEST_PORT ?? 47898) + 4) } as Record<string, string> })
+  try {
+    const mac = await app.firstWindow(), errors: string[] = []; mac.on('pageerror', (e) => errors.push(e.message))
+    const shot = async (name: string, wait = 600) => { await mac.waitForTimeout(wait); await mac.screenshot({ path: join(SHOTS, `d-${name}.png`) }) }
+    await mac.evaluate(async () => { const call = async (m: string, p?: unknown) => { const r = await (window as any).bridge.call(m, p); if (r?.error) throw new Error(`${m}: ${r.error}`); return r.value }
+      await call('connect', { repo: 'acme/test-company-A-KB' }); await call('setKey', { key: 'an-ordinary-stand-in-key' }); await call('update', { name: 'Casey Lane', initials: 'cl' })
+      const make = (names: string[]) => names.map((name, i) => ({ name, purpose: 'One part of the week', symbol: ['chart', 'book', 'compass', 'box', 'people'][i], stone: ['tide', 'moss', 'heather', 'clay', 'slate'][i], members: ['Casey Lane'], reads: ['finance/'], always: [], never: [], notes: '', save_prompts: 'never', recurring: [] }))
+      await call('addMine', { workspaces: make(['Investor Relations', 'Client Proposals', 'Finance', 'Suppliers', 'People']) }); await call('addMine', { workspaces: make(['Strategy', 'Marketing', 'Product', 'Shipping', 'Press']) })
+      await call('update', { setupDone: true, introSeen: true, tourSeen: true }) })
+    await mac.reload(); await expect(mac.getByText(/, Casey/)).toBeVisible()
+    // Every tool is in reach, however many workspaces there are, and the last workspace can still be scrolled to
+    const tools = ['Show names', 'Past chats', 'Search', 'Waiting for you', 'Switch to Light Mode', 'Help', 'Settings'].map((name) => mac.getByRole('button', { name, exact: true }))
+    // With this many, the workspaces have the room until Menu is chosen. Then the icons rise over them, and go back down.
+    const menu = mac.getByRole('button', { name: 'Menu' }), last_ = tools.at(-1)!; await expect(last_).toHaveCount(0); await shot('menu-down'); await menu.click(); for (const t of tools) await expect(t).toBeInViewport({ ratio: 1 }); await shot('menu'); await menu.click(); await expect(last_).toHaveCount(0); await menu.click(); await mac.keyboard.press('Escape'); await expect(last_).toHaveCount(0)
+    const last = mac.getByRole('button', { name: 'Press workspace' }); await last.scrollIntoViewIfNeeded(); await expect(last).toBeInViewport({ ratio: 1 }); await shot('menu-end')
+    // Words go in where the cursor is, as they are heard, and are corrected at the end
+    const box = mac.getByRole('textbox', { name: 'Message' }); await box.fill('Note:'); await mac.getByRole('button', { name: 'Dictate' }).click(); await shot('dictate-start', 250)
+    const stop = mac.getByRole('button', { name: 'Stop dictating' }); await expect(stop).toContainText('Listening')
+    if (process.env.REAL_LISTEN) { await expect(box).toHaveValue(/sell rugs/, { timeout: 15_000 }); await shot('dictate-real', 0); await expect(box).toHaveValue(/investor update\.$/, { timeout: 15_000 }); return }
+    await expect(box).toHaveValue('Note: We ship on Tuesdays and'); await shot('dictate', 300)
+    await mac.keyboard.press('Escape'); await expect(box).toHaveValue('Note: We ship on Tuesdays and Fridays.'); await expect(mac.getByRole('button', { name: 'Dictate' })).toBeVisible()
+    // Typing takes over: nothing that is heard afterwards overwrites it
+    await mac.getByRole('button', { name: 'Dictate' }).click(); await expect(box).toHaveValue(/Fridays\. We ship/); await box.fill('My own words'); await expect(mac.getByRole('button', { name: 'Dictate' })).toBeVisible(); await mac.waitForTimeout(700); await expect(box).toHaveValue('My own words')
+    // The small microphone, in a description box
+    await box.fill(''); await mac.getByRole('button', { name: 'Add a workspace' }).click(); await mac.getByLabel('Your role').last().click(); await mac.getByRole('button', { name: 'Dictate' }).nth(2).click(); await expect(mac.getByLabel('Your role').last()).toHaveValue(/Tuesdays/); await shot('dictate-small', 300); await stop.click(); await expect(stop).toHaveCount(0)
+    await mac.keyboard.press('Escape'); await expect(mac.locator('.sheet')).toHaveCount(0); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(860, 620)); await menu.click(); for (const t of tools) await expect(t).toBeInViewport({ ratio: 1 }); await shot('menu-small'); await mac.getByRole('button', { name: 'Switch to Light Mode' }).click(); await expect(mac.locator('html')).toHaveAttribute('data-theme', 'light'); await expect(last_).toHaveCount(0); await mac.getByRole('button', { name: 'Dictate' }).click(); await shot('small-light', 1500); await mac.keyboard.press('Escape')
+    // Setup run again: called off, then done. The old one waits in the archive.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1320, 860)); await menu.click(); await mac.getByRole('button', { name: 'Switch to Dark Mode' }).click(); await menu.click(); await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.getByRole('tab', { name: 'Appearance' }).click(); await mac.getByRole('button', { name: 'Violet' }).click(); await expect(mac.locator('html')).toHaveAttribute('data-tint', 'violet'); await shot('chat-look'); await mac.getByRole('button', { name: 'Ocean' }).click()
+    await mac.getByRole('tab', { name: 'Knowledge Base' }).click(); await mac.getByRole('button', { name: 'Run setup again' }).click(); await expect(mac.getByRole('heading', { name: 'Bring your work history?' })).toBeVisible(); await shot('setup-again', 900); await mac.getByRole('button', { name: 'Never mind, keep the setup I have' }).click(); await expect(mac.getByRole('button', { name: 'Press workspace' })).toBeAttached()
+    await mac.evaluate(async () => { const call = async (m: string, p?: unknown) => { const r = await (window as any).bridge.call(m, p); if (r?.error) throw new Error(`${m}: ${r.error}`) }; await call('update', { setupDone: false }); await call('setAside', { bring: false }); await call('update', { setupDone: true }) })
+    await expect(mac.getByRole('button', { name: 'Press workspace' })).toHaveCount(0); await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.getByRole('tab', { name: 'Workspaces', exact: true }).click(); await mac.locator('.set', { hasText: '10 workspaces' }).getByRole('button', { name: 'Open' }).click(); await shot('earlier'); await mac.getByRole('button', { name: 'Bring back Finance' }).click(); await expect(mac.getByRole('button', { name: 'Finance workspace' })).toBeVisible()
+    expect(errors).toEqual([])
+  } finally { await app.close(); claude.close(); w.done() }
+})
+
+test('several drafts, committed together', async () => {
+  const w = makeWorld({ shared: false }), claude = await fakeClaude(script), app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: w.data, TCA_TEST_CLAUDE: claude.url, TCA_TEST_PORT: String(Number(process.env.TCA_TEST_PORT ?? 47898) + 6) } as Record<string, string> })
+  try {
+    const mac = await app.firstWindow(), errors: string[] = []; mac.on('pageerror', (e) => errors.push(e.message))
+    const shot = async (name: string, wait = 600) => { await mac.waitForTimeout(wait); await mac.screenshot({ path: join(SHOTS, `e-${name}.png`) }) }
+    await mac.evaluate(async () => { const call = async (m: string, p?: unknown) => { const r = await (window as any).bridge.call(m, p); if (r?.error) throw new Error(`${m}: ${r.error}`); return r.value }
+      await call('connect', { repo: 'acme/test-company-A-KB' }); await call('setKey', { key: 'an-ordinary-stand-in-key' }); await call('update', { name: 'Casey Lane', initials: 'cl' }); await call('update', { setupDone: true, introSeen: true, tourSeen: true }) })
+    const topics = ['Returns', 'Packing', 'Refunds'], before = git(w.origin, 'rev-parse', 'main')
+    for (const [i, topic] of topics.entries()) {
+      if (i) await mac.getByRole('button', { name: 'New chat' }).click()
+      await mac.getByRole('textbox', { name: 'Message' }).fill(`Write up ${topic}`); await mac.keyboard.press('Enter'); await mac.getByRole('button', { name: 'Yes, draft it' }).click({ timeout: 20_000 }); if (!i) for (const n of [1, 2, 3, 4, 5]) await shot(`sand-${n}`, 200)
+      await expect(mac.locator('.commit')).toHaveText(`Ready${i + 1}`, { timeout: 30_000 })
+    }
+    await shot('three-ready', 1800); await mac.locator('.commit').click(); await shot('three-listed'); await mac.getByRole('button', { name: 'Commit all 3' }).click(); await shot('commit-all'); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
+    await mac.getByRole('button', { name: 'Yes, commit all 3' }).click(); await shot('committing-1', 700); await shot('committing-2', 900); await expect(mac.getByRole('heading', { name: 'Committed', exact: true })).toBeVisible({ timeout: 40_000 }); await shot('committed', 1200)
+    await expect.poll(() => git(w.origin, 'ls-tree', '-r', '--name-only', 'main'), { timeout: 30_000 }).toMatch(/packing-notes[\s\S]*refunds-notes[\s\S]*returns-notes/); await expect(mac.locator('.commit')).toHaveText('Commit', { timeout: 10_000 })
+    expect(errors).toEqual([])
+  } finally { await app.close(); claude.close(); w.done() }
 })

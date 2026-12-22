@@ -79,9 +79,9 @@ describe('work from the Chief of Staff', () => {
     expect(mine.homes).toEqual(['payroll']); expect(mine.work.map((d) => [d.title, d.workspace])).toEqual([['Payroll summary', 'payroll'], ['Loose note', null]])
     await call('place', { chat: chat.id, id: mine.work[1]!.id, workspace: 'payroll' })
     await expect(call('place', { chat: chat.id, id: mine.work[1]!.id, workspace: 'nowhere' })).rejects.toThrow()
-    await settle(await call<ChatView>('fileSession', { chat: chat.id, picks: mine.work.map((d) => ({ id: d.id, workspace: 'payroll' })) }))
+    const held = claude.seen.length; await settle(await call<ChatView>('fileSession', { chat: chat.id, picks: mine.work.map((d) => ({ id: d.id, workspace: 'payroll' })) }))
     mine = (await call<AppState>('state')).chats.find((x) => x.id === chat.id)!
-    expect(mine.work.map((d) => d.state)).toEqual(['kept', 'kept']); expect(last(claude.seen.at(-1)!)).toContain('its folders'); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
+    expect(mine.work.map((d) => d.state)).toEqual(['kept', 'kept']); await expect.poll(async () => claude.seen.length > held && !(await call<AppState>('state')).drafting.length).toBe(true); expect(last(claude.seen[held]!)).toContain('its folders'); expect((await call<AppState>('state')).chats).toHaveLength(1); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
   })
 })
 

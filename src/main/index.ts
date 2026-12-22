@@ -2,8 +2,9 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, Notification, powerMoni
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Method } from '../shared/types'
+import type { AppEvent, Method } from '../shared/types'
 import { Backend } from './backend'
+import { Listener } from './listen'
 import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 
@@ -42,11 +43,14 @@ app.whenReady().then(async () => {
   // Only for the real app in its usual place, never for a test or a separate profile
   if (app.isPackaged && dataDir === join(app.getPath('appData'), app.getName())) bringAlong(join(app.getPath('appData'), 'Test Company A'), dataDir)
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
+  const tell = (e: AppEvent) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }
+  const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin/listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
+  app.on('before-quit', () => listener.quit())
   backend = new Backend({
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
     reach: testing ? async () => (existsSync(join(dataDir, 'firewall')) ? 'blocked' : 'ok') : undefined,
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace('https://api.github.com', process.env.TCA_TEST_GITHUB!), init)) as typeof fetch : undefined,
-    emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') }, openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+    emit: tell, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }

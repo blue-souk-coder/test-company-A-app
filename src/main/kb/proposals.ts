@@ -10,7 +10,7 @@ import { inScope, isRules, writablePath } from './paths'
 import { exclusive } from './repo'
 
 export const LINT = 'markdownlint-cli2@0.18.1'
-export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string }
+export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string }
 export const ProposeInput = z.object({
   title: z.string().trim().min(3).max(120), summary: z.string().trim().min(3).max(1200),
   files: z.array(z.object({ path: z.string().min(1).max(300), content: z.string().min(1).max(200_000) })).min(1).max(12),
@@ -23,7 +23,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
 export class Proposals {
   private file: JsonFile<Stored[]>
-  constructor(private dataDir: string, private root: () => string, private initials: () => string, private changed: () => void) {
+  constructor(private dataDir: string, private root: () => string, private initials: () => string, private changed: () => void, private repo: () => string = () => '') {
     this.file = new JsonFile<Stored[]>(join(dataDir, 'proposals.json'), [])
     for (const p of this.file.value) if (p.status === 'saving') { p.status = 'stuck'; p.note = 'The app closed while saving. Try again.' }
   }
@@ -34,9 +34,11 @@ export class Proposals {
     return p
   }
   list(): Proposal[] {
-    return this.file.value.filter((p) => p.status !== 'discarded').slice(-60).map(({ branch: _b, dir: _d, base: _a, ...p }) => p).reverse()
+    return this.raw().filter((p) => p.status !== 'discarded').slice(-60).map(({ branch: _b, dir: _d, base: _a, repo: _r, ...p }) => p).reverse()
   }
-  raw() { return this.file.value }
+  /** Drafts for another company wait until that company is connected again. */
+  raw() { return this.file.value.filter((p) => !p.repo || p.repo === this.repo()) }
+  belong(repo: string) { for (const p of this.file.value) p.repo ??= repo; this.file.save() }
   update(p: Stored, patch: Partial<Stored>) { Object.assign(p, patch); this.file.save(); this.changed() }
 
   async draft(input: z.infer<typeof ProposeInput>, chatId: string | null, reads: string[] | null): Promise<Stored> {

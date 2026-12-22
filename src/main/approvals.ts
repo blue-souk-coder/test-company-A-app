@@ -48,7 +48,7 @@ export class Approvals {
     if (!p.url) {
       await git('push', '--quiet', '-u', 'origin', p.branch)
       const url = (await run('gh', ['pr', 'create', '--base', 'main', '--head', p.branch, '--title', p.title, '--body',
-        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Looked over and approved by ${name} in the desktop app\n${p.rules ? '- [ ] Rules change: both founders sign off here\n' : ''}`],
+        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules ? '- [ ] Rules change: both founders sign off here\n' : ''}`],
       { cwd: p.dir })).trim().split('\n').pop()!
       this.proposals.update(p, { url })
     }

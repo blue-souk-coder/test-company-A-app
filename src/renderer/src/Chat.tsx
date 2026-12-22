@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
 import { useReveal, Working } from './Reveal'
 import { Mic } from './Told'
+import { lift } from './Pulse'
 import { useStore } from './store'
 import { Text } from './Text'
 
@@ -17,11 +18,11 @@ function Streaming({ text, onBusy, tick }: { text: string; onBusy: (b: boolean) 
   return <div className={busy ? 'arriving' : 'arrived'}><Text>{shown}</Text></div>
 }
 /** What has been made or worked on for a workspace, wherever it was done. */
-function Recent({ id }: { id: string }) {
-  const { s, open } = useStore(), here = s.chats.filter((c) => c.workspace === id || c.homes.includes(id) || c.work.some((d) => d.workspace === id))
-  const work = here.flatMap((c) => c.work.filter((d) => d.workspace === id).map((d) => ({ ...d, chat: c.id, at: c.updatedAt }))).slice(0, 4), chats = here.slice(0, 3)
+function Recent({ id }: { id: string | null }) {
+  const { s, open } = useStore(), here = s.chats.filter((c) => (id ? c.workspace === id || c.homes.includes(id) || c.work.some((d) => d.workspace === id) : c.id !== s.settings.briefChat && !s.workspaces.some((w) => w.id === c.workspace)))
+  const work = !id ? [] : here.flatMap((c) => c.work.filter((d) => d.workspace === id).map((d) => ({ ...d, chat: c.id, at: c.updatedAt }))).slice(0, 4), chats = here.slice(0, id ? 3 : 2)
   if (!here.length) return null
-  return <section className="recent" aria-label="Recent work"><h2>Recent work</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
+  return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id || !id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
 }
 export function Chat() {
   const { chat, live, workspace, s, phone, send, show, open } = useStore()
@@ -42,6 +43,7 @@ export function Chat() {
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
       {workspace && <Recent id={workspace.id} />}
+      {!workspace && <Recent id={null} />}
       {!workspace && !phone && s.hasKey && !s.workspaces.some((w) => w.mine) && <button className="secondary invite" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={17} />Set up workspaces for your own work</button>}
     </div>
   )
@@ -55,7 +57,7 @@ export function Chat() {
   const end = groups.at(-1), working = chat.busy && !live && !typing
   return (
     <div className="scroll" ref={box} onScroll={() => { const b = box.current!; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
-      <div className="talk">
+      <div className="talk">{chat.earlier && <div className="notice" role="note">From an earlier setup{chat.earlier && ` of ${chat.earlier}`}. Write here to carry on, and this chat joins the ones you have now.</div>}
         {groups.map((g, i) => {
           if (from.get(g) === place && coming) return flow
           if (typing && (from.get(g) ?? (g === end ? Infinity : -1)) > place) return null
@@ -77,26 +79,30 @@ export function Chat() {
 
 /** Finished work, with one quiet question. Saying no is the end of it. */
 function Work({ id }: { id: string }) {
-  const { chat, show, api, act, setChat, s } = useStore()
+  const { chat, show, api, act, setChat, s, phone } = useStore(), box = useRef<HTMLDivElement>(null)
   const d = chat!.items.flatMap((i) => (i.type === 'deliverable' && i.deliverable.id === id ? [i.deliverable] : []))[0]
   if (!d) return null
-  const answer = (keep: boolean) => void act(async () => setChat(await api.deliverable({ chat: chat!.id, id, keep })))
+  const answer = (keep: boolean) => void act(async () => { const go = keep ? lift(box.current!) : null; setChat(await api.deliverable({ chat: chat!.id, id, keep })); go?.() })
+  const job = s.drafting.find((x) => x.pieces.includes(id)), p = d.draft ? s.proposals.find((x) => x.chatId === d.draft) : undefined, sent = d.state === 'kept' && !!d.draft
+  const says = p ? STATUS[p.status] : sent ? 'You turned this draft down' : d.state === 'kept' ? 'Going into the Knowledge Base' : 'Finished'
+  // Once drafted it lives in Commit. One quiet line stays here, to say where it went.
+  if (job || p) return <button className="in-commit" onClick={() => show(p ? { kind: 'review', id: p.id, ...(phone ? {} : { back: 'commit' as const }) } : phone ? { kind: 'work', id } : { kind: 'commit' })}><Icon name={p && !job ? 'check' : 'commit'} size={16} /><span><strong>{d.title}</strong><small>{job ? 'Drafting in Commit' : p!.status === 'ready' ? 'Ready in Commit' : says}</small></span></button>
   return (
-    <div className="card">
-      <button className="card-top" onClick={() => show({ kind: 'work', id })}><span className="paper"><Icon name="page" size={21} /></span><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Going into the Knowledge Base' : 'Finished'}{!chat!.workspace && d.workspace ? `, for ${s.workspaces.find((w) => w.id === d.workspace)?.name ?? 'a workspace'}` : ''}</small></span><span className="hint">Open</span></button>
-      {d.state === 'asking' && !chat!.busy && <div className="card-ask"><span>Shall I keep this in the Knowledge Base?</span><div><button className="quiet" onClick={() => answer(false)}>Not now</button><button className="primary" onClick={() => answer(true)}>Yes, draft it</button></div></div>}
+    <div className="card" ref={box}>
+      <button className="card-top" onClick={() => show({ kind: 'work', id })}><span className="paper"><Icon name="page" size={21} /></span><span className="grow"><strong>{d.title}</strong><small>{says}{!chat!.workspace && d.workspace ? `, for ${s.workspaces.find((w) => w.id === d.workspace)?.name ?? 'a workspace'}` : ''}</small></span><span className="hint">Open</span></button>
+      {d.state === 'asking' && !chat!.busy && !chat!.earlier && <div className="card-ask"><span>{d.said && <small>{d.said}</small>}Shall I commit this to the Knowledge Base?</span><div><button className="quiet" onClick={() => answer(false)}>Not now</button><button className="primary" onClick={() => answer(true)}>Yes, draft it</button></div></div>}
     </div>
   )
 }
-const STATUS = { ready: 'Ready for you to look over', saving: 'Saving', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Saved to the Knowledge Base', discarded: 'Set aside', stuck: 'Needs your attention' }
+const STATUS = { ready: 'Ready for you to approve', saving: 'Committing', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Committed to the Knowledge Base', discarded: 'Turned down', stuck: 'Needs your attention' }
 export function Draft({ id, back }: { id: string; back?: 'commit' }) {
   const { s, show } = useStore()
   const p = s.proposals.find((x) => x.id === id)
-  if (!p) return <div className="looked">A draft you set aside</div>
+  if (!p) return <div className="looked">A draft you turned down</div>
   return (
     <div className="card"><button className="card-top" onClick={() => show({ kind: 'review', id, ...(back ? { back } : {}) })}>
       <span className={`paper ${p.status}`}><Icon name={p.status === 'saved' ? 'check' : 'edit'} size={20} /></span>
-      <span className="grow"><strong>{p.title}</strong><small>{p.status === 'ready' && p.problems.length ? 'Still being fixed' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Look it over' : 'Open'}</span>
+      <span className="grow"><strong>{p.title}</strong><small>{s.drafting.some((x) => x.chat === p.chatId) ? 'Being redrafted' : p.status === 'ready' && p.problems.length ? 'Still being fixed' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Review' : 'Open'}</span>
     </button></div>
   )
 }
@@ -114,7 +120,7 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
       {!phone && <><input ref={pick} type="file" hidden multiple accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.csv,.html,.vtt,.srt" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
-      <Mic field={ref} />
+      <Mic field={ref} value={draft} onChange={setDraft} />
       {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
         : <button className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}
     </form>

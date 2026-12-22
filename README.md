@@ -27,13 +27,19 @@ Under Settings, Connections, you can add Mercury, Google, GitHub, Supabase, anot
 
 It looks back two weeks, or to your last commit. If a commit does not finish, everything in it stays on the list. Private one-to-one chats are left out unless you choose them, and if the Knowledge Base is public you are asked before team messages are used.
 
-## Filing a session
+## From a finished document to a commit
 
-Work freely in any chat and choose **File this session** when you are ready. You pick what to keep and which workspace each piece belongs to. Nothing reaches the Knowledge Base until you approve it.
+When a document is finished, the chat asks "Shall I commit this to the Knowledge Base?" Yes drafts it behind the scenes, so the chat stays free. The Commit button fills while the draft is written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
+
+Each space reopens on the conversation left there. New chat starts a blank one.
+
+## Running setup again
+
+Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
 
 ## Team chat
 
-Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. You choose whether teammates see your name, title and company. It is on the Mac only.
+Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only.
 
 ## On your iPhone
 
@@ -59,7 +65,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
 - The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
-- Dictation is the Mac's own. It has to be turned on in System Settings, Keyboard.
+- Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
 
 ## For developers
