@@ -10,13 +10,13 @@ const joined = (a: string, b: string) => (a && b && !/\s$/.test(a) && !/^[\s.,;:
 /** Dictation. The button opens into moving bars, and the words appear in the box as they are spoken. The iPhone keyboard has its own microphone. */
 export function Mic({ field, small, value, onChange }: { field: React.RefObject<HTMLTextAreaElement | null>; small?: boolean; value: string; onChange: (t: string) => void }) {
   const { api, act, phone } = useStore(), [now, setNow] = useState<keyof typeof SAYS>('off'), live = now !== 'off'
-  const bars = useRef<HTMLSpanElement>(null), around = useRef({ before: '', after: '' }), wrote = useRef(new Set<string>()), open = useRef(false), change = useRef(onChange); change.current = onChange
+  const bars = useRef<HTMLSpanElement>(null), around = useRef({ before: '', after: '' }), wrote = useRef(new Set<string>()), last = useRef(''), open = useRef(false), change = useRef(onChange); change.current = onChange
   const stop = () => { setNow((n) => (n === 'off' ? n : 'ending')); void act(() => api.dictate({ on: false })) }
   const drop = () => { open.current = false; letGo = null; setNow('off'); void api.dictate({ on: false }).catch(() => {}) }
   const start = () => {
     const box = field.current; if (!box) return
     letGo?.(); letGo = () => { open.current = false; setNow('off') }; open.current = true; box.focus()
-    around.current = { before: value.slice(0, box.selectionStart), after: value.slice(box.selectionEnd) }; wrote.current = new Set([value]); setNow('starting')
+    around.current = { before: value.slice(0, box.selectionStart), after: value.slice(box.selectionEnd) }; wrote.current = new Set([value]); last.current = value; setNow('starting')
     void act(async () => { try { await api.dictate({ on: true }) } catch (e) { if (open.current) { open.current = false; letGo = null; setNow('off') } throw e } })
   }
   useEffect(() => {
@@ -31,7 +31,7 @@ export function Mic({ field, small, value, onChange }: { field: React.RefObject<
       if (text === undefined || !box) return
       clearTimeout(quiet); quiet = setTimeout(stop, QUIET)
       const { before, after } = around.current, said = joined(before, text), all = joined(said, after), next = box.maxLength > 0 ? all.slice(0, box.maxLength) : all
-      wrote.current.add(next); change.current(next)
+      wrote.current.add(next); last.current = next; change.current(next)
       requestAnimationFrame(() => { box.setSelectionRange(said.length, said.length); if (!after) box.scrollTop = box.scrollHeight })
     })
     const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop() } }
@@ -39,8 +39,8 @@ export function Mic({ field, small, value, onChange }: { field: React.RefObject<
     addEventListener('keydown', keys, true); box?.addEventListener('input', drop)
     return () => { clearTimeout(quiet); off(); removeEventListener('keydown', keys, true); box?.removeEventListener('input', drop) }
   }, [live, api])
-  // Typing, sending or leaving takes over from the microphone
-  useLayoutEffect(() => { if (open.current && !wrote.current.has(value)) drop() }, [value])
+  // Typing, sending or leaving takes over from the microphone. A box that is suddenly empty was sent, even when it was empty as the listening began, so nothing heard before may come back into it.
+  useLayoutEffect(() => { if (open.current && (!wrote.current.has(value) || (!value && last.current))) drop() }, [value])
   const was = useRef(live); was.current = live
   useEffect(() => () => { if (was.current) { open.current = false; letGo = null; void api.dictate({ on: false }).catch(() => {}) } }, [api])
   if (phone) return null

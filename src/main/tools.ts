@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import picomatch from 'picomatch'
 import { z } from 'zod'
 import { listPages, readPage, searchPages } from './kb/pages'
+import { MakeInput, type Make } from './make'
 import { ProposeInput, type Stored } from './kb/proposals'
 import { CREW, CREW_IDS, type SpecialistId } from './kb/specialists'
 
@@ -10,6 +11,7 @@ export type ToolContext = {
   activity(text: string): void
   draft(input: z.infer<typeof ProposeInput>): Promise<Stored>
   deliver(title: string, body: string, workspace?: string): string
+  make?(input: Make): Promise<string>
   specialist?(id: SpecialistId, task: string): Promise<string>
   recent?(): Promise<string>
   connect?(ask: { connection: string; path?: string; tool?: string; arguments?: Record<string, unknown> }): Promise<{ name: string; text: string }>
@@ -24,6 +26,7 @@ const schemas = {
   list_files: z.object({ pattern: z.string().max(200).optional() }),
   read_file: z.object({ path: z.string().min(1).max(300) }),
   search: z.object({ text: z.string().min(1).max(200) }),
+  make_file: MakeInput,
   propose_change: ProposeInput,
   finish_deliverable: z.object({ workspace: z.string().max(80).optional(), title: z.string().trim().min(3).max(120), body: z.string().trim().min(20).max(200_000) })
 }
@@ -31,6 +34,14 @@ export type ToolName = keyof typeof schemas
 
 const str = (description: string) => ({ type: 'string' as const, description })
 const DEFS: Record<ToolName, Omit<Anthropic.Beta.BetaTool, 'name'>> = {
+  make_file: { description: `Make a real file the person can open, send or print: a PDF, a Word document, an Excel spreadsheet or PowerPoint slides. Use it whenever they ask for one of these. It appears in the chat with buttons to open it and save a copy, and it is not added to the Knowledge Base. To change a file, make it again with the same title.
+pdf and document: give body in Markdown. Start with the first paragraph, since the title and date are added for you. Tables and chart blocks work.
+slides: give body in Markdown. Text before the first heading goes on the cover, each ## heading starts a slide. Keep a slide to a few short points, and at most one chart or table.
+spreadsheet: give sheets. Numbers are plain numbers, percents are fractions (0.25 is 25%), dates are YYYY-MM-DD. A cell that starts with = is a formula: sums, averages and similar, on cells of these sheets, where row 1 holds the column names. total adds a row of sums. chart takes the same JSON as a chart block, except numbers and steps.`, input_schema: { type: 'object', properties: {
+    kind: { type: 'string', enum: ['pdf', 'document', 'spreadsheet', 'slides'] }, title: str('Title of the file, in plain words. It also becomes its name'), body: str('For pdf, document and slides: the whole text in Markdown'),
+    sheets: { type: 'array', description: 'For spreadsheet', items: { type: 'object', properties: { name: str('Name of the sheet'), columns: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, type: { type: 'string', enum: ['text', 'number', 'money', 'percent', 'date'] } }, required: ['name'], additionalProperties: false } }, rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number', 'null'] } } }, total: { type: 'boolean' }, chart: { type: 'object' } }, required: ['name', 'columns', 'rows'], additionalProperties: false } },
+    currency: { type: 'string', enum: ['$', '€', '£'], description: 'For money columns. $ unless given' }
+  }, required: ['kind', 'title'], additionalProperties: false } },
   ask_specialist: { description: `Hand a task to a specialist, who looks into it and reports back to you. Specialists cannot see this conversation, so include everything they need, with the full text of any draft. They can look but never save.\n${CREW_IDS.map((id) => `${id}: ${CREW[id]}`).join('\n')}`, input_schema: { type: 'object', properties: { specialist: { type: 'string', enum: [...CREW_IDS] }, task: str('The whole task, with any text to work on') }, required: ['specialist', 'task'], additionalProperties: false } },
   use_connection: { description: 'Read from a connected outside service. The services, their ids and how to ask each one are in the facts of the latest message. This can only read. If it fails because of the key, tell the person to check that connection in Settings.', input_schema: { type: 'object', properties: { connection: str('The id of the connection'), path: str('For most services: the path to read, with any query'), tool: str('For MCP connections only: the tool to call'), arguments: { type: 'object', description: 'For MCP connections only' } }, required: ['connection'], additionalProperties: false } },
   choose_workspace: { description: 'Outside a workspace: note which workspace this conversation belongs to, so the person finds it there too.', input_schema: { type: 'object', properties: { workspace: str('The id of the workspace') }, required: ['workspace'], additionalProperties: false } },
@@ -81,6 +92,12 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
         ctx.activity('Drafting the file')
         const p = await ctx.draft(parsed.data as z.infer<typeof ProposeInput>)
         return { content: JSON.stringify({ proposal_id: p.id, pages: p.files.map((f) => f.path), problems: p.problems, next: p.problems.length ? 'Fix these problems and call again with this proposal_id' : 'Shown to the person, who decides whether to approve it' }) }
+      }
+      case 'make_file': {
+        const m = parsed.data as Make
+        if (!ctx.make) return { content: 'Specialists cannot make files. Give your result as text', is_error: true }
+        ctx.activity({ pdf: 'Making the PDF', document: 'Making the document', spreadsheet: 'Making the spreadsheet', slides: 'Making the slides' }[m.kind])
+        return { content: await ctx.make(m) }
       }
       case 'ask_specialist': {
         const { specialist, task } = parsed.data as z.infer<typeof schemas.ask_specialist>

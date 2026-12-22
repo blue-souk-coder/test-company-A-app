@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { about, requests, tools } from '../../shared/notes'
-import type { ChatItem } from '../../shared/types'
+import type { ChatItem, Made } from '../../shared/types'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
 import { useReveal, Working } from './Reveal'
@@ -81,6 +81,7 @@ export function Chat() {
             if (g.type === 'notice') return <div key={i} className="notice" role="status">{g.text}</div>
             if (g.type === 'looked') return g === end && working ? null : <details key={i} className="looked"><summary>{g.list.length === 1 ? g.list[0] : `Checked ${g.list.length} things`}</summary><ul>{g.list.map((t, n) => <li key={n}>{t}</li>)}</ul></details>
             if (g.type === 'proposal') return <Draft key={i} id={g.proposalId} />
+            if (g.type === 'made') return <MadeFile key={i} made={g.made} />
             if (g.type === 'deliverable') return <Work key={i} id={g.deliverable.id} />
             return null
           })()
@@ -110,6 +111,12 @@ function Ask({ asked, past }: { asked: number; past: '' | 'up' | 'down' }) {
   const folded = put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')
   if (past || folded) return <div className={`ask-seat${folded ? ' low' : ''}${past === 'up' ? ' over' : ''}`}><div className="ask small" ref={box}><button onClick={go}><Icon name="commit" size={16} />Commit this session</button></div></div>
   return <div className="ask-seat"><div className="ask" ref={box} role="group" aria-label="Commit this session"><span className="ask-mark"><Plate size={34} grains={420} still /></span><span className="grow">{me.said && <small>{me.said}</small>}Shall we commit your work to the Knowledge Base now?</span><div><button className="quiet" onClick={() => { later.set(chat!.id, asked); setPut(asked) }}>Not now</button><button className="primary" onClick={go}>Yes, draft it</button></div></div></div>
+}
+const MADE = { pdf: 'PDF', document: 'Word document', spreadsheet: 'Spreadsheet', slides: 'Slides' }
+/** A file made in this chat. It opens in the Mac's own apps, and a copy goes wherever the person says. */
+function MadeFile({ made: m }: { made: Made }) {
+  const { chat, api, act, phone } = useStore(), [kept, setKept] = useState(''), id = { chat: chat!.id, id: m.id }
+  return <div className="card made-file"><span className="paper" data-kind={m.kind}><Icon name={m.kind === 'spreadsheet' ? 'chartbars' : m.kind === 'slides' ? 'panel' : 'page'} size={21} /></span><span className="grow"><strong>{m.title}</strong><small role="status">{kept ? `Saved in ${kept}` : phone ? `${MADE[m.kind]}, ready on your Mac` : MADE[m.kind]}</small></span>{!phone && <><button className="quiet" onClick={() => void act(async () => { const to = await api.madeSave(id); if (to) setKept(to) })}>Save a copy</button><button className="secondary" onClick={() => void act(() => api.madeOpen(id))}>Open</button></>}</div>
 }
 /** Finished work. The question about keeping it is asked once, for the whole session. */
 function Work({ id }: { id: string }) {
@@ -146,7 +153,10 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => { if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is too large. The limit is 10 MB.`); const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(new Error(`${f.name} could not be read`)); r.readAsDataURL(f) }); return api.attach({ name: f.name, data }) }); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
-  const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return; setSending(true); setDraft(''); if (await send(text, files.map((f) => f.id))) setFiles([]); else setDraft(text); setSending(false) }
+  const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return
+    // Letting go of the box first ends any word the Mac itself is still putting in, so the box empties for good
+    if (!phone) { ref.current?.blur(); ref.current?.focus() }
+    setSending(true); setDraft(''); if (await send(text, files.map((f) => f.id))) setFiles([]); else setDraft(text); setSending(false) }
   return (
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
       {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}

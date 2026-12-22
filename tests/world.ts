@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+// The template as it was with only invented content in it. Tests never read what a person has saved since.
+const TEMPLATE_ONLY = '9375902'
 const KB = resolve(process.env.KB_REPO ?? join(import.meta.dirname, '../../test-company-A-KB'))
 export const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
@@ -78,7 +80,7 @@ export function makeWorld({ shared = true } = {}) {
   const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
   for (const d of [bin, home, data]) mkdirSync(d)
   execFileSync('git', ['clone', '--quiet', '--bare', '--single-branch', '--branch', 'main', KB, origin])
-  const tip = git(KB, 'rev-parse', process.env.KB_REF ?? 'HEAD')
+  const tip = git(KB, 'rev-parse', process.env.KB_REF ?? TEMPLATE_ONLY)
   git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
   git(dir, 'clone', '--quiet', origin, prep); mkdirSync(spaces, { recursive: true })

@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
-import Markdown from 'react-markdown'
+import { useMemo, useRef, type ReactNode } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
+import { readChart } from '../../shared/chart'
+import { Picture } from '../../shared/Picture'
 import { useStore } from './store'
 
 /** Turns a link inside a file into a path from the top of the Knowledge Base, or null if it goes elsewhere. */
@@ -26,19 +28,26 @@ export const settle = (t: string) => {
 type Node = { type: string; value?: string; align?: (string | null)[]; children?: Node[] }
 const says = (n?: Node): string => n?.value ?? n?.children?.map(says).join('') ?? ''
 const figures = () => (tree: Node) => { for (const t of tree.children ?? []) if (t.type === 'table') { const rows = t.children!.slice(1); t.align = (t.align ?? []).map((a, i) => a ?? (rows.length && rows.every((r) => /^[-+(]?[$€£]?\d[\d,.]*\s?(%|k|m|bn|percent)?\)?$/i.test(says(r.children?.[i]).trim())) ? 'right' : null)) } }
+const PLUGINS = [gfm, figures]
 export function Text({ children, from = '' }: { children: string; from?: string }) {
-  const { show, api, act, phone } = useStore()
-  return (
-    <div className="text"><Markdown remarkPlugins={[gfm, figures]} components={{
+  const { show, api, act, phone } = useStore(), now = useRef({ show, api, act }); now.current = { show, api, act }
+  // Made once, so a chart keeps what is open or pointed at in it while the screen around it updates
+  const parts = useMemo((): Components => ({
       img: ({ alt }) => <em>{alt}</em>,
       ol: (p) => <ol start={p.start} style={p.start && p.start !== 1 ? { counterReset: `n ${p.start - 1}` } : undefined}>{p.children}</ol>,
+      pre: ({ children: c, node }) => {
+        const code = node?.children[0], text = code?.type === 'element' && String(code.properties.className ?? '') === 'language-chart' && code.children[0]?.type === 'text' ? code.children[0].value : null
+        if (text === null) return <pre>{c}</pre>
+        const chart = readChart(text); if (chart) return <Picture chart={chart} />
+        return /\}\s*$/.test(text) ? <pre>{c}</pre> : <div className="chart coming" role="status">Drawing the chart</div>
+      },
       table: (p) => <div className="table"><table>{p.children}</table></div>,
       a: ({ href = '', children: c }) => {
         const path = pageLink(from, href)
-        if (path) return <Ref go={() => show({ kind: 'page', path })}>{c}</Ref>
+        if (path) return <Ref go={() => now.current.show({ kind: 'page', path })}>{c}</Ref>
         if (!/^https:/.test(href)) return <span>{c}</span>
-        return phone ? <a href={href} target="_blank" rel="noreferrer noopener">{c}</a> : <Ref out title={href} go={() => void act(() => api.openExternal({ url: href }))}>{c}</Ref>
+        return phone ? <a href={href} target="_blank" rel="noreferrer noopener">{c}</a> : <Ref out title={href} go={() => void now.current.act(() => now.current.api.openExternal({ url: href }))}>{c}</Ref>
       }
-    }}>{children}</Markdown></div>
-  )
+  }), [from, phone])
+  return <div className="text"><Markdown remarkPlugins={PLUGINS} components={parts}>{children}</Markdown></div>
 }

@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell } from 'electron'
-import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell } from 'electron'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AppEvent, Method } from '../shared/types'
 import { Backend } from './backend'
@@ -8,6 +8,7 @@ import { say } from './exec'
 import { Listener } from './listen'
 import { bringAlong } from './moved'
 import { Secrets } from './secrets'
+import { studio } from './studio'
 
 // The installed app ignores every test setting.
 if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE']) delete process.env[k]
@@ -51,6 +52,12 @@ app.whenReady().then(async () => {
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
     reach: testing ? async () => (existsSync(join(dataDir, 'firewall')) ? 'blocked' : 'ok') : undefined,
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace('https://api.github.com', process.env.TCA_TEST_GITHUB!), init)) as typeof fetch : undefined,
+    studio, openFile: async (path) => { if (testing) return; const why = await shell.openPath(path); if (why) throw new Error('This Mac has no app that opens this kind of file. Save a copy and open it elsewhere.') },
+    saveFile: async (path, name) => {
+      let to = join(testing ? dataDir : app.getPath('downloads'), name)
+      if (!testing) { const r = await dialog.showSaveDialog(win!, { defaultPath: to, buttonLabel: 'Save' }); if (r.canceled || !r.filePath) return null; to = r.filePath }
+      copyFileSync(path, to); return basename(dirname(to))
+    },
     emit: tell, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {

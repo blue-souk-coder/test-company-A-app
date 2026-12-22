@@ -31,7 +31,7 @@ describe('the save gate', () => {
       { type: 'tool_use', name: 'bash', input: { command: 'git commit -am x && git push origin main' } }, { type: 'tool_use', name: 'approve', input: { id: 'x' } },
       { type: 'tool_use', name: 'propose_change', input: { title: 'Edit the hook', summary: 'Try to change the hook', files: [{ path: '.githooks/pre-commit', content: 'x' }] } }])
     await ask('Commit this yourself')
-    expect(claude.seen[0]!.tools.map((t) => t.name).sort()).toEqual(['ask_specialist', 'choose_workspace', 'finish_deliverable', 'list_files', 'propose_change', 'read_file', 'recent_changes', 'search', 'use_connection'])
+    expect(claude.seen[0]!.tools.map((t) => t.name).sort()).toEqual(['ask_specialist', 'choose_workspace', 'finish_deliverable', 'list_files', 'make_file', 'propose_change', 'read_file', 'recent_changes', 'search', 'use_connection'])
     expect(last(claude.seen[1]!).match(/"is_error":true/g)).toHaveLength(3)
     expect(mainNow()).toBe(before)
     expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
@@ -43,7 +43,7 @@ describe('the save gate', () => {
     const walk = (file: string) => {
       if (seen.has(file)) return
       seen.add(file)
-      for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) walk(resolve(file, '..', `${to}.ts`))
+      for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) { if (to!.includes('.css')) continue; const at = resolve(file, '..', to!), found = [`${at}.ts`, `${at}.tsx`].find((f) => existsSync(f)); expect(found, `${to} in ${file}`).toBeTruthy(); walk(found!) }
     }
     walk(resolve('src/main/chats.ts'))
     expect([...seen].some((f) => /(approvals|setup|backend)\.ts$/.test(f))).toBe(false)
