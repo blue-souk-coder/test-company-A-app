@@ -10,7 +10,7 @@ const api = phoneClient((l) => { last = l; tell(l) })
 function Phone() {
   const [link, setLink] = useState<Link>(last), [round, setRound] = useState(0), [met, setMet] = useState(false)
   useEffect(() => { tell = (l) => { setLink(l); if (l === 'ready') { setMet(true); setRound((n) => n + 1) } }; tell(last) }, [])
-  if (link === 'unpaired' || !met) return <PhoneWaiting link={link} />
+  if (link === 'unpaired' || link === 'expired' || !met) return <PhoneWaiting link={link} />
   return <Provider key={met ? 'on' : 'off'} api={api} phone waiting={<PhoneWaiting link={link} />}><Again round={round} /><PhoneShell link={link} /></Provider>
 }
 /** After a dropped connection, ask for the current state again. */

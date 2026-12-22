@@ -93,7 +93,9 @@ export function makeWorld({ shared = true } = {}) {
     git(to, 'config', 'core.hooksPath', '.githooks')
     return to
   }
-  return { dir, origin, home, data, PATH, clone, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
+  /** Someone else saves a page, straight to the shared copy. */
+  const colleague = (path: string, content: string, title: string) => { const at = join(dir, 'colleague'); rmSync(at, { recursive: true, force: true }); git(dir, 'clone', '--quiet', origin, at); mkdirSync(join(at, path, '..'), { recursive: true }); writeFileSync(join(at, path), content); git(at, 'add', '-A'); git(at, '-c', 'user.name=Sam Reed', '-c', 'user.email=s@example.invalid', 'commit', '--quiet', '--no-verify', '-m', title); git(at, 'push', '--quiet', 'origin', 'HEAD:main') }
+  return { dir, origin, home, data, PATH, clone, colleague, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
 }
 export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
 

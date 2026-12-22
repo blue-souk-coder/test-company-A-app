@@ -39,7 +39,7 @@ export function Chat() {
       {workspace && tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>}
       {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
-      {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
+      {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
       {workspace && <Recent id={workspace.id} />}
       {!workspace && !phone && s.hasKey && !s.workspaces.some((w) => w.mine) && <button className="secondary invite" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={17} />Set up workspaces for your own work</button>}
@@ -89,12 +89,12 @@ function Work({ id }: { id: string }) {
   )
 }
 const STATUS = { ready: 'Ready for you to look over', saving: 'Saving', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Saved to the Knowledge Base', discarded: 'Set aside', stuck: 'Needs your attention' }
-export function Draft({ id }: { id: string }) {
+export function Draft({ id, back }: { id: string; back?: 'commit' }) {
   const { s, show } = useStore()
   const p = s.proposals.find((x) => x.id === id)
   if (!p) return <div className="looked">A draft you set aside</div>
   return (
-    <div className="card"><button className="card-top" onClick={() => show({ kind: 'review', id })}>
+    <div className="card"><button className="card-top" onClick={() => show({ kind: 'review', id, ...(back ? { back } : {}) })}>
       <span className={`paper ${p.status}`}><Icon name={p.status === 'saved' ? 'check' : 'edit'} size={20} /></span>
       <span className="grow"><strong>{p.title}</strong><small>{p.status === 'ready' && p.problems.length ? 'Still being fixed' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Look it over' : 'Open'}</span>
     </button></div>

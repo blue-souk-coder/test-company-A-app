@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { stringify } from 'yaml'
 import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { FACE, KINDS, STONES, SYMBOLS, type Api, type AppEvent, type AppState, type ChatView, type Method, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { FACE, KINDS, STONES, SYMBOLS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { advance, commitRequest, gather, newWork, type Marks } from './commit'
 import { Approvals } from './approvals'
 import { Connections } from './connections'
 import { Google } from './google'
@@ -31,6 +32,7 @@ const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.en
 const inputs: Partial<Record<Method, z.ZodType>> = {
   setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(STONES), symbol: z.enum(SYMBOLS), face: face.optional() }) }),
   update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }) }).partial().strict(),
+  commitCheck: z.object({ chat: id.nullable() }), commitBuild: z.object({ chat: id.nullable(), sources: z.array(z.string().min(1).max(100)).min(1).max(60), publicOk: z.boolean() }),
   chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }),
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }),
@@ -44,7 +46,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional() }),
-  phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove']), id: id.optional(), useAddress: z.boolean().optional() }),
+  phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
   openExternal: z.object({ url: z.string().max(2000) })
 }
 
@@ -64,25 +66,28 @@ export class Backend {
   private connections: Connections
   private team: Team
   private isPublic: boolean | null = null
+  private commits: JsonFile<{ marks: Marks; runs: { chat: string; left: number; failed: boolean }[] }>
+  private building: { chat: string; marks: Marks } | null = null
   private timers: NodeJS.Timeout[] = []
   private ran = new Set<string>()
   private brought = new Map<string, Brought>()
 
-  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: () => void; notify?: (from: string, text: string) => void; web?: typeof fetch; baseURL?: string; every?: number }) {
+  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: () => void; notify?: (from: string, text: string) => void; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
     this.devices = new JsonFile(join(o.dataDir, 'phones.json'), { on: false, list: [] as Device[] })
     this.mine = new JsonFile(join(o.dataDir, 'workspaces.json'), { list: [] as Workspace[] })
+    this.commits = new JsonFile(join(o.dataDir, 'commits.json'), { marks: { chats: {}, team: {} } as Marks, runs: [] as { chat: string; left: number; failed: boolean }[] })
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed)
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
     const token = async () => (await run('gh', ['auth', 'token'])).trim()
     this.connections = new Connections(o.dataDir, o.secrets, new Google(o.secrets, o.openExternal, o.web), token, changed, o.web)
     this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
-    this.chats = new Chats({ connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
+    this.chats = new Chats({ connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') this.built(e.chat); this.emit(e) }, baseURL: o.baseURL })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
-    this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed })
+    this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
   private emit(e: AppEvent) { this.o.emit(e); this.phone?.broadcast(e) }
   private set(p: Partial<Settings>) { Object.assign(this.settings.value, p); this.settings.save(); this.emit({ type: 'state' }) }
@@ -163,6 +168,51 @@ export class Backend {
     return c
   }
 
+  private work(current: string | null) {
+    const team = this.team.view()
+    return newWork({ chats: this.chats.list().filter((c) => Date.now() - Date.parse(c.updatedAt) < 15 * 86_400_000).map((c) => this.chats.view(c.id)), current, spaces: this.workspaces(), team, people: (login) => (login === team.me ? this.settings.value.name || login : team.people.find((p) => p.login === login)?.card.name ?? login), marks: this.commits.value.marks, skip: this.commits.value.runs.map((r) => r.chat), now: new Date() })
+  }
+  private async commitView(chat: string | null, arrived: CommitView['arrived'] = []): Promise<CommitView> {
+    const last = this.commits.value.runs.at(-1); let run: CommitView['run'] = null
+    if (last) try {
+      const c = this.chats.view(last.chat), text = (t: string) => c.items.flatMap((i) => (i.type === t && 'text' in i ? [i.text] : []))
+      const drafts = this.proposals.list().filter((p) => p.chatId === last.chat && p.status !== 'discarded').map((p) => p.id)
+      // An earlier commit stays on show until everything in it has been decided.
+      if (c.busy || last.failed || Date.now() - Date.parse(c.updatedAt) < 30 * 60_000 || this.proposals.list().some((p) => p.chatId === last.chat && ['ready', 'stuck'].includes(p.status))) run = { chat: last.chat, busy: c.busy, failed: last.failed, doing: text('activity').at(-1) ?? '', said: c.busy ? '' : (last.failed ? text('notice') : text('assistant')).at(-1) ?? '', drafts, left: last.left }
+    } catch { /* that chat is gone */ }
+    return { sync: this.sync, arrived, sources: this.work(chat).map(({ parts: _, ...s }) => s), run }
+  }
+  /** A real check, made now: everyone's latest first, then this person's work beside it. */
+  private async commitCheck(chat: string | null): Promise<CommitView> {
+    const root = this.root(), head = () => run('git', ['rev-parse', 'HEAD'], { cwd: root }).then((t) => t.trim(), () => ''), before = await head()
+    await Promise.all([this.refresh(), this.team.look().catch(() => {}), this.isPublic === null ? this.open_() : null])
+    const after = await head(), log = before && after && before !== after ? await run('git', ['log', `${before}..${after}`, '--first-parent', '--format=%s%x09%an', '-n', '20'], { cwd: root }).catch(() => '') : ''
+    return this.commitView(chat, log.split('\n').filter(Boolean).map((l) => { const [title = '', by = ''] = l.split('\t'); return { title, by } }))
+  }
+  private async commitBuild(chat: string | null, sources: string[], publicOk: boolean): Promise<CommitView> {
+    if (this.building) throw new Error('The last commit is still being built')
+    const chosen = this.work(chat).filter((f) => sources.includes(f.id))
+    if (!chosen.length) throw new Error('There is nothing new there')
+    // Other people's words need more care than this person's own.
+    if (chosen.some((f) => f.kind === 'team' || f.kind === 'private')) { const open = await this.open_(); this.emit({ type: 'state' }); if (open !== false && !publicOk) throw new Error(open ? 'Anyone on the internet can read this Knowledge Base. Confirm before using team messages.' : 'I could not check whether this Knowledge Base is private. Try again when you are online.') }
+    if (!(await this.refresh()).ok) throw new Error('I could not get the latest pages to compare with. Try again when you are online.')
+    if (this.building) throw new Error('The last commit is still being built')
+    const { text: work, marks, left } = gather(chosen), now = new Date()
+    const c = this.chats.send(null, null, commitRequest(work, this.settings.value.name), { title: `Commit, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: 'Reading your new work' })
+    this.building = { chat: c.id, marks }
+    this.commits.value.runs = [...this.commits.value.runs, { chat: c.id, left, failed: false }].slice(-200); this.commits.save()
+    return this.commitView(chat)
+  }
+  /** Work counts as committed only once its drafts are ready. If anything went wrong, all of it is still new. */
+  private built(c: ChatView) {
+    if (this.building?.chat !== c.id || c.busy) return
+    const { marks } = this.building, last = this.commits.value.runs.find((r) => r.chat === c.id); this.building = null
+    if (c.items.at(-1)?.type === 'assistant' && !this.stopped.delete(c.id)) this.commits.value.marks = advance(this.commits.value.marks, marks); else if (last) last.failed = true
+    this.commits.save()
+  }
+  private stopped = new Set<string>()
+  private counted() { try { return this.work(null).filter((f) => f.kind !== 'private').reduce((n, f) => n + f.count, 0) } catch { return 0 } }
+
   private runRoutine(r: Routine, now: Date): ChatView {
     const g = r === 'meetings' ? this.connections.list().find((c) => c.kind === 'google') : undefined, was = this.settings.value.routines[r]
     if (r === 'meetings' && !g) throw new Error('Connect Google Workspace first, under Connections')
@@ -189,7 +239,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), chats: this.chats.list(), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic }
+    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), chats: this.chats.list(), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   async handle(method: Method, params: unknown, where: 'mac' | 'phone'): Promise<unknown> {
@@ -223,6 +273,7 @@ export class Backend {
       },
       removeMine: (x) => { this.mine.value.list = this.mine.value.list.filter((w) => w.id !== x!.id); this.mine.save(); this.connections.forget(x!.id); this.emit({ type: 'state' }) },
       sync: () => this.refresh(),
+      commitCheck: (x) => this.commitCheck(x!.chat), commitBuild: (x) => this.commitBuild(x!.chat, x!.sources, x!.publicOk),
       chatOpen: (x) => this.chats.view(x!.id),
       chatSend: (x) => {
         const files = (where === 'mac' ? x!.files ?? [] : []).map((f) => { const b = this.brought.get(f); if (!b) throw new Error('Add that file again'); return b })
@@ -232,7 +283,7 @@ export class Backend {
       },
       attach: async (x) => { const b = await readFileWords(x!.name, x!.data); this.brought.set(b.id, b); if (this.brought.size > 20) this.brought.delete(this.brought.keys().next().value!); return { id: b.id, name: b.name } },
       routine: (x) => { const all = this.settings.value.routines; this.set({ routines: { ...all, [x!.id]: { ...all[x!.id], on: x!.on } } }); return x!.now ? this.runRoutine(x!.id, new Date()) : null },
-      chatStop: (x) => this.chats.stop(x!.id),
+      chatStop: (x) => { if (this.building?.chat === x!.id) this.stopped.add(x!.id); this.chats.stop(x!.id) },
       deliverable: (x) => this.chats.decide(x!.chat, x!.id, x!.keep),
       place: (x) => this.chats.place(x!.chat, x!.id, x!.workspace),
       fileSession: (x) => this.chats.fileWork(x!.chat, x!.picks),
@@ -287,6 +338,8 @@ export class Backend {
         if (x!.action === 'off') { this.phone.off(); setOn(false) }
         if (x!.action === 'remove' && x!.id) this.phone.remove(x!.id)
         if (x!.action === 'pair') { const info = await this.phone.pair(x!.useAddress); setOn(true); return info }
+        if (x!.action === 'firewall') this.phone.firewall()
+        if (x!.action === 'check') { const reach = this.phone.status().on ? await this.phone.reach() : undefined; return { ...this.phone.status(), reach } }
         return this.phone.status()
       },
       openExternal: (x) => { if (!/^https:\/\//.test(x!.url)) throw new Error('Only secure web links can be opened'); this.o.openExternal(x!.url) }

@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppState, ChatView, Client, StepLine, Workspace } from '../../shared/types'
 
-export type Panel = { kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'builder' | 'file' } | { kind: 'review'; id: string } | { kind: 'page'; path: string } | { kind: 'work'; id: string } | { kind: 'space'; id: string | null } | null
+export type SettingsPart = 'you' | 'looks' | 'spaces' | 'connections' | 'rhythm' | 'phone' | 'claude' | 'kb'
+export type Panel = { kind: 'past' | 'search' | 'waiting' | 'help' | 'builder' | 'file' | 'commit' } | { kind: 'settings'; at?: SettingsPart } | { kind: 'review'; id: string; back?: 'commit' } | { kind: 'page'; path: string } | { kind: 'work'; id: string } | { kind: 'space'; id: string | null } | null
 type Store = {
   api: Client; s: AppState; phone: boolean; workspace: Workspace | null; chat: ChatView | null; live: string; panel: Panel; toast: string | null; steps: StepLine[]; code: string | null
   tour: boolean; setTour(on: boolean): void; show(p: Panel): void; go(workspace: string | null): void; open(id: string): void; fresh(): void; send(text: string, files?: string[]): Promise<boolean>; act<T>(job: () => Promise<T>): Promise<T | undefined>; clearSteps(): void; setChat(c: ChatView): void

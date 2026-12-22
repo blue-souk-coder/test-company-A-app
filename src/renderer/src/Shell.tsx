@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bubbles } from './Bubbles'
 import { Chat, Composer } from './Chat'
+import { CommitButton } from './Commit'
 import { Icon, IconButton } from './Icon'
 import { Intro } from './Intro'
 import { Landing, landing } from './Launch'
@@ -42,7 +43,7 @@ export function Shell() {
   if (!set.introSeen) return <Intro setup={!set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <Setup />
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
-  const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
+  const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
   return (
     <div className={`shell${names ? ' names' : ''}${arriving ? ' landing' : ''}`}>
       <nav aria-label="Chief of Staff and workspaces"><div className="drag tall" />
@@ -53,7 +54,7 @@ export function Shell() {
           <div className="grip" role="separator" aria-orientation="horizontal" aria-label="Menu height" aria-valuenow={Math.round(rail.part * 100)} aria-valuemin={0} aria-valuemax={100} tabIndex={0} title="Drag to resize. Double-click to fold or open." {...rail.grip}><i /></div>
         </div>
       </nav>
-      <main className="page"><header className="drag bar"><span>{chat ? workspace?.name ?? 'Chief of Staff' : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}{!!chat?.items.some((i) => i.type === 'deliverable') && <button className="new" onClick={() => show({ kind: 'file' })}><Icon name="file" size={17} />File this session</button>}<IconButton tour="team" name="chat" label="Team chat" count={unread} on={!!talk} onClick={() => setTalk(talk ? null : {})} /></div></header>
+      <main className="page"><header className="drag bar"><span>{chat ? workspace?.name ?? 'Chief of Staff' : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}{!!chat?.items.some((i) => i.type === 'deliverable') && <button className="new" onClick={() => show({ kind: 'file' })}><Icon name="file" size={17} />File this session</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} /><IconButton tour="team" name="chat" label="Team chat" count={unread} on={!!talk} onClick={() => setTalk(talk ? null : {})} /></div></header>
         {s.problem && <div className="notice top">{s.problem}</div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
         <Chat /><Gathered /><Composer draft={draft} setDraft={setDraft} /></main>
       {talk ? <TeamChat team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}

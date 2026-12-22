@@ -6,6 +6,7 @@ import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
 import { lookFor, Seal } from './Seal'
 import { Builder } from './Builder'
+import { Commit } from './Commit'
 import { FileSession } from './File'
 import { Help } from './Tour'
 import { useStore } from './store'
@@ -14,7 +15,7 @@ import { Text } from './Text'
 export const FOLDER: Record<string, string> = { strategy: 'Strategy', governance: 'Governance', business: 'Business', finance: 'Finance', product: 'Product', market: 'Market', operations: 'Operations', people: 'People', legal: 'Legal', brand: 'Brand', data: 'Data', security: 'Security', meetings: 'Meetings', docs: 'Guides', archive: 'Archive', '.claude': 'Workspaces' }
 export const place = (path: string) => (path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main page')
 
-export function Sheet({ title, children, foot, wide }: { title: string; children: ReactNode; foot?: ReactNode; wide?: boolean }) {
+export function Sheet({ title, children, foot, wide, className = '' }: { title: string; children: ReactNode; foot?: ReactNode; wide?: boolean; className?: string }) {
   const { show } = useStore(), ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
@@ -23,7 +24,7 @@ export function Sheet({ title, children, foot, wide }: { title: string; children
     addEventListener('keydown', esc)
     return () => { removeEventListener('keydown', esc); before?.focus?.() }
   }, [show])
-  return <section ref={ref} tabIndex={-1} className={wide ? 'sheet wide' : 'sheet'} role="dialog" aria-label={title}><header><h2>{title}</h2><IconButton name="close" label="Close" onClick={() => show(null)} /></header><div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</section>
+  return <section ref={ref} tabIndex={-1} className={`sheet${wide ? ' wide' : ''} ${className}`} role="dialog" aria-label={title}><header><h2>{title}</h2><IconButton name="close" label="Close" onClick={() => show(null)} /></header><div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</section>
 }
 
 export function Panels({ change }: { change: (t: string) => void }) {
@@ -33,12 +34,13 @@ export function Panels({ change }: { change: (t: string) => void }) {
     case 'past': return <Past />
     case 'search': return <Search />
     case 'waiting': return <Waiting />
-    case 'settings': return <Settings />
+    case 'settings': return <Settings at={panel.at} />
     case 'help': return <Help onTour={() => { show(null); setTour(true) }} />
     case 'builder': return <Sheet wide title="New workspaces"><Builder onDone={() => show(null)} /></Sheet>
     case 'file': return <FileSession />
+    case 'commit': return <Commit />
     case 'space': return <SpaceEditor key={panel.id} id={panel.id} />
-    case 'review': return <Review key={panel.id} id={panel.id} change={change} />
+    case 'review': return <Review key={panel.id} id={panel.id} back={panel.back} change={change} />
     case 'page': return <Page key={panel.path} path={panel.path} />
     case 'work': { const d = chat?.items.flatMap((i) => (i.type === 'deliverable' && i.deliverable.id === panel.id ? [i.deliverable] : []))[0]; return d ? <Sheet title={d.title}><Text>{d.body}</Text></Sheet> : null }
   }
@@ -71,19 +73,20 @@ function changes(diff: string, path: string) {
   const part = diff.split(/^diff --git /m).find((d) => d.includes(` b/${path}\n`)) ?? ''
   return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim() }))
 }
-function Review({ id, change }: { id: string; change: (t: string) => void }) {
+function Review({ id, back, change }: { id: string; back?: 'commit'; change: (t: string) => void }) {
   const { s, api, act, show, phone, open, chat } = useStore()
   const p = s.proposals.find((x) => x.id === id)
   const [both, setBoth] = useState(false), [sure, setSure] = useState(false), [busy, setBusy] = useState(false)
   useEffect(() => setSure(false), [p?.hash])
   if (!p) return null
   const open_ = ['ready', 'stuck'].includes(p.status), blocked = p.problems.length > 0 || (p.rules && !both) || busy
-  const approve = async () => { if (phone && !sure) return setSure(true); setBusy(true); await act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })); setBusy(false); setSure(false) }
+  const approve = async () => { if (phone && !sure) return setSure(true); setBusy(true); const done = await act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })); if (done && back) return show({ kind: back }); setBusy(false); setSure(false) }
   return (
     <Sheet wide title={open_ ? 'Look it over' : p.title} foot={open_ ? <>
-      <button className="quiet" disabled={busy} onClick={() => void act(async () => { await api.discard({ id }); show(null) })}>Set aside</button>
+      <button className="quiet" disabled={busy} onClick={() => void act(async () => { await api.discard({ id }); show(back ? { kind: back } : null) })}>Set aside</button>
       {p.chatId && <button className="secondary" disabled={busy} onClick={() => { if (chat?.id !== p.chatId) open(p.chatId!); else show(null); change(`In "${p.title}", please change `) }}>Change something</button>}
       <button className="primary" disabled={blocked} onClick={() => void approve()}>{busy ? 'Saving' : phone && sure ? 'Yes, save it' : 'Approve and save'}</button></> : undefined}>
+      {back && <button className="source" onClick={() => show({ kind: back })}>Back to your commits</button>}
       {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
       {p.note && <div className="notice">{p.note}</div>}
       {!!p.problems.length && <div className="notice"><strong>Not ready yet</strong><ul>{p.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}

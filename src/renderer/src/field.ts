@@ -24,13 +24,41 @@ const HOME = memo(() => {
   return { ...g, high, step }
 })
 
-/** Chladni figures. Sand on a sounding plate gathers wherever the plate stands still, so each grain slides to the nearest place this is zero. */
-const waves = (n: number, k: number, x: number, y: number) => { let h = 0; for (let q = 0; q < n; q++) { const a = Math.PI * q / n; h += Math.cos(k * (x * Math.cos(a) + y * Math.sin(a))) } return h }
-const PLATES: ((x: number, y: number, r: number, v: number) => number)[] = [
-  (x, y) => Math.cos(5 * Math.PI * x * 0.72) * Math.cos(2 * Math.PI * y * 0.72) - Math.cos(2 * Math.PI * x * 0.72) * Math.cos(5 * Math.PI * y * 0.72),
-  (x, y) => waves(4, 13.4, x, y) - 0.35,
-  (x, y, r) => waves(6, 17.6, x, y) - 0.45 + 0.7 * Math.cos(9 * r)
-]
+/** Where the three desks sit, and where their work meets. */
+export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number } => (tall ? { desks: [[-0.7, 0.2], [0, -1.12], [0.7, 0.2]], r: 0.34, hub: [0, -0.3], core: 0.17 } : { desks: [[-0.84, -0.12], [0, -0.44], [0.84, -0.12]], r: 0.175, hub: [0, 0.1], core: 0.095 })
+/** A point on the line from one desk (0) to the middle (1). */
+export function joins(tall: boolean, k: number, f: number): readonly [number, number] {
+  const { desks, r, hub, core } = MERGE(tall), [x, y] = desks[k]!, dx = hub[0] - x, dy = hub[1] - y, d = Math.hypot(dx, dy), v = (r * 1.2 + (d - r * 1.2 - core * 1.6) * f) / d, bow = Math.sin(v * Math.PI) * d * 0.16 * (k === 1 ? 0 : k ? -1 : 1)
+  return [x + dx * v - dy / d * bow, y + dy * v + dx / d * bow]
+}
+/** A landscape in two forms: its fine contour lines, and sand that has settled over them. Nothing settles where there are words. */
+type Clear = [x: number, y: number, rx: number, ry: number]
+function terrain(peaks: Peak[], rough: number, box: [number, number, number, number], clear: Clear[]) {
+  const open = (x: number, y: number) => clear.reduce((k, [cx, cy, rx, ry]) => Math.min(k, ease((Math.hypot((x - cx) / rx, (y - cy) / ry) - 0.86) / 0.3)), 1) * ease((box[3] - y) / 0.42)
+  const lines = memo((): Lines => contours(land(peaks, rough), box, 0.032, Array.from({ length: 9 }, (_, i) => 0.1 + 0.095 * i)))
+  const sand = memo(() => {
+    const g = blank(), all: number[][] = []; let total = 0
+    for (const l of lines()) for (const r of l.runs) for (let i = 2; i < r.length; i += 2) { const d = Math.hypot(r[i]! - r[i - 2]!, r[i + 1]! - r[i - 1]!), w = d * open(r[i]!, r[i + 1]!); if (w > 0) { total += w; all.push([r[i - 2]!, r[i - 1]!, r[i]!, r[i + 1]!, total]) } }
+    let k = 0
+    for (let n = 0; n < COUNT; n++) {
+      const want = (n + rand(n, 71)) / COUNT * total; while (k < all.length - 1 && all[k]![4]! < want) k++
+      const [ax, ay, bx, by] = all[k] as [number, number, number, number], f = rand(n, 72), a = Math.atan2(by - ay, bx - ax), wide = rand(n, 73) > 0.8 ? 0.075 : 0.014, off = (rand(n, 74) + rand(n, 75) + rand(n, 76) - 1.5) * wide
+      g.x[n] = ax + (bx - ax) * f - Math.sin(a) * off; g.y[n] = ay + (by - ay) * f + Math.cos(a) * off; g.a[n] = a
+    }
+    // Shuffled, so the sand arrives from everywhere at once rather than line by line
+    for (let n = COUNT - 1; n > 0; n--) { const m = Math.floor(rand(n, 77) * (n + 1)); for (const v of [g.x, g.y, g.a]) { const q = v[n]!; v[n] = v[m]!; v[m] = q } }
+    return g
+  })
+  return { lines, sand }
+}
+/** A valley at sunrise, with room in it for the morning's brief. Wide, then tall. */
+export const VALLEY = [
+  terrain([{ x: -1.12, y: -0.36, h: 0.95, r: 0.36 }, { x: -0.86, y: 0.3, h: 0.62, r: 0.27 }, { x: -1.6, y: 0.2, h: 0.7, r: 0.32 }, { x: 1.06, y: -0.3, h: 0.8, r: 0.31 }, { x: 0.94, y: 0.27, h: 0.72, r: 0.28 }, { x: 1.62, y: 0.02, h: 0.9, r: 0.36 }], 0.8, [-2.4, -0.9, 2.4, 0.62], [[0, -0.14, 0.58, 0.5]]),
+  terrain([{ x: -0.62, y: -1.12, h: 0.9, r: 0.38 }, { x: 0.56, y: -1.2, h: 0.7, r: 0.34 }, { x: 0.05, y: 0.86, h: 0.62, r: 0.3 }, { x: -0.78, y: 0.92, h: 0.8, r: 0.32 }, { x: 0.82, y: 0.84, h: 0.75, r: 0.32 }], 0.8, [-1.5, -1.9, 1.5, 1.24], [[0, -0.12, 1.1, 0.7]])
+] as const
+/** One landscape with a rise for each desk, and one in the middle where their work meets. */
+export const DESKLAND = [false, true].map((tall) => { const { desks, r, hub, core } = MERGE(tall); return terrain([...desks.map(([x, y], k): Peak => ({ x, y, h: 0.92 - k * 0.05, r: r * 1.75 })), { x: hub[0], y: hub[1], h: 0.8, r: core * 2.5 }], 0.7, tall ? [-1.5, -1.9, 1.5, 1.2] : [-2.4, -0.95, 2.4, 0.6], [...desks.map(([x, y]): Clear => [x, y, r * 0.98, r * 0.98]), [hub[0], hub[1], core * 1.25, core * 1.25]]) })
+
 /** The finished figure, after a real plate: four rings, a diamond that opens toward the edges, a small mark in the middle, and nothing else. Each run is one line of sand. */
 const SIZE = 0.78, KNOT = 0.72 - 0.265 * Math.SQRT1_2, ARM = [[0.215, -1.04], [0.185, -0.85], [0.115, -0.68], [0.095, -0.565], [0.155, -0.44], [0.292, -0.292], [0.44, -0.155], [0.565, -0.095], [0.68, -0.115], [0.85, -0.185], [1.04, -0.215]]
 export const FIGURE = memo((): number[][] => {
@@ -62,27 +90,13 @@ export const KNOTS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) =
 export const PLACES = [['Strategy', 0, 0], ['Finance', -OUT, -OUT], ['Product', OUT, -OUT], ['Clients', -OUT, OUT], ['Decisions', OUT, OUT]].map(([name, x, y]) => ({ name: name as string, x: Number(x), y: Number(y) }))
 /** The finished figure is tuned, not switched on. Each of these later pulses brings the lines closer to where they belong. */
 export const TUNE = [1.7, 3.4]
-const settle = (f: (typeof PLATES)[number], fold: number): Grains => {
-  const g = blank(), at = (x: number, y: number) => f(x, y, Math.hypot(x, y), Math.atan2(y, x))
-  for (let i = 0; i < COUNT; i++) {
-    if (i % 6 === 0) { // Rings that carry the note out past the plate
-      const v = rand(i, 31) * Math.PI * 2, ring = Math.floor(rand(i, 32) ** 0.8 * 9), w = (q: number) => 1.13 + ring * 0.17 + 0.035 * (1 + ring * 0.3) * Math.cos(fold * q + ring), r = w(v), s = (w(v + 0.01) - w(v - 0.01)) / 0.02
-      g.x[i] = Math.cos(v) * r; g.y[i] = Math.sin(v) * r; g.a[i] = Math.atan2(s * Math.sin(v) + r * Math.cos(v), s * Math.cos(v) - r * Math.sin(v)); continue
-    }
-    const v = rand(i, 33) * Math.PI * 2, far = Math.sqrt(rand(i, 34)); let x = Math.cos(v) * far, y = Math.sin(v) * far, gx = 1, gy = 0; const e = 0.002
-    for (let k = 0; k < 18; k++) { const h = at(x, y); gx = (at(x + e, y) - at(x - e, y)) / (2 * e); gy = (at(x, y + e) - at(x, y - e)) / (2 * e); const q = h / (gx * gx + gy * gy + 1.5), m = Math.min(1, 0.05 / (Math.abs(q) * Math.hypot(gx, gy) + 1e-6)); x -= gx * q * m; y -= gy * q * m; const r = Math.hypot(x, y); if (r > 1) { x /= r; y /= r; gx = x; gy = y } if (Math.abs(h) < 0.004) break }
-    // Sand lies in a soft drift along each line, thick in the middle, with a few grains astray
-    const drift = (rand(i, 35) + rand(i, 36) + rand(i, 37) - 1.5) * (rand(i, 38) > 0.9 ? 0.07 : 0.017), n = Math.hypot(gx, gy) || 1; g.x[i] = x + gx / n * drift; g.y[i] = y + gy / n * drift; g.a[i] = Math.atan2(gy, gx) + Math.PI / 2 + (rand(i, 39) - 0.5) * 0.5
-  }
-  return g
-}
-const FIGURES = [memo(() => settle(PLATES[0]!, 4)), memo(() => settle(PLATES[1]!, 8)), memo(() => settle(PLATES[2]!, 6)), SAND]
 export const LOGO = 1.12
 const SEATS = memo(() => { const c = document.createElement('canvas').getContext('2d')!, { page, door } = MARK(), g = blank(); let n = 0; for (let k = 0; n < COUNT && k < 60000; k++) { const x = 230 + rand(k, 21) * 564, y = 240 + rand(k, 22) * 540; if (c.isPointInPath(page, x > 512 ? 1024 - x : x, y) || c.isPointInPath(door, x, y)) { g.x[n] = (x - 512) / 1024 * LOGO; g.y[n] = (y - 512) / 1024 * LOGO - 0.03; g.a[n] = 0.9; n++ } } return g })
+const tallNow = () => (innerHeight > innerWidth ? 1 : 0)
 /** Works the patterns out one at a time while nothing else is moving. */
-export const warm = (soon = 300) => [HOME, SEATS, ...FIGURES, FIGURE].forEach((f, i) => setTimeout(f, soon + i * 260))
+export const warm = (soon = 300) => [HOME, SEATS, SAND, FIGURE, VALLEY[tallNow()]!.sand, DESKLAND[tallNow()]!.sand].forEach((f, i) => setTimeout(f, soon + i * 260))
 
-export type Shape = 'torn' | 'world' | 'figure0' | 'figure1' | 'figure2' | 'figure3' | 'rough0' | 'forming' | 'logo' | 'home'
+export type Shape = 'torn' | 'world' | 'figure' | 'forming' | 'logo' | 'home' | 'dawn' | 'merge'
 /** `quick` makes a pulse pass faster than usual. */
 export type Move = { at: number; to: Shape; quick?: number }
 /** `order` is how far a forming figure has come, from 0 to 1. */
@@ -101,10 +115,16 @@ function find(shape: Shape, i: number, v: View, age: number, place: (lon: number
     return
   }
   if (shape === 'world') { const w = world(), d = w[Math.floor(rand(i, 11) * w.length)]!, [x, y] = place(d.lon, d.lat); spot.x = x; spot.y = y; spot.a = 0; spot.l = 0.0002; return }
-  if (shape === 'home') { const h = HOME(), z = v.tall ? 0.92 : 1; spot.x = h.x[i]! * z; spot.y = h.y[i]! * z; spot.a = h.a[i]!; spot.l = 0.0052 * z; return }
+  if (shape === 'home') { const h = HOME(), z = v.tall ? 0.92 : 1, off = (rand(i, 74) + rand(i, 75) + rand(i, 76) - 1.5) * (rand(i, 73) > 0.8 ? 0.07 : 0.015), drift = 0.004 * (1 + 3 * rand(i, 5)), a = h.a[i]!; spot.x = (h.x[i]! - Math.sin(a) * off + drift * Math.sin(t * 0.5 + h.y[i]! * 5 + i)) * z; spot.y = (h.y[i]! + Math.cos(a) * off + drift * 0.6 * Math.cos(t * 0.4 + h.x[i]! * 4 + i * 1.7)) * z; spot.a = a + 0.7 * (rand(i, 66) - 0.5); spot.l = grain(i); return }
+  // Sand over a landscape: it lies along the contours, loosely, and a little of it is always drifting
+  if (shape === 'dawn' || shape === 'merge') {
+    const tall = v.tall ? 1 : 0; spot.l = grain(i)
+    if (shape === 'merge' && rand(i, 61) > 0.86) { const k = Math.floor(rand(i, 67) * 3), f = rand(i, 68), [x, y] = joins(v.tall, k, f), [X, Y] = joins(v.tall, k, f + 0.01), stray = (rand(i, 63) + rand(i, 64) - 1) * 0.014; spot.a = Math.atan2(Y - y, X - x); spot.x = x - Math.sin(spot.a) * stray; spot.y = y + Math.cos(spot.a) * stray; return }
+    const g = (shape === 'dawn' ? VALLEY : DESKLAND)[tall]!.sand(), drift = 0.004 * (1 + 3 * rand(i, 5)); spot.x = g.x[i]! + drift * Math.sin(t * 0.5 + g.y[i]! * 5 + i); spot.y = g.y[i]! + drift * 0.6 * Math.cos(t * 0.4 + g.x[i]! * 4 + i * 1.7); spot.a = g.a[i]! + 0.7 * (rand(i, 66) - 0.5); return
+  }
   if (shape === 'logo') { const g = SEATS(); spot.x = g.x[i]!; spot.y = g.y[i]!; spot.a = g.a[i]!; spot.l = 0.006; return }
-  const forming = shape === 'forming', g = FIGURES[forming ? 3 : Number(shape.at(-1))]!(), last = forming || shape === 'figure3', z = (forming ? WIDE(v.tall) : last ? BESIDE(v.tall) : v.tall ? 1 : 0.6) * (1 + 0.006 * Math.sin(t * 1.7)), hum = 0.0022 * Math.sin(t * 9 + i * 2.4)
-  const off = shape === 'rough0' ? 0.075 : forming ? 0.2 * (1 - (v.order ?? 1)) ** 1.15 : last ? 0.05 - 0.032 * ease((age - TUNE[0]!) / 1.2) - 0.018 * ease((age - TUNE[1]!) / 1.2) : 0, lean = shape === 'rough0' ? 0.22 : last ? off * 2 : 0, x = g.x[i]! * (1 + off * 0.5 * Math.sin(3 * i)), y = g.y[i]!, cos = Math.cos(lean), sin = Math.sin(lean)
+  const forming = shape === 'forming', g = SAND(), z = (forming ? WIDE(v.tall) : BESIDE(v.tall)) * (1 + 0.006 * Math.sin(t * 1.7)), hum = 0.0022 * Math.sin(t * 9 + i * 2.4)
+  const off = forming ? 0.2 * (1 - (v.order ?? 1)) ** 1.15 : 0.05 - 0.032 * ease((age - TUNE[0]!) / 1.2) - 0.018 * ease((age - TUNE[1]!) / 1.2), lean = off * 2, x = g.x[i]! * (1 + off * 0.5 * Math.sin(3 * i)), y = g.y[i]!, cos = Math.cos(lean), sin = Math.sin(lean)
   spot.x = (x * cos - y * sin) * z + hum + off * Math.sin(t * (0.5 + rand(i, 5)) + i); spot.y = (x * sin + y * cos) * z - 0.03 + hum * Math.cos(i) + off * Math.cos(t * (0.5 + rand(i, 6)) + i * 1.7); spot.a = g.a[i]! + lean + off * 14 * (rand(i, 10) - 0.5); spot.l = grain(i)
 }
 const between = (a: number, b: number, k: number) => { let d = (b - a) % Math.PI; if (d > Math.PI / 2) d -= Math.PI; if (d < -Math.PI / 2) d += Math.PI; return a + d * k }
@@ -118,7 +138,7 @@ export function swarm(v: View, moves: Move[], alpha: number, place: (lon: number
     find(to.to, i, v, since, place); let { x, y, a, l } = spot, k = 1
     if (moving) { const X = x, Y = y, A = a, L = l; find(from.to, i, v, t - from.at, place); const d = Math.min(2.2, Math.hypot(spot.x, spot.y)); k = ease((since - d * 0.4 - rand(i, 7) * 0.22) / 1.25); const kick = Math.sin(k * Math.PI), bend = kick * 0.2 * (rand(i, 8) - 0.5); x = spot.x + (X - spot.x) * k - (Y - spot.y) * bend; y = spot.y + (Y - spot.y) * k + (X - spot.x) * bend; if (d > 0.01) { x += spot.x / d * kick * 0.05; y += spot.y / d * kick * 0.05 } a = between(spot.a, A, k); l = spot.l + (L - spot.l) * k + kick * 0.005 }
     if (hole) { const d = Math.hypot(x, y + 0.03); if (d < hole) { const z = (hole + d * 0.05) / (d + 1e-4); x *= z; y = (y + 0.03) * z - 0.03 } }
-    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = moving && k > 0.03 && k < 0.8 ? hot : to.to === 'home' ? high[i] ? hot : cool : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to.startsWith('figure') || to.to === 'forming') ? faint : i % 3 ? pale : cool
+    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = moving && k > 0.03 && k < 0.8 ? hot : to.to === 'home' ? high[i] ? hot : cool  : to.to === 'merge' && rand(i, 61) > 0.86 ? hot : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to === 'figure' || to.to === 'forming') ? faint : i % 3 ? pale : cool
     p.moveTo(x - dx, y - dy); p.lineTo(x + dx, y + dy)
   }
   c.lineCap = 'round'; const fine = Math.max(1, u / 500) / u
@@ -131,15 +151,3 @@ export function pulse({ c, u }: View, since: number, a: number, x = 0, y = -0.03
   for (let k = 0; k < 4; k++) { const v = since - k * 0.13; if (v < 0) continue; const R = 0.1 + v / 0.42 * 1.02, fade = a * (0.7 - k * 0.15) * (1 - clamp(v / 1.6)) ** 1.4; if (fade < 0.006) continue; c.strokeStyle = `rgba(${k ? BLUE : GOLD},${fade})`; c.lineWidth = (k ? 0.9 : 1.5) / u; c.beginPath(); for (let q = 0; q <= 120; q++) { const w = q / 120 * Math.PI * 2, r = R * (1 + 0.03 * Math.cos(fold * w + v * 2)); if (q) c.lineTo(x + Math.cos(w) * r, y + Math.sin(w) * r); else c.moveTo(x + r, y) } c.stroke() }
 }
 
-/** The same sand around one person, during setup. At 0 they are noise. At 1 they rest on petalled rings. */
-const HALO = 1500
-export function aura(v: View, x0: number, y0: number, r: number, order: number, alpha: number) {
-  const { c, u, t } = v, bands = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], lit = new Path2D()
-  for (let i = 0; i < HALO; i++) {
-    const ring = Math.floor(rand(i, 41) ** 0.75 * 9), a = rand(i, 42) * Math.PI * 2, far = ring / 9, fold = ring % 2 ? 12 : 6, wave = (0.02 + 0.075 * far) * Math.cos(fold * a + (ring % 4 > 1 ? Math.PI : 0)), R = r * (1.46 + ring * 0.29) * (1 + wave), px = Math.cos(a) * R, py = Math.sin(a) * R
-    if (py > r * 1.2 && rand(i, 43) < (py / r - 1.2) * 1.7) continue
-    const k = ease(order * 1.5 - rand(i, 44) * 0.5), w = 1 - k, wild = r * 0.62 * w, X = x0 + px * (1 + 0.3 * w) + wild * Math.sin(t * (0.25 + 0.35 * rand(i, 45)) + i), Y = y0 + py + wild * 0.7 * Math.cos(t * (0.25 + 0.35 * rand(i, 46)) + i * 1.3), lean = a + Math.PI / 2 - Math.atan(-(0.02 + 0.075 * far) * fold * Math.sin(fold * a + (ring % 4 > 1 ? Math.PI : 0))) + w * (rand(i, 47) * 6 + t * 0.25), l = grain(i), dx = Math.cos(lean) * l / 2, dy = Math.sin(lean) * l / 2, p = k > 0.9 && i % 5 === 0 ? lit : bands[Math.min(3, Math.floor(far * 4))]!
-    p.moveTo(X - dx, Y - dy); p.lineTo(X + dx, Y + dy)
-  }
-  c.lineCap = 'round'; c.lineWidth = 1.4 * Math.max(1, u / 500) / u; bands.forEach((p, i) => { c.strokeStyle = `rgba(${BLUE},${alpha * (0.78 - i * 0.15)})`; c.stroke(p) }); c.strokeStyle = `rgba(${GOLD},${alpha * 0.5})`; c.stroke(lit); c.lineCap = 'butt'
-}

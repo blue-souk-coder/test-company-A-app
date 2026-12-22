@@ -11,6 +11,7 @@ const STEPS: Step[] = [
   { at: 'spaces', title: 'Your workspaces', body: 'One for each kind of work, already set up for you. Step into one when you know what you are working on.' },
   { at: 'composer', title: 'Say it in your own words', body: 'Write the way you would to a colleague. Answers link to the pages they came from, so you can check anything important.', show: <div className="says" aria-hidden="true"><span>What did we decide about pricing?</span><span>Write a one-page summary for the team.</span></div> },
   { at: 'waiting', title: 'Nothing is saved without you', body: 'Finished work waits here. Read it, then approve it. Only then does your team see it.', show: <Sample icon="edit" title="Keep the November cost report" note="Ready for you to look over" /> },
+  { at: 'commit', title: 'Give and get, any time', body: 'Everyone shares one Knowledge Base. The Commit button keeps you and it in step.', show: <div className="ways" aria-hidden="true"><div><Icon name="down" size={17} /><span><strong>Want the newest?</strong><small>Choose Get the latest. It brings in what your team has saved.</small></span></div><div className="up"><Icon name="down" size={17} /><span><strong>Want to share yours?</strong><small>Choose Build commits. Read each page, approve it, and everyone has it.</small></span></div></div>, mac: true },
   { at: 'team', title: 'Your team is one click away', body: 'Your latest chats rest in this corner. Open all chats to reach everyone.', mac: true },
   { title: 'That is all you need', body: 'Settings makes it yours, and Help answers the rest. Try your first question.' }
 ]
@@ -49,7 +50,7 @@ export function Tour({ onDone, offer }: { onDone: () => void; offer?: boolean })
     else { left = fit(hole.left + hole.width / 2 - size.w / 2, W - size.w); top = hole.top > H / 2 ? hole.top - size.h - gap : hole.bottom + gap }
   }
   if (asking) return <div className="tour asking" role="dialog" aria-modal="true" aria-label="Tour"><div className="spot none" />
-    <div ref={card} tabIndex={-1} className="tour-card offer-tour"><Seal look={lookFor(s.settings.looks, null)} size={84} /><h2>Shall I show you around?</h2><p>{phone ? 'Five' : 'Six'} quick stops, under a minute. Or start now, and find the tour in Help whenever you like.</p><div className="actions"><button className="secondary" onClick={onDone}>Start working</button><button className="primary" onClick={() => setN(0)}>Show me around</button></div></div></div>
+    <div ref={card} tabIndex={-1} className="tour-card offer-tour"><Seal look={lookFor(s.settings.looks, null)} size={84} /><h2>Shall I show you around?</h2><p>{phone ? 'Five' : 'Seven'} quick stops, under a minute. Or start now, and find the tour in Help whenever you like.</p><div className="actions"><button className="secondary" onClick={onDone}>Start working</button><button className="primary" onClick={() => setN(0)}>Show me around</button></div></div></div>
   return <div className="tour" role="dialog" aria-modal="true" aria-label="Tour">
     <div className={hole ? 'spot' : 'spot none'} style={hole ? ring(hole) : undefined} />
     <div ref={card} tabIndex={-1} className="tour-card" style={{ left, top }}><div key={n} className="tour-in"><p className="meta" aria-live="polite">{n + 1} of {steps.length}</p><h2>{step.title}</h2><p>{step.body}</p>{step.show}
@@ -62,7 +63,8 @@ export function Tour({ onDone, offer }: { onDone: () => void; offer?: boolean })
 const TOPICS: [string, string][] = [
   ['What should I ask first?', 'Try "What is in our Knowledge Base?" or describe something you need written. Say who it is for and how long it should be.'],
   ['How do I save something?', 'Say "keep this" in the chat, or choose Yes, draft it under a finished document. Read the draft, then choose Approve and save.'],
-  ['How soon do I see what others save?', 'Within about a minute, while the app is open. What you approve goes out right away. If you are offline, it is sent when you are back.'],
+  ['What does Commit do?', 'It works both ways. Get the latest brings in what your team has saved. Build commits looks through your recent chats, finished documents and team chat, compares them with the Knowledge Base, and drafts what is new. You read each draft and approve the ones you want. Private chats are left out unless you choose them.'],
+  ['How soon do I see what others save?', 'Within about a minute, while the app is open. To check right now, choose Commit, then Get the latest. What you approve goes out right away. If you are offline, it is sent when you are back.'],
   ['What is the daily brief?', 'Each morning at 7 your Chief of Staff writes up yesterday: highlights, what is urgent, what is ahead, what you may be missing, and ideas for the day. Your Mac needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.'],
   ['Can I bring in a PDF or Word file?', 'Yes. Choose the paper clip beside the message box, or drop the file there. Then say what you want done with it. The words are read and the original stays where it is.'],
   ['Can I use work from another AI tool?', 'Yes. Paste it in and say "keep this". It is checked, put in the right place, and waits for your approval.'],
@@ -76,7 +78,7 @@ const TOPICS: [string, string][] = [
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved pages are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]
-const WORDS: [string, string][] = [['Knowledge Base', 'All the pages your company has agreed to keep.'], ['Chief of Staff', 'The AI assistant you talk to. It reads the Knowledge Base before it answers.'], ['Workspace', 'A place for one kind of work, with its own rules.'], ['Draft', 'A page that has been written but not saved.'], ['Approve', 'Your yes. It saves the draft for everyone.'], ['GitHub', 'The service where the pages are stored, with every earlier version.']]
+const WORDS: [string, string][] = [['Knowledge Base', 'All the pages your company has agreed to keep.'], ['Chief of Staff', 'The AI assistant you talk to. It reads the Knowledge Base before it answers.'], ['Workspace', 'A place for one kind of work, with its own rules.'], ['Draft', 'A page that has been written but not saved.'], ['Commit', 'A saved change to the Knowledge Base, with your name on it.'], ['Approve', 'Your yes. It saves the draft for everyone.'], ['GitHub', 'The service where the pages are stored, with every earlier version.']]
 export function Help({ onTour }: { onTour: () => void }) {
   return <Sheet title="Help"><button className="secondary full" onClick={onTour}>Take the tour</button><h3>Common questions</h3><div className="faq">{TOPICS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div><h3>Words you will see</h3><dl>{WORDS.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl></Sheet>
 }

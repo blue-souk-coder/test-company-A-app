@@ -70,13 +70,21 @@ export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
   connections: Connection[]; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
+  /** Pieces of work not yet committed. */
+  uncommitted: number
 }
 export type PageHit = { path: string; title: string; excerpt: string; status: string; line: number }
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
 export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; fix?: string }
 export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null }
-export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: number; devices: { id: string; name: string; seen: string }[]; error?: string }
+/** Work that is not in the Knowledge Base yet, grouped by where it was done. */
+export type WorkSource = { id: string; kind: 'session' | 'chief' | 'space' | 'team' | 'private'; name: string; count: number; chats: number }
+export type CommitRun = { chat: string; busy: boolean; failed: boolean; doing: string; said: string; drafts: string[]; left: number }
+export type CommitView = { sync: SyncState; arrived: { title: string; by: string }[]; sources: WorkSource[]; run: CommitRun | null }
+/** Whether an iPhone on this network can get through to this Mac. `blocked` is this Mac's own firewall. */
+export type Reach = 'ok' | 'blocked' | 'offline'
+export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and is about to connect. */ found?: boolean; /** The app is being run from its installer disk. */ disk?: boolean; on: boolean; qr?: string; url?: string; expiresAt?: number; devices: { id: string; name: string; seen: string }[]; error?: string }
 
 /** Everything a screen can ask for. The Mac window uses IPC, the phone an encrypted socket. */
 export type Api = {
@@ -84,6 +92,10 @@ export type Api = {
   setLook(p: { workspace: string; look: Look }): Promise<void>
   update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
+  /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
+  commitCheck(p: { chat: string | null }): Promise<CommitView>
+  /** Has the Chief of Staff draft pages from the chosen work. Each one still waits for a person's approval. */
+  commitBuild(p: { chat: string | null; sources: string[]; publicOk: boolean }): Promise<CommitView>
   suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
   /** Starts the Mac's own dictation in the field that has the cursor. */
@@ -132,7 +144,7 @@ export type Api = {
   createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void>
   setKey(p: { key: string; space?: string }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>
-  phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>
+  phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove' | 'check' | 'firewall'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>
   openExternal(p: { url: string }): Promise<void>
 }
 export type Method = keyof Api

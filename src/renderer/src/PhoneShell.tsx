@@ -10,7 +10,7 @@ import { useStore } from './store'
 import { Tour } from './Tour'
 
 export function PhoneWaiting({ link }: { link: Link }) {
-  return <div className="hello full"><Seal look={CHIEF} size={104} busy={link === 'connecting'} /><h1>{link === 'unpaired' ? 'Connect to your Mac' : link === 'away' ? 'Your Mac is unavailable' : 'One moment'}</h1><p>{link === 'unpaired' ? 'On your Mac, open Settings, choose Connect an iPhone, and scan the code with your camera.' : link === 'away' ? 'Wake it, open the app, and stay on the same Wi-Fi. This reconnects by itself.' : 'Finding your Mac.'}</p></div>
+  return <div className="hello full"><Seal look={CHIEF} size={104} busy={link === 'connecting'} /><h1>{link === 'expired' ? 'That code has run out' : link === 'unpaired' ? 'Connect to your Mac' : link === 'away' ? 'Your Mac is unavailable' : 'One moment'}</h1><p>{link === 'expired' ? 'Each code works once, for five minutes. On your Mac, open Settings, then iPhone, and scan a new one.' : link === 'unpaired' ? 'On your Mac, open Settings, then iPhone, choose Connect an iPhone, and scan the code with your camera.' : link === 'away' ? 'Wake it, open the app, and stay on the same Wi-Fi. This reconnects by itself.' : 'Finding your Mac.'}</p></div>
 }
 export function PhoneShell({ link }: { link: Link }) {
   const { s, workspace, chat, show, go, fresh, tour, setTour } = useStore(), set = s.settings, waiting = useWaiting()
