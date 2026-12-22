@@ -53,8 +53,10 @@ export class Approvals {
       this.proposals.update(p, { url })
     }
     if (p.rules) { this.proposals.update(p, { status: 'needs-founders', note: 'Waiting for both founders on GitHub.' }); return }
-    await run('gh', ['pr', 'merge', p.url!, '--auto', '--squash'], { cwd: p.dir })
-    this.proposals.update(p, { status: 'checking' })
+    // GitHub merges by itself where the repository allows that. A private one on a free plan does not, so follow() does it once the checks pass.
+    const byItself = await run('gh', ['api', `repos/${p.url!.split('/').slice(3, 5).join('/')}`, '--jq', '.allow_auto_merge'], { cwd: p.dir }).then((t) => t.trim() !== 'false', () => true)
+    if (byItself) await run('gh', ['pr', 'merge', p.url!, '--auto', '--squash'], { cwd: p.dir })
+    this.proposals.update(p, { status: 'checking', waits: byItself ? undefined : (await git('rev-parse', 'HEAD')).trim() })
   }
 
   /** Sends again what a person already approved and the connection dropped. A draft that changed since is left alone. */
@@ -62,15 +64,18 @@ export class Approvals {
     for (const p of this.proposals.raw().filter((x) => x.status === 'stuck' && x.approved && x.approved === x.hash && !x.rules)) await this.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }).catch(() => {})
   }
 
-  /** Follows sent changes until GitHub has merged them. Never merges anything itself. */
+  /** Follows sent changes until GitHub has merged them. It merges only the exact version a person approved, and only once every check has passed. */
   async follow() {
     for (const p of this.proposals.raw().filter((x) => x.url && ['checking', 'needs-founders'].includes(x.status))) {
-      const seen = await run('gh', ['pr', 'view', p.url!, '--json', 'state,statusCheckRollup']).then((s) => JSON.parse(s) as { state: string; statusCheckRollup?: { conclusion?: string }[] }, () => null)
+      const seen = await run('gh', ['pr', 'view', p.url!, '--json', 'state,statusCheckRollup']).then((s) => JSON.parse(s) as { state: string; statusCheckRollup?: { status?: string; conclusion?: string }[] }, () => null), checks = seen?.statusCheckRollup ?? []
       if (seen?.state === 'MERGED') { await this.proposals.finish(p); this.onSaved() }
       else if (seen?.state === 'CLOSED') this.proposals.update(p, { status: 'stuck', note: 'This was closed on GitHub without being saved.' })
-      else if (seen?.statusCheckRollup?.some((c) => c.conclusion === 'FAILURE')) {
+      else if (checks.some((c) => c.conclusion === 'FAILURE')) {
         const note = 'A check on GitHub did not pass. Open it on GitHub to see why.'
         if (p.note !== note) this.proposals.update(p, { note })
+      } else if (seen?.state === 'OPEN' && p.waits && !p.rules && checks.length && checks.every((c) => c.status === 'COMPLETED' && ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion ?? ''))) {
+        try { await run('gh', ['pr', 'merge', p.url!, '--squash', '--match-head-commit', p.waits]) } catch (e) { this.proposals.update(p, { status: 'stuck', note: plain(e) }); continue }
+        await this.proposals.finish(p); this.onSaved()
       }
     }
   }
