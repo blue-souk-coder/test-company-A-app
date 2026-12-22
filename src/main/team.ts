@@ -36,7 +36,7 @@ export class Team {
   private get repo() { return `${this.d.repo()}-chat` }
   view(): TeamState {
     const me = this.d.me()
-    return { status: this.status, repo: this.d.repo() ? this.repo : '', me, channels: this.channels.map((c) => ({ ...c, unread: this.messages.filter((m) => m.channel === c.id && m.id > this.d.seen(c.id) && m.login !== me).length })), people: [...this.people].map(([login, p]) => ({ login, card: { ...p.card, name: p.card.name || login }, canWrite: !!p.key })).sort((a, b) => a.card.name.localeCompare(b.card.name)), messages: this.messages }
+    return { status: this.status, repo: this.d.repo() ? this.repo : '', me, channels: this.channels.map((c) => ({ ...c, unread: this.messages.filter((m) => m.channel === c.id && m.id > this.d.seen(c.id) && m.login !== me).length })), people: [...this.people].map(([login, p], joined) => ({ joined, login, card: { ...p.card, name: p.card.name || login }, canWrite: !!p.key })).sort((a, b) => a.card.name.localeCompare(b.card.name)), messages: this.messages }
   }
   private async call(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; data: unknown; same: boolean }> {
     const get = !init.method, old = get ? this.tags.get(path) : undefined

@@ -25,7 +25,7 @@ const HOME = memo(() => {
 })
 
 /** Where the three desks sit, and where their work meets. */
-export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number } => (tall ? { desks: [[-0.7, 0.2], [0, -1.12], [0.7, 0.2]], r: 0.34, hub: [0, -0.3], core: 0.17 } : { desks: [[-0.84, -0.12], [0, -0.44], [0.84, -0.12]], r: 0.175, hub: [0, 0.1], core: 0.095 })
+export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number } => (tall ? { desks: [[-0.7, -0.42], [0, 0.2], [0.7, -0.42]], r: 0.34, hub: [0, -1.02], core: 0.19 } : { desks: [[-0.84, -0.1], [0, 0.13], [0.84, -0.1]], r: 0.175, hub: [0, -0.44], core: 0.11 })
 /** A point on the line from one desk (0) to the middle (1). */
 export function joins(tall: boolean, k: number, f: number): readonly [number, number] {
   const { desks, r, hub, core } = MERGE(tall), [x, y] = desks[k]!, dx = hub[0] - x, dy = hub[1] - y, d = Math.hypot(dx, dy), v = (r * 1.2 + (d - r * 1.2 - core * 1.6) * f) / d, bow = Math.sin(v * Math.PI) * d * 0.16 * (k === 1 ? 0 : k ? -1 : 1)
@@ -91,12 +91,12 @@ export const PLACES = [['Strategy', 0, 0], ['Finance', -OUT, -OUT], ['Product', 
 /** The finished figure is tuned, not switched on. Each of these later pulses brings the lines closer to where they belong. */
 export const TUNE = [1.7, 3.4]
 export const LOGO = 1.12
-const SEATS = memo(() => { const c = document.createElement('canvas').getContext('2d')!, { page, door } = MARK(), g = blank(); let n = 0; for (let k = 0; n < COUNT && k < 60000; k++) { const x = 230 + rand(k, 21) * 564, y = 240 + rand(k, 22) * 540; if (c.isPointInPath(page, x > 512 ? 1024 - x : x, y) || c.isPointInPath(door, x, y)) { g.x[n] = (x - 512) / 1024 * LOGO; g.y[n] = (y - 512) / 1024 * LOGO - 0.03; g.a[n] = 0.9; n++ } } return g })
+const SEATS = memo(() => { const c = document.createElement('canvas').getContext('2d')!, { house, door } = MARK(), g = blank(); let n = 0; c.lineWidth = 40; c.lineCap = c.lineJoin = 'round'; for (let k = 0; n < COUNT && k < 160000; k++) { const x = 250 + rand(k, 21) * 524, y = 225 + rand(k, 22) * 565; if (c.isPointInStroke(house, x, y) || c.isPointInPath(door, x, y)) { g.x[n] = (x - 512) / 1024 * LOGO; g.y[n] = (y - 512) / 1024 * LOGO - 0.03; g.a[n] = 0.9; n++ } } return g })
 const tallNow = () => (innerHeight > innerWidth ? 1 : 0)
 /** Works the patterns out one at a time while nothing else is moving. */
 export const warm = (soon = 300) => [HOME, SEATS, SAND, FIGURE, VALLEY[tallNow()]!.sand, DESKLAND[tallNow()]!.sand].forEach((f, i) => setTimeout(f, soon + i * 260))
 
-export type Shape = 'torn' | 'world' | 'figure' | 'forming' | 'logo' | 'home' | 'dawn' | 'merge'
+export type Shape = 'flow' | 'torn' | 'world' | 'figure' | 'forming' | 'logo' | 'home' | 'dawn' | 'merge'
 /** `quick` makes a pulse pass faster than usual. */
 export type Move = { at: number; to: Shape; quick?: number }
 /** `order` is how far a forming figure has come, from 0 to 1. */
@@ -123,6 +123,13 @@ function find(shape: Shape, i: number, v: View, age: number, place: (lon: number
     const g = (shape === 'dawn' ? VALLEY : DESKLAND)[tall]!.sand(), drift = 0.004 * (1 + 3 * rand(i, 5)); spot.x = g.x[i]! + drift * Math.sin(t * 0.5 + g.y[i]! * 5 + i); spot.y = g.y[i]! + drift * 0.6 * Math.cos(t * 0.4 + g.x[i]! * 4 + i * 1.7); spot.a = g.a[i]! + 0.7 * (rand(i, 66) - 0.5); return
   }
   if (shape === 'logo') { const g = SEATS(); spot.x = g.x[i]!; spot.y = g.y[i]!; spot.a = g.a[i]!; spot.l = 0.006; return }
+  // Loose sand that finds the finished figure by itself, in one unbroken movement: it drifts in slow currents, then each grain is drawn in, the middle first
+  if (shape === 'flow') {
+    const g = SAND(), z = BESIDE(v.tall), X = g.x[i]! * z, Y = g.y[i]! * z - 0.03, wide = v.tall ? 1.05 : 1.75, high = v.tall ? 1.3 : 0.82, lx = (rand(i, 81) * 2 - 1) * wide, ly = (rand(i, 82) * 2 - 1) * high - 0.05
+    const k = ease((age - 0.5 - 1.7 * Math.hypot(X, Y) / z - 1.1 * rand(i, 83)) / 2.9), left = 1 - k, turn = 1.15 * Math.sin(k * Math.PI) * (0.6 + 0.4 * rand(i, 84)), cos = Math.cos(turn), sin = Math.sin(turn)
+    const dx = (lx + 0.2 * Math.sin(ly * 2.7 + t * 0.55) + 0.09 * Math.sin(lx * 5 - t * 0.8) - X) * left, dy = (ly + 0.15 * Math.sin(lx * 2.3 - t * 0.5) + 0.07 * Math.cos(ly * 5 + t * 0.7) - Y) * left, hum = 0.0016 * Math.sin(t * 1.3 + i * 2.4)
+    spot.x = X + dx * cos - dy * sin + hum; spot.y = Y + dx * sin + dy * cos + hum * Math.cos(i); spot.a = g.a[i]! + left * 5 * (rand(i, 10) - 0.5) + turn; spot.l = grain(i) * (1 + 0.5 * Math.sin(k * Math.PI)); return
+  }
   const forming = shape === 'forming', g = SAND(), z = (forming ? WIDE(v.tall) : BESIDE(v.tall)) * (1 + 0.006 * Math.sin(t * 1.7)), hum = 0.0022 * Math.sin(t * 9 + i * 2.4)
   const off = forming ? 0.2 * (1 - (v.order ?? 1)) ** 1.15 : 0.05 - 0.032 * ease((age - TUNE[0]!) / 1.2) - 0.018 * ease((age - TUNE[1]!) / 1.2), lean = off * 2, x = g.x[i]! * (1 + off * 0.5 * Math.sin(3 * i)), y = g.y[i]!, cos = Math.cos(lean), sin = Math.sin(lean)
   spot.x = (x * cos - y * sin) * z + hum + off * Math.sin(t * (0.5 + rand(i, 5)) + i); spot.y = (x * sin + y * cos) * z - 0.03 + hum * Math.cos(i) + off * Math.cos(t * (0.5 + rand(i, 6)) + i * 1.7); spot.a = g.a[i]! + lean + off * 14 * (rand(i, 10) - 0.5); spot.l = grain(i)
@@ -132,17 +139,17 @@ const between = (a: number, b: number, k: number) => { let d = (b - a) % Math.PI
 /** Every line at this moment, on its way from one pattern to the next as the pulse reaches it. */
 export function swarm(v: View, moves: Move[], alpha: number, place: (lon: number, lat: number) => readonly [number, number] = () => [0, 0], hole = 0) {
   if (alpha < 0.01) return
-  const { c, u, t } = v, now = Math.max(0, moves.filter((m) => t >= m.at).length - 1), to = moves[now]!, from = moves[now - 1], since = (t - to.at) * (to.quick ?? 1), high = HOME().high, cool = new Path2D(), pale = new Path2D(), hot = new Path2D(), faint = new Path2D()
+  const { c, u, t } = v, now = Math.max(0, moves.filter((m) => t >= m.at).length - 1), to = moves[now]!, from = moves[now - 1], since = (t - to.at) * (to.quick ?? 1), high = HOME().high, cool = new Path2D(), pale = new Path2D(), hot = new Path2D(), white = new Path2D(), faint = new Path2D()
   const moving = from && since < 2.6
   for (let i = 0; i < COUNT; i++) {
     find(to.to, i, v, since, place); let { x, y, a, l } = spot, k = 1
     if (moving) { const X = x, Y = y, A = a, L = l; find(from.to, i, v, t - from.at, place); const d = Math.min(2.2, Math.hypot(spot.x, spot.y)); k = ease((since - d * 0.4 - rand(i, 7) * 0.22) / 1.25); const kick = Math.sin(k * Math.PI), bend = kick * 0.2 * (rand(i, 8) - 0.5); x = spot.x + (X - spot.x) * k - (Y - spot.y) * bend; y = spot.y + (Y - spot.y) * k + (X - spot.x) * bend; if (d > 0.01) { x += spot.x / d * kick * 0.05; y += spot.y / d * kick * 0.05 } a = between(spot.a, A, k); l = spot.l + (L - spot.l) * k + kick * 0.005 }
     if (hole) { const d = Math.hypot(x, y + 0.03); if (d < hole) { const z = (hole + d * 0.05) / (d + 1e-4); x *= z; y = (y + 0.03) * z - 0.03 } }
-    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = moving && k > 0.03 && k < 0.8 ? hot : to.to === 'home' ? high[i] ? hot : cool  : to.to === 'merge' && rand(i, 61) > 0.86 ? hot : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to === 'figure' || to.to === 'forming') ? faint : i % 3 ? pale : cool
+    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = moving && k > 0.03 && k < 0.8 ? hot : to.to === 'logo' ? white : to.to === 'home' ? high[i] ? hot : cool  : to.to === 'merge' && rand(i, 61) > 0.86 ? hot : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to === 'flow' || to.to === 'figure' || to.to === 'forming') ? faint : i % 3 ? pale : cool
     p.moveTo(x - dx, y - dy); p.lineTo(x + dx, y + dy)
   }
   c.lineCap = 'round'; const fine = Math.max(1, u / 500) / u
-  for (const [p, tint, a, wide] of [[faint, BLUE, 0.42, 1.1], [cool, BLUE, 0.68, 1.3], [pale, MOON, 0.8, 1.65], [hot, GOLD, 0.86, 1.6]] as const) { c.lineWidth = wide * fine; c.strokeStyle = `rgba(${tint},${a * alpha})`; c.stroke(p) }
+  for (const [p, tint, a, wide] of [[faint, BLUE, 0.42, 1.1], [cool, BLUE, 0.68, 1.3], [pale, MOON, 0.8, 1.65], [hot, GOLD, 0.86, 1.6], [white, '244,234,212', 0.88, 1.6]] as const) { c.lineWidth = wide * fine; c.strokeStyle = `rgba(${tint},${a * alpha})`; c.stroke(p) }
   c.lineCap = 'butt'
 }
 /** The pulse itself: a few fine rings running outward, bent like the pattern they carry. */

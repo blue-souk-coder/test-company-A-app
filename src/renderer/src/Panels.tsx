@@ -14,7 +14,7 @@ import { useStore } from './store'
 import { Text } from './Text'
 
 export const FOLDER: Record<string, string> = { strategy: 'Strategy', governance: 'Governance', business: 'Business', finance: 'Finance', product: 'Product', market: 'Market', operations: 'Operations', people: 'People', legal: 'Legal', brand: 'Brand', data: 'Data', security: 'Security', meetings: 'Meetings', docs: 'Guides', archive: 'Archive', '.claude': 'Workspaces' }
-export const place = (path: string) => (path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main page')
+export const place = (path: string) => (path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main file')
 
 export function Sheet({ title, children, foot, wide, className = '' }: { title: string; children: ReactNode; foot?: ReactNode; wide?: boolean; className?: string }) {
   const { show } = useStore(), ref = useRef<HTMLElement>(null)
@@ -69,7 +69,7 @@ function Earlier({ id }: { id: string }) {
 function Search() {
   const { api, show } = useStore(), [text, setText] = useState(''), [hits, setHits] = useState<PageHit[] | null>(null)
   useEffect(() => { let live = true; const t = setTimeout(() => { if (text.trim()) api.search({ text }).then((h) => live && setHits(h), () => live && setHits([])); else setHits(null) }, 180); return () => { live = false; clearTimeout(t) } }, [text, api])
-  return <Sheet title="Search"><input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a page" aria-label="Find a page" /><div className="list">{hits?.map((h) => <button key={h.path} className="row" onClick={() => show({ kind: 'page', path: h.path })}><span className="grow"><strong>{h.title}</strong><small>{h.excerpt}</small></span><span className="hint">{place(h.path)}</span></button>)}{hits && !hits.length && <p className="empty">Nothing found. Try fewer words, or ask the Chief of Staff.</p>}</div></Sheet>
+  return <Sheet title="Search"><input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a file" aria-label="Find a file" /><div className="list">{hits?.map((h) => <button key={h.path} className="row" onClick={() => show({ kind: 'page', path: h.path })}><span className="grow"><strong>{h.title}</strong><small>{h.excerpt}</small></span><span className="hint">{place(h.path)}</span></button>)}{hits && !hits.length && <p className="empty">Nothing found. Try fewer words, or ask the Chief of Staff.</p>}</div></Sheet>
 }
 function Waiting() {
   const { s } = useStore()
@@ -78,11 +78,11 @@ function Waiting() {
 }
 function Page({ path }: { path: string }) {
   const { api } = useStore(), [page, setPage] = useState<PageView | null>(null), [error, setError] = useState('')
-  useEffect(() => { api.page({ path }).then(setPage, (e: Error) => setError(e.message.includes('ENOENT') ? 'That page is not in the Knowledge Base.' : e.message)) }, [api, path])
-  return <Sheet title={page?.title ?? 'Page'}>{error && <p className="empty">{error}</p>}{page && <>{page.warnings.map((w) => <div key={w} className="notice">{w}</div>)}<p className="meta">{[place(page.path), page.owner && `Kept by ${page.owner}`, page.updated && `Updated ${page.updated}`].filter(Boolean).join(' · ')}</p><Text from={page.path}>{page.body.replace(/^\s*# .+\n/, '')}</Text></>}</Sheet>
+  useEffect(() => { api.page({ path }).then(setPage, (e: Error) => setError(e.message.includes('ENOENT') ? 'That file is not in the Knowledge Base.' : e.message)) }, [api, path])
+  return <Sheet title={page?.title ?? 'File'}>{error && <p className="empty">{error}</p>}{page && <>{page.warnings.map((w) => <div key={w} className="notice">{w}</div>)}<p className="meta">{[place(page.path), page.owner && `Kept by ${page.owner}`, page.updated && `Updated ${page.updated}`].filter(Boolean).join(' · ')}</p><Text from={page.path}>{page.body.replace(/^\s*# .+\n/, '')}</Text></>}</Sheet>
 }
 
-/** What a changed page gains and loses, without the settings block at the top. */
+/** What a changed file gains and loses, without the settings block at the top. */
 function changes(diff: string, path: string) {
   const part = diff.split(/^diff --git /m).find((d) => d.includes(` b/${path}\n`)) ?? ''
   return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim() }))
@@ -111,8 +111,8 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
       {!!p.problems.length && <div className="notice"><strong>Not ready yet</strong><ul>{p.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {open_ && !p.problems.length && <p className="ok">All checks passed. Your team sees this once you approve.</p>}
       {p.files.map((f) => { const lines = f.isNew ? [] : changes(p.diff, f.path); return (
-        <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New page' : 'Changed page'} in {place(f.path)}</p>
-          {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the page change.</p>}</>}
+        <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'} in {place(f.path)}</p>
+          {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}
         </article>) })}
       {p.rules && open_ && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. Both founders have agreed to it.</span></label>}
       <details className="tech"><summary>Show technical details</summary><pre>{p.diff}</pre></details>

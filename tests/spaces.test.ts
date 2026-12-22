@@ -25,7 +25,7 @@ it('recommends workspaces from two paragraphs, and creates nothing by itself', a
   expect(r).toMatchObject({ ai: true }); expect(r.drafts.map((d) => d.name)).toEqual(['Investor Relations', 'Proposals', 'Finance & Accounting'])
   expect(r.drafts[0]).toMatchObject({ reads: ['finance/', 'strategy/'], purpose: 'Handle investor relations, well.' })
   expect(new Set(r.drafts.map((d) => d.stone)).size).toBe(3)
-  expect(JSON.stringify(claude.seen[0]!.messages)).toContain('handmade rugs'); expect(watches(r.drafts[0]!.notes)).toEqual(['Due dates'])
+  expect(JSON.stringify(claude.seen[0]!.messages)).toContain('handmade rugs'); expect(JSON.stringify(claude.seen[0]!.messages)).toContain('<role>'); expect(watches(r.drafts[0]!.notes)).toEqual(['Due dates'])
   expect(about(r.drafts[0]!.notes)).toBe('You keep investor relations in order.'); expect(tools(r.drafts[0]!.notes)).toEqual(['QuickBooks']) // Never one the person did not name
   expect(claude.seen[0]!.output_config?.format).toBeTruthy(); expect(claude.seen[0]!.tools).toBeUndefined()
   const s = await state(); expect(s.workspaces.some((x) => x.mine)).toBe(false); expect(s.spent).toBeGreaterThan(0)
@@ -75,6 +75,13 @@ it('writes and reads its lists', () => {
   const n = writeNotes('Runway', { items: ['Update', 'Forecast'], asks: ['Draft it'] })
   expect(produces(n)).toEqual(['Update', 'Forecast']); expect(requests(n)).toEqual(['Draft it']); expect(produces('')).toEqual([])
   expect(toDrafts(reply(['A1', 'B1', 'C1', 'D1', 'E1', 'F1']), '')).toHaveLength(5); expect(plain()).toHaveLength(3)
+})
+it('keeps the suggestions that come from the role, and leaves out the ones that do not', () => {
+  const role = 'I chase suppliers, write the monthly investor update, and forget deadlines.', from: Record<string, string[]> = { 'Supplier Care': ['Chase  suppliers'], 'Investor Relations': ['the monthly investor update,'], 'People & Culture': ['hiring and culture'], 'Brand Studio': [] }
+  const raw = (names: string[]) => { const r = JSON.parse(reply(names)) as { workspaces: { name: string; from?: string[] }[] }; r.workspaces.forEach((x) => { x.from = from[x.name]! }); return JSON.stringify(r) }
+  expect(toDrafts(raw(Object.keys(from)), role, role).map((d) => d.name)).toEqual(['Supplier Care', 'Investor Relations'])
+  // Never fewer than two because of this, so a short answer still gets a full set
+  expect(toDrafts(raw(['Supplier Care', 'Brand Studio']), role, role)).toHaveLength(2)
 })
 it('holds names to one or two capitalized words', () => {
   expect(['finance and accounting', 'Finance & Accounting', 'Spending', 'HR', 'supply chain management', 'Planning for growth', 'R&D', 'Client Relations and Sales', 'Growth + Marketing'].map(neat)).toEqual(['Finance & Accounting', 'Finance & Accounting', 'Spending', 'HR', 'Supply Chain', 'Planning Growth', 'R&D', 'Client Relations', 'Growth & Marketing'])

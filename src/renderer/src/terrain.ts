@@ -1,5 +1,6 @@
 import { BASE, base } from './base'
-import { constellations } from './stars'
+import { CALL, constellations, settleStars } from './stars'
+import { GRAINS } from './night'
 
 /** A small coast in three dimensions, drawn only as contour lines. It opens as a flat map and tilts up to the horizon. */
 const W = 30, D = 34, NX = 420, NZ = 460, NEAR = 3
@@ -68,6 +69,7 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
   const dust = Array.from({ length: 260 }, (_, i) => [hash(i, 1), hash(i, 2) * 0.62, 0.35 + hash(i, 3) * 0.9, hash(i, 4) * 6.3] as const)
 
   let fine = 1, before = 0, slow = 0, seen = 0
+  settleStars(); GRAINS()
   return (t) => {
     // Slower computers and very large screens draw a little less finely instead of falling behind
     const now = performance.now(), gap = now - before; before = now
@@ -88,7 +90,7 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
     gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_INT, 0)
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); front.setTransform(dpr, 0, 0, dpr, 0, 0); front.clearRect(0, 0, w, h)
-    base(front, w, h, view, eye, t, ease((t - 0.2) / 1.6), ease((t - 3.4) / 3))
+    base(front, w, h, view, eye, t, ease((t - 0.2) / 1.6), ease((t - 3.4) / 3), t - CALL)
     const night = ease((t - 4) / 3), rise = (1 - ease((t - 3) / 4.5)) * h * -0.5
     if (night <= 0) return
     // The rings and hour lines of a star chart, so the sky is part of the same map
@@ -97,7 +99,8 @@ export function coast(land: HTMLCanvasElement, sky: HTMLCanvasElement, over: HTM
     for (let i = 1; i < 9; i++) { c.globalAlpha = night * (i % 4 ? 0.09 : 0.17); c.beginPath(); c.arc(px, py, (i / 8) * reach * ease((t - 4.4 - i * 0.14) / 2.2), 0, 7); c.stroke() }
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 + t * 0.0025; c.globalAlpha = night * 0.055; c.beginPath(); c.moveTo(px + Math.cos(a) * reach * 0.25, py + Math.sin(a) * reach * 0.25); c.lineTo(px + Math.cos(a) * reach, py + Math.sin(a) * reach); c.stroke() }
     for (const [x, sy, r, s] of dust) { c.globalAlpha = night * (0.28 + 0.3 * Math.sin(t * 0.8 + s) ** 2); c.fillStyle = '#E9E2D6'; c.beginPath(); c.arc(x * w, sy * h + rise, r * 0.8, 0, 7); c.fill() }
-    constellations(c, w, h, t, night, rise)
+    const X = BASE.x, Y = BASE.ground + 0.65, Z = BASE.z, q = view[3]! * X + view[7]! * Y + view[11]! * Z + view[15]!
+    constellations(c, w, h, t, night, rise, [((view[0]! * X + view[4]! * Y + view[8]! * Z + view[12]!) / q * 0.5 + 0.5) * w, (0.5 - (view[1]! * X + view[5]! * Y + view[9]! * Z + view[13]!) / q * 0.5) * h])
     c.globalAlpha = 1
   }
 }

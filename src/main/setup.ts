@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
-import { CommandError, run, watch } from './exec'
+import { CommandError, run, say, watch } from './exec'
 import { loadChief, loadWorkspaces } from './kb/repo'
 import { companyName, type Owner } from './company'
 
@@ -20,17 +20,19 @@ export class Setup {
   private line(id: string, label: string, state: StepLine['state'], detail?: string) { this.emit({ type: 'step', line: { id, label, state, detail } }) }
   private async step<T>(id: string, label: string, job: () => Promise<T>): Promise<T> {
     this.line(id, label, 'working')
-    try { const r = await job(); this.line(id, label, 'done'); return r } catch (e) { this.line(id, label, 'failed', (e as Error).message); throw e }
+    try { const r = await job(); this.line(id, label, 'done'); return r } catch (e) { this.line(id, label, 'failed', say(e)); throw e }
   }
 
   async tools(): Promise<ToolCheck[]> {
-    const want = [['git', 'Git', 'Keeps the history of every page', 'xcode-select --install'], ['gh', 'GitHub helper', 'Connects this Mac to GitHub', 'brew install gh'],
-      ['python3', 'Python', 'Checks each page before it is saved', 'brew install python'], ['node', 'Node', 'Checks the formatting', 'brew install node']] as const
-    return Promise.all(want.map(async ([cmd, label, why, fix]) => {
+    const want = [['git', 'Git', 'Keeps the history of every file', ''], ['gh', 'GitHub helper', 'Connects this Mac to GitHub', 'https://cli.github.com'],
+      ['python3', 'Python', 'Checks each file before it is saved', 'https://www.python.org/downloads/macos/'], ['node', 'Node', 'Checks the formatting', 'https://nodejs.org/en/download']] as const
+    return Promise.all(want.map(async ([cmd, label, why, get]) => {
       try { await run(cmd, ['--version'], { timeout: 15_000 }); return { id: cmd, label, ok: true, detail: why } }
-      catch { return { id: cmd, label, ok: false, detail: why, fix } }
+      catch { return { id: cmd, label, ok: false, detail: why, ...(get ? { get } : {}) } }
     }))
   }
+
+  async installGit(): Promise<void> { await run('xcode-select', ['--install']).catch((e: Error) => { if (!/already installed|requested/i.test(e.message)) throw e }) }
 
   async who(): Promise<string | null> {
     try {
@@ -126,7 +128,7 @@ export class Setup {
       await run('gh', ['repo', 'create', repo, '--template', TEMPLATE, p.isPublic ? '--public' : '--private'], { timeout: 60_000 })
       for (let i = 0; ; i++) {
         if (await run('gh', ['api', `repos/${repo}/contents/AGENTS.md`, '--jq', '.name']).then(() => true, () => false)) break
-        if (i > 15) throw new Error('GitHub made the repository, but the starter pages did not arrive. The template may not be finished yet.')
+        if (i > 15) throw new Error('GitHub made the repository, but the starter files did not arrive. The template may not be finished yet.')
         await wait(2000)
       }
     })

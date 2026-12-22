@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { CommandError, say } from '../src/main/exec'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -51,10 +52,21 @@ it('asks for a workspace when the key covers a whole organization, then uses it 
     const about = 'We sell handmade rugs online.', r = await b.handle('suggest', { company: about, work: about }, 'mac') as { note: string }
     expect(c.seen.at(-1)).toMatchObject({ url: expect.stringContaining('/v1/messages'), space: SPACE }); expect(r.note).toContain('Stop here.')
     await expect(b.handle('describe', { name: 'x', purpose: '', about: '', tools: [], items: [], watch: [] }, 'mac')).rejects.toThrow('Stop here.'); expect(c.seen.at(-1)!.space).toBe(SPACE)
+    // From a company's key to their own: a wrong one changes nothing, a good one takes its place
+    const owner = async () => (await b.handle('state', undefined, 'mac') as { settings: { keyOwner: string } }).settings.keyOwner
+    expect(await owner()).toBe('company'); await expect(b.handle('setKey', { key: 'another-stand-in-key-here', space: 'wrkspc_another', owner: 'own' }, 'mac')).rejects.toThrow(); expect(kept['claude-key']).toBe(key); expect(await owner()).toBe('company')
+    await b.handle('setKey', { key: 'another-stand-in-key-here', space: SPACE, owner: 'own' }, 'mac'); expect(kept['claude-key']).toBe('another-stand-in-key-here'); expect(await owner()).toBe('own')
     await b.handle('removeKey', undefined, 'mac'); expect(kept).toEqual({})
   } finally { b.stop(); c.close(); rmSync(dir, { recursive: true, force: true }) }
 })
 it('says why Claude turned something down', async () => {
   const c = await organization('This organization has reached its spend limit.')
   await expect(testKey('a-good-stand-in-key-here', c.url)).rejects.toThrow('Claude turned this down: This organization has reached its spend limit.'); c.close()
+})
+
+it('never shows what a program printed', () => {
+  const said = (out: string) => say(new CommandError('git', out, 128))
+  expect(said("fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com")).toMatch(/internet dropped out/)
+  expect(said('remote: Permission to a/b.git denied to someone.')).toMatch(/cannot open this/); expect(said('fatal: Authentication failed for x')).toMatch(/sign in again/)
+  expect(said('fatal: bad object 0f3a')).toMatch(/did not finish/); expect(say(new Error('Give the workspace a name'))).toBe('Give the workspace a name')
 })

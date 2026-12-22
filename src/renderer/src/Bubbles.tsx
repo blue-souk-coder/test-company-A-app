@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TeamState } from '../../shared/types'
 import { Icon } from './Icon'
+import { Orb } from './Orb'
 import { useStore } from './store'
-import { tint } from './Team'
+import { Face, Room, Talking } from './Team'
 
 type Talk = { key: string; name: string; channel?: number; login?: string; unread: number; at: string }
 /** Unread first, then whatever was said last. People nobody has written to yet come at the end. */
@@ -25,7 +26,7 @@ export const stack = (n: number): (readonly [number, number])[] => ([[[58, 150]]
 const EDGE = 175
 /** The latest chats, resting in the corner. They step back while someone is working, and return when the pointer comes near. */
 export function Bubbles({ team, onOpen }: { team: TeamState | null; onOpen: (channel?: number) => void }) {
-  const { api, act } = useStore(), [all, setAll] = useState(false), [working, setWorking] = useState(false), [near, setNear] = useState(false), [size, setSize] = useState({ w: innerWidth, h: innerHeight }), list = useMemo(() => talks(team), [team]), narrow = size.w < 980
+  const { api, act, s } = useStore(), look = s.settings.orbs, [all, setAll] = useState(false), [working, setWorking] = useState(false), [near, setNear] = useState(false), [size, setSize] = useState({ w: innerWidth, h: innerHeight }), list = useMemo(() => talks(team), [team]), narrow = size.w < 980
   useEffect(() => {
     let rest: ReturnType<typeof setTimeout>, close = false; const busy = () => { setWorking(true); clearTimeout(rest); rest = setTimeout(() => setWorking(false), 7000) }
     const move = (e: PointerEvent) => { const corner = e.clientX > innerWidth - 64 && e.clientY < 64, strip = e.clientX > innerWidth - EDGE && e.clientY < 480, now = corner || (strip && (close || innerWidth >= 980)); if (now !== close) setNear(close = now) }
@@ -34,12 +35,12 @@ export function Bubbles({ team, onOpen }: { team: TeamState | null; onOpen: (cha
     return () => { clearTimeout(rest); removeEventListener('pointermove', move); removeEventListener('pointerdown', press); removeEventListener('wheel', busy); removeEventListener('keydown', key); removeEventListener('resize', resize) }
   }, [])
   const open = (t: Talk) => t.channel ? onOpen(t.channel) : void act(async () => { const r = await api.teamPerson({ login: t.login! }); onOpen(r.channel) })
-  const bubble = (t: Talk, style: React.CSSProperties) => <button key={t.key} className={t.unread ? 'bubble new-words' : 'bubble'} style={style} title={t.name} aria-label={`Chat: ${t.name}${t.unread ? `, ${t.unread} new` : ''}`} onClick={() => open(t)}><i className="orb" aria-hidden="true" style={t.login ? { '--tint': tint(t.login) } as React.CSSProperties : undefined}>{t.login ? <b>{t.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</b> : <b className="hash">#</b>}</i><span>{t.login ? t.name.split(' ')[0] : t.name}</span>{!!t.unread && <b className="new">{t.unread}</b>}</button>
+  const bubble = (t: Talk, style: React.CSSProperties) => <button key={t.key} className={t.unread ? 'bubble new-words' : 'bubble'} style={style} title={t.name} aria-label={`Chat: ${t.name}${t.unread ? `, ${t.unread} new` : ''}`} onClick={() => open(t)}>{t.login ? <Face name={t.name} login={t.login} /> : <Room id={t.channel!} name={t.name} />}<span>{t.login ? t.name.split(' ')[0] : t.name}</span>{!!t.unread && <b className="new">{t.unread}</b>}</button>
   const seats = stack(list.length), HUB = seats.at(-1)!, hub = { x: size.w - HUB[0], y: HUB[1] }, spots = all ? around(list.length, hub.x, hub.y, size.w, size.h) : [], more = list.length - spots.length, shown = more > 0 ? spots.slice(0, -1) : spots, end = spots.at(-1), rings = [...new Set(spots.map((p) => p.ring))]
   const from = (p: { x: number; y: number; ring: number }, i: number) => ({ right: HUB[0] - p.x - 42, top: HUB[1] + p.y - 31, '--x': `${-p.x}px`, '--y': `${-p.y}px`, animationDelay: `${p.ring * 70 + i * 16}ms` }) as React.CSSProperties
-  return <div role="navigation" aria-label="Chats" className={`bubbles${all ? ' all' : ''}${!all && !near && (working || narrow) ? ' away' : ''}${narrow ? ' narrow' : ''}`} onFocus={(e) => { if (e.target.matches(':focus-visible')) setNear(true) }} onBlur={() => setNear(false)}>
-    {all ? <><div className="bubble-veil" onClick={() => setAll(false)} />{rings.map((r) => <i key={r} className="bubble-ring" style={{ right: HUB[0], top: HUB[1], '--r': `${224 + r * 196}px`, animationDelay: `${r * 90}ms` } as React.CSSProperties} />)}{shown.map((p, i) => bubble(list[i]!, from(p, i)))}{more > 0 && end && <button className="bubble" style={from(end, shown.length)} onClick={() => onOpen()}><i className="orb" aria-hidden="true"><b>+{more + 1}</b></i><span>More</span></button>}</>
+  return <Talking team={team}><div role="navigation" aria-label="Chats" className={`bubbles${all ? ' all' : ''}${!all && !near && (working || narrow) ? ' away' : ''}${narrow ? ' narrow' : ''}`} onFocus={(e) => { if (e.target.matches(':focus-visible')) setNear(true) }} onBlur={() => setNear(false)}>
+    {all ? <><div className="bubble-veil" onClick={() => setAll(false)} />{rings.map((r) => <i key={r} className="bubble-ring" style={{ right: HUB[0], top: HUB[1], '--r': `${224 + r * 196}px`, animationDelay: `${r * 90}ms` } as React.CSSProperties} />)}{shown.map((p, i) => bubble(list[i]!, from(p, i)))}{more > 0 && end && <button className="bubble" style={from(end, shown.length)} onClick={() => onOpen()}><Orb name="more" look={look}><b>+{more + 1}</b></Orb><span>More</span></button>}</>
       : list.slice(0, 3).map((t, i) => bubble(t, { right: seats[i]![0] - 42, top: seats[i]![1] - 31, transitionDelay: `${i * 45}ms` }))}
-    <button className="bubble hub" style={{ right: HUB[0] - 42, top: HUB[1] - 31 }} aria-expanded={all} aria-label={all ? 'Close all chats' : 'Open all chats'} onClick={() => (list.length ? setAll(!all) : onOpen())}><i className="orb" aria-hidden="true"><Icon name={all ? 'close' : 'chats'} size={25} /></i><span>{all ? 'Close' : 'All chats'}</span></button>
-  </div>
+    <button className="bubble hub" style={{ right: HUB[0] - 42, top: HUB[1] - 31 }} aria-expanded={all} aria-label={all ? 'Close all chats' : 'Open all chats'} onClick={() => (list.length ? setAll(!all) : onOpen())}><Orb name="hub" look={look}><Icon name={all ? 'close' : 'chats'} size={25} /></Orb><span>{all ? 'Close' : 'All chats'}</span></button>
+  </div></Talking>
 }

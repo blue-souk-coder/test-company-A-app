@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
 import { gather, newWork } from '../src/main/commit'
-import { PHONE_METHODS, type ChatView, type CommitView, type Settings, type TeamState } from '../src/shared/types'
+import { PHONE_METHODS, type AppState, type ChatView, type CommitView, type Settings, type TeamState } from '../src/shared/types'
 import { fakeClaude, git, makeWorld, PAGE, type Block } from './world'
 
 const now = new Date('2026-12-21T12:00:00Z'), at = '2026-12-21T10:00:00Z'
@@ -57,3 +57,16 @@ it('keeps everything on the list when Claude could not finish, and stays on the 
   expect(await call<CommitView>('commitCheck', { chat: c.id })).toMatchObject({ sources: [{ id: 'session', count: 2 }], run: { failed: true } })
   expect(PHONE_METHODS).not.toEqual(expect.arrayContaining(['commitBuild'])); expect(PHONE_METHODS).not.toEqual(expect.arrayContaining(['commitCheck']))
 }, 40_000)
+it('commits one chat when asked, after its answer is finished, and one at a time', async () => {
+  answer = (last) => (last.includes('proposal_id') ? [{ type: 'text', text: 'Done.' }] : last.includes('Build commits') ? (last.includes('Small talk') ? [{ type: 'text', text: 'Nothing worth keeping.' }] : [{ type: 'tool_use', name: 'propose_change', input: { title: 'Choose Carrier B', summary: 'Decided today.', files: [{ path: 'operations/carrier-b.md', content: PAGE('carrier-b', 'Carrier B', 'We chose Carrier B.') }] } }]) : [{ type: 'text', text: 'Noted.' }])
+  await start(); const main = git(w.origin, 'rev-parse', 'main'), state = () => call<AppState>('state')
+  const c = await call<ChatView>('chatSend', { id: null, workspace: null, text: 'We chose Carrier B' }); expect((await state()).sessions[c.id]).toEqual({ ask: true }) // Ready from the first question on
+  await call('commitSession', { chat: c.id }); await call('commitSession', { chat: c.id }); const s = await state(); expect(s.sessions[c.id]).toBeUndefined(); expect(s.drafting).toHaveLength(1)
+  const d = await call<ChatView>('chatSend', { id: null, workspace: null, text: 'Small talk' }); await call('commitSession', { chat: d.id })
+  await expect.poll(async () => { const s = await state(); return [s.drafting.length, s.proposals.length, s.sessions[c.id], s.sessions[d.id]?.ask] }, { timeout: 25_000 }).toEqual([0, 1, undefined, false]); expect((await state()).sessions[d.id]!.said).toContain('Nothing here')
+  expect(claude.seen.filter((b) => JSON.stringify(b.messages.at(-1)).includes('Build commits'))).toHaveLength(2)
+  await expect(call('commitSession', { chat: c.id })).rejects.toThrow('nothing new'); await call('chatSend', { id: c.id, workspace: null, text: 'And from January' }); expect((await state()).sessions[c.id]).toEqual({ ask: true }); await idle(c.id)
+  answer = (last) => (last.includes('Build commits') ? [] : [{ type: 'text', text: 'Noted.' }]); await call('commitSession', { chat: c.id })
+  await expect.poll(async () => (await state()).sessions[c.id], { timeout: 15_000 }).toMatchObject({ ask: true, said: expect.stringContaining('Nothing was lost') })
+  expect(git(w.origin, 'rev-parse', 'main')).toBe(main); expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
+}, 60_000)

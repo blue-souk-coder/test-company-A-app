@@ -34,6 +34,19 @@ it('brings the chats along when asked, and can trade places without losing anyth
   let s = await state(); expect(await names()).toEqual(['Wages', 'Runway']); expect(s.chats.map((c) => c.id)).toEqual([old.id]); expect(s.settings.about.work).toBe('I run operations.')
   await call('setupReturn', { id: (await setups())[0]!.id }); s = await state(); expect(await names()).toEqual(['Wages', 'Press']); expect(s.chats.map((c) => c.id)).toEqual([recent.id]); expect((await setups())[0]!.chats.map((c) => c.id)).toEqual([old.id])
 })
+it('never piles up workspaces, however often setup is run, and moves chats to the closest new one', async () => {
+  await start(() => [{ type: 'text', text: 'Hello.' }]); const made = (name: string, purpose: string, reads: string[]) => ({ ...space(name), purpose, reads })
+  await call('addMine', { workspaces: [made('Payroll and Wages', 'Pay everyone on time.', ['finance/']), made('Press', 'Answer reporters.', ['market/'])] })
+  const pay = await say('Pay day?', 'my-payroll-and-wages'), press = await say('Any press?', 'my-press'), chief = await say('What changed?')
+  await call('update', { setupDone: false }); await call('setAside', { bring: true }); await call('addMine', { workspaces: [made('Payroll', 'Get wages out each month.', ['finance/']), made('Shipping', 'Follow every parcel.', ['operations/'])], replace: true }); await call('update', { setupDone: true })
+  const at = Object.fromEntries((await state()).chats.map((c) => [c.id, c.workspace])); expect(at).toEqual({ [pay.id]: 'my-payroll-2', [press.id]: null, [chief.id]: null })
+  expect((await say('And bonuses?', null, pay.id)).workspace).toBe('my-payroll-2')
+  // Twelve more times: always the two just chosen, never a second copy, and everything older is in the archive
+  for (let i = 0; i < 12; i++) await again(i % 2 === 0)
+  const s = await state(); expect(await names()).toEqual(['Wages', 'Press']); expect(new Set(s.workspaces.map((x) => x.id)).size).toBe(s.workspaces.length); expect(s.earlier).toBe(13)
+  // Every chat is still somewhere, exactly once
+  const kept = [...s.chats.map((c) => c.id), ...(await setups()).flatMap((k) => k.chats.map((c) => c.id))]; expect(kept.sort()).toEqual([pay.id, press.id, chief.id].sort())
+})
 it('changes nothing when setup is called off, or run for the first time', async () => {
   await start(() => [{ type: 'text', text: 'Hello.' }]); await call('setAside', { bring: false }); expect((await state()).earlier).toBe(0)
   await call('addMine', { workspaces: [space('Wages')] }); await call('update', { setupDone: false }); expect((await state()).settings.before).toMatchObject({ repo: 'acme/kb', team: 'Acme' }); await call('update', { setupDone: true }); expect((await state()).settings.before).toBeNull(); expect(await names()).toEqual(['Wages'])

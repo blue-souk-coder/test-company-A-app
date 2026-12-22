@@ -20,6 +20,18 @@ export class CommandError extends Error {
   }
 }
 
+/** What a person reads when something fails. The output of a program never reaches the screen as it is. */
+export function say(e: unknown): string {
+  if (!(e instanceof CommandError)) return (e as Error).message
+  console.error(`${e.command}: ${e.output}`)
+  const t = e.output
+  if (/resolve host|error connecting|network|timed out|unable to access|connection (refused|reset)|offline/i.test(t)) return 'The internet dropped out. Check your connection, then try again.'
+  if (/no space left/i.test(t)) return 'This Mac is out of storage. Free up some space, then try again.'
+  if (/auth(entication|orization)|not logged|401|bad credentials|could not read username/i.test(t)) return 'GitHub needs you to sign in again. Go back a step and sign in, then try again.'
+  if (/permission|403|404|not found|denied/i.test(t)) return 'Your GitHub account cannot open this. Ask whoever set up your Knowledge Base to invite you.'
+  return 'Something did not finish. Nothing was lost. Try again in a minute, and if it keeps happening, ask whoever set this up for you.'
+}
+
 async function env() {
   const e = { ...process.env, PATH: await shellPath(), GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1' }
   delete (e as Record<string, unknown>).ELECTRON_RUN_AS_NODE

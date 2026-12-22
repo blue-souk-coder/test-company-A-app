@@ -4,11 +4,11 @@ import { split } from './pages'
 
 /** The six specialists from the setup guide. The Chief of Staff hands them work; people never have to pick one. */
 export const CREW = {
-  'kb-curator': 'Finds the right home for a page',
-  'kb-ingester': 'Turns source material into pages without changing its wording',
-  'kb-normalizer': 'Adds the settings every page needs',
+  'kb-curator': 'Finds the right home for a file',
+  'kb-ingester': 'Turns source material into files without changing its wording',
+  'kb-normalizer': 'Adds the settings every file needs',
   'kb-voice-check': 'Checks the writing against the house voice',
-  'kb-consistency': 'Finds pages that contradict each other',
+  'kb-consistency': 'Finds files that contradict each other',
   'kb-registry-sweeper': 'Prepares the quarterly review of who looks after what'
 } as const
 export type SpecialistId = keyof typeof CREW
@@ -17,7 +17,7 @@ export type Specialist = { id: SpecialistId; job: string; prompt: string; tools:
 
 /** Looking only. Whatever a specialist's own file allows, here it can never draft or save. */
 const LOOK: Record<string, string> = { Read: 'read_file', Grep: 'search', Glob: 'list_files', Bash: 'recent_changes' }
-const HERE = `You are working inside the desktop app for the Chief of Staff, who gave you the task below. You can look at pages and nothing else. You cannot run commands, change files or save. Where your instructions mention running the checker or showing a diff, return your findings or the full proposed text instead: the app runs the checker itself and the person approves. Be brief and specific.`
+const HERE = `You are working inside the desktop app for the Chief of Staff, who gave you the task below. You can look at files and nothing else. You cannot run commands, change files or save. Where your instructions mention running the checker or showing a diff, return your findings or the full proposed text instead: the app runs the checker itself and the person approves. Be brief and specific.`
 
 export function loadSpecialist(root: string, id: SpecialistId): Specialist {
   const file = join(root, '.claude/agents', `${id}.md`)

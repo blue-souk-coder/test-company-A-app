@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** Lets words arrive at a steady, readable pace, however unevenly they come in. Speeds up when it falls behind. */
-export function useReveal(text: string, on: boolean, tick?: () => void): { shown: string; busy: boolean } {
+export function useReveal(text: string, on: boolean): { shown: string; busy: boolean } {
   const [n, setN] = useState(on ? 0 : text.length), at = useRef(n), goal = useRef(text)
   goal.current = text
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -13,7 +13,7 @@ export function useReveal(text: string, on: boolean, tick?: () => void): { shown
       const left = goal.current.length - at.current, dt = Math.min(now - last, 60) / 1000; last = now
       if (left <= 0) return
       at.current = Math.min(goal.current.length, at.current + Math.max(70, left * 2.2) * dt)
-      if (now - painted > 32 || at.current >= goal.current.length) { painted = now; let to = Math.floor(at.current); while (to < goal.current.length && /\S/.test(goal.current[to]!) && to - at.current < 14) to++; setN(to); tick?.() }
+      if (now - painted > 32 || at.current >= goal.current.length) { painted = now; let to = Math.floor(at.current); while (to < goal.current.length && /\S/.test(goal.current[to]!) && to - at.current < 14) to++; setN(to) }
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
@@ -21,7 +21,7 @@ export function useReveal(text: string, on: boolean, tick?: () => void): { shown
   return { shown: text.slice(0, n), busy: on && !still && n < text.length }
 }
 
-const LINES = ['Reading the question', 'Finding the right pages', 'Putting it together', 'Checking the details', 'Choosing the words']
+const LINES = ['Reading the question', 'Finding the right files', 'Putting it together', 'Checking the details', 'Choosing the words']
 /** A small living map while the answer is on its way: contours that drift, and a light that travels them. */
 export function Working({ said }: { said?: string }) {
   const [n, setN] = useState(0)

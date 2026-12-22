@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Look } from '../../shared/types'
 import { contours, land, world, type Lines } from './atlas'
-import { DESKLAND, joins, MERGE, VALLEY, FIGURE, FOLDERS, LOGO, BESIDE, GILT, KNOTS, PLACES, TIES, TUNE, WIDE, pulse, RANGE, swarm, warm, type Move } from './field'
-import { MARK, RINGS, sky, TILE } from './night'
+import { DESKLAND, joins, MERGE, VALLEY, FIGURE, FOLDERS, LOGO, BESIDE, GILT, KNOTS, PLACES, TIES, WIDE, pulse, RANGE, swarm, warm, type Move } from './field'
+import { home, sky } from './night'
 import { Icon } from './Icon'
 import { Seal } from './Seal'
 
@@ -13,19 +13,19 @@ const SAY: [number, string, string][] = [
   [0.3, 'Small teams lose hours to the noise around the work.', 'Files to find. Updates to chase. Notes to type up.'],
   [WORLD, 'And someone is always asleep when you need an answer.', 'Different cities, different hours, different versions.'],
   [GATHER, 'The Knowledge Base organizes the noise into a pattern.', 'Every file, message and meeting begins to find its place.'],
-  [SHELVES, 'Chaos, turned into a library.', 'Behind the scenes, agents file, check and connect every page.'],
+  [SHELVES, 'Chaos, turned into meaning.', 'Behind the scenes, agents build, check and connect every file.'],
   [BRIEF, 'Each morning, a brief is waiting.', 'Written for you overnight, from everything your company knows.'],
-  [COMMITS, 'Approve once, and everyone has it.', 'Each commit joins the Knowledge Base and reaches every desk.'],
+  [COMMITS, 'Commit your work in\u00a0real\u00a0time, so\u00a0everyone\u00a0has\u00a0it.', 'It moves up into the Knowledge Base, then out to every workstation.'],
   [ONEHOME, 'And we gave it all\u00a0one\u00a0home: the\u00a0Knowledge\u00a0Base.', 'Everything your company knows, in one place that belongs to you.'],
-  [FULL, 'Everything in its place, everything connected, and always growing with your company.', 'Agents keep it organized and up to date, on every screen your team uses.'],
+  [FULL, 'Every piece finds its place, everything connects, and all of it grows with you.', 'Agents keep it organized and up to date, on every screen your team uses.'],
   [TUNED, 'One Chief of Staff keeps it all in tune.', '']
 ]
 const LAST = FULL + 3.2
-/** The last line writes itself: each part arrives with the pulse that brings the figure closer, and the line under it when the figure is whole. */
-const WRITTEN: [number, string][] = [[FULL + 0.2, 'Everything in its place,'], [FULL + 1.9, 'everything connected,'], [LAST + 0.2, 'and always growing with your company.']], SEALED = LAST + 2.3
+/** The last line writes itself while the sand finds its way: each part as more of the figure settles, and the line under it when the figure is whole. */
+const WRITTEN: [number, string][] = [[FULL + 0.5, 'Every piece finds its place,'], [FULL + 2.1, 'everything connects,'], [LAST + 0.6, 'and all of it grows with you.']], SEALED = LAST + 2.3
 /** When the lines are pulled into each next pattern. The order only ever grows: noise, a world apart, a map, a home, and the finished figure. */
-const MOVES: Move[] = [{ at: 0, to: 'torn' }, { at: WORLD + 0.1, to: 'world' }, { at: GATHER + 0.1, to: 'home' }, { at: BRIEF + 0.1, to: 'dawn', quick: 1.3 }, { at: COMMITS + 0.1, to: 'merge', quick: 1.4 }, { at: ONEHOME + 0.1, to: 'logo', quick: 1.25 }, { at: FULL + 0.1, to: 'home', quick: 1.3 }, { at: LAST, to: 'figure' }]
-const DOES = [['Ask anything', 'Answers come from your own pages, with links to the source.'], ['Hand over the work', 'You get a finished draft. Nothing is saved until you approve it.'], ['Stay ahead', 'Each morning: what happened, what is urgent, what is next.'], ['Work as one', 'What anyone saves reaches everyone within about a minute.']] as const
+const MOVES: Move[] = [{ at: 0, to: 'torn' }, { at: WORLD + 0.1, to: 'world' }, { at: GATHER + 0.1, to: 'home' }, { at: BRIEF + 0.1, to: 'dawn', quick: 1.3 }, { at: COMMITS + 0.1, to: 'merge', quick: 1.4 }, { at: ONEHOME + 0.1, to: 'logo', quick: 1.25 }, { at: FULL, to: 'flow' }]
+const DOES = [['Ask anything', 'Answers come from your own work, with links to the source.'], ['Hand over the work', 'You get a finished draft. Nothing is saved until you approve it.'], ['Stay ahead', 'Each morning: what happened, what is urgent, what is next.'], ['Work as one', 'What anyone saves reaches everyone within about a minute.']] as const
 const ONE = 8, HOMECOMING = 6, MEET = 40.8
 const MOON = '219,229,243', GOLD = '235,203,160', BLUE = '143,180,227'
 const SERIF = 'ui-serif,"New York",Georgia,serif', SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif'
@@ -72,15 +72,13 @@ function asleep(n: Pen) {
     const g = c.createLinearGradient(x, 0, lx, 0); g.addColorStop(0, `rgba(${GOLD},${0.9 * s})`); g.addColorStop(1, `rgba(${BLUE},${0.35 * s})`); c.strokeStyle = g; c.lineWidth = 1.5 / u; c.beginPath(); c.moveTo(x, y); for (let v = 0.02; v <= k; v += 0.02) c.lineTo(...on(v)); c.stroke(); const [hx, hy] = on(k); glow(n, hx, hy, 0.05, GOLD, s * (1 - ease((k - 0.9) / 0.1) * 0.8)) })
 }
 
-// 7. All of it folds into the logo, then the app icon
+// 7. All of it folds into the house, and the light comes on
 export function logo(n: Pen) {
-  const { c, u, p, s } = n, made = ease((p - 1.4) / 0.8), tile = ease((p - 1.9) / 1), lit = ease((p - 2.2) / 1.1)
+  const { c, u, p, s } = n, made = ease((p - 1.4) / 0.8), lit = ease((p - 2.2) / 1.1)
   if (made < 0.01) return
   // Rings spread over the land as it comes home
   const ring = ease((p - 1.7) / 2.4); c.lineWidth = 1 / u; for (let k = 0; k < 9; k++) { const a = s * ease(ring * 3 - k * 0.22) * (0.34 - k * 0.034); if (a < 0.01) continue; c.strokeStyle = `rgba(${GOLD},${a})`; c.beginPath(); for (let q = 0; q <= 90; q++) { const v = q / 90 * Math.PI * 2, R = (0.62 + k * 0.105) * (1 + 0.045 * Math.sin(2 * v + 0.7 + n.t * 0.1 + k * 0.12) + 0.035 * Math.sin(3 * v - 1 + k * 0.17)); if (q) c.lineTo(Math.cos(v) * R * 1.18, Math.sin(v) * R * 0.86 - 0.03); else c.moveTo(R * 1.18 * 1, Math.sin(v) * R - 0.03) } c.stroke() }
-  const S = LOGO / 1024, { page, door, paint } = MARK(); glow(n, 0, 0.03, 1.3, '242,181,101', 0.22 * s * lit); c.save(); c.translate(0, -0.03); c.scale(S, S); c.translate(-512, -512); const g = paint(c), a = s * made
-  if (tile > 0) { c.save(); const z = 0.93 + 0.07 * tile; c.translate(512, 512); c.scale(z, z); c.translate(-512, -512); c.globalAlpha = s * tile; c.shadowColor = 'rgba(0,3,12,.75)'; c.shadowBlur = 70; c.shadowOffsetY = 26; c.fillStyle = g.tile; c.fill(TILE()); c.shadowColor = 'transparent'; c.save(); c.clip(TILE()); c.lineWidth = 3; RINGS().forEach((ring, k) => { c.strokeStyle = `rgba(157,190,234,${0.17 - k * 0.018})`; c.stroke(ring) }); c.restore(); c.strokeStyle = `rgba(${MOON},.16)`; c.lineWidth = 2.5; c.stroke(TILE()); c.globalAlpha = s * tile * lit; c.fillStyle = g.halo; c.fillRect(192, 280, 640, 640); c.restore() }
-  c.globalAlpha = a; c.fillStyle = g.lit; c.fill(page); c.save(); c.translate(1024, 0); c.scale(-1, 1); c.fillStyle = g.shade; c.fill(page); c.restore(); c.globalAlpha = a * (0.3 + 0.7 * lit); c.fillStyle = g.door; c.fill(door); c.restore()
+  const S = LOGO / 1024; glow(n, 0, 0.06, 1.1, '235,217,184', 0.2 * s * lit); c.save(); c.translate(0, -0.03); c.scale(S, S); c.translate(-512, -512); home(c, s * made, 0.25 + 0.75 * lit); c.restore()
 }
 
 // 4. The library as a mapped range. Each peak is a folder, and light runs along the golden lines between them.
@@ -108,22 +106,25 @@ export function brief(from_: Pen) {
   c.restore()
 }
 
-// 6. The same three cities, now in step. Each desk commits, the work meets in the middle, and what comes back reaches all of them at once.
-const DESKS = ['New York', 'Lisbon', 'Tokyo'], SENT = [1.35, 1.65, 1.95], BACK = 3
+// 6. The same three cities, now in step. One person commits, the work rises into the Knowledge Base, and it goes out from there to every other workstation.
+const DESKS = ['New York', 'Lisbon', 'Tokyo'], FIRST = 1, SENT = 1.5, TRIP = 0.95, BACK = SENT + TRIP + 0.15, THERE = BACK + TRIP
 export function commits(n: Pen) {
-  const { c, u, p, s, tall } = n, { desks, r, hub, core } = MERGE(tall), S = core * 1.5 / 1024, met = SENT.reduce((all, from) => all + ease((p - from - 0.85) / 0.4) / 3, 0), { page, door, paint } = MARK()
-  map(n, DESKLAND[tall ? 1 : 0]!.lines(), 0.3, p / 2.2); glow(n, hub[0], hub[1], core * 3.4, GOLD, s * (0.1 + 0.4 * met)); c.save(); c.translate(hub[0], hub[1] + core * 0.02); c.scale(S, S); c.translate(-512, -512); const g = paint(c); c.globalAlpha = s * (0.25 + 0.75 * met) * ease((p - 0.7) / 0.8); c.fillStyle = g.lit; c.fill(page); c.save(); c.translate(1024, 0); c.scale(-1, 1); c.fillStyle = g.shade; c.fill(page); c.restore(); c.fillStyle = g.door; c.fill(door); c.restore()
+  const { c, u, p, s, tall } = n, { desks, r, hub, core } = MERGE(tall), S = core * 1.5 / 1024, met = ease((p - SENT - TRIP + 0.1) / 0.4)
+  map(n, DESKLAND[tall ? 1 : 0]!.lines(), 0.3, p / 2.2); glow(n, hub[0], hub[1], core * 3.4, GOLD, s * (0.1 + 0.4 * met)); c.save(); c.translate(hub[0], hub[1] + core * 0.02); c.scale(S, S); c.translate(-512, -512); home(c, s * (0.35 + 0.65 * met) * ease((p - 0.5) / 0.8), 0.3 + 0.7 * met); c.restore()
   c.lineCap = 'round'
   desks.forEach(([x, y], k) => {
-    const on = s * ease((p - 0.6 - k * 0.1) / 0.8), gone = p > SENT[k]!, home = p > BACK + 0.8, w = r * 0.62, h = w * 0.62, top = y - r * 0.5
-    c.strokeStyle = `rgba(${home ? GOLD : MOON},${on * 0.85})`; c.lineWidth = 1.3 / u; c.beginPath(); c.roundRect(x - w / 2, top, w, h, w * 0.07); c.stroke(); c.beginPath(); c.moveTo(x - w * 0.68, top + h + w * 0.09); c.lineTo(x + w * 0.68, top + h + w * 0.09); c.stroke()
-    for (let q = 0; q < 3; q++) { const wide = [0.62, 0.44, 0.54][q]! * w * ease((p - 0.8 - k * 0.12 - q * 0.14) / 0.5); if (wide < 0.002) continue; c.strokeStyle = `rgba(${q === 2 || home ? GOLD : BLUE},${on * 0.8})`; c.beginPath(); c.moveTo(x - w * 0.34, top + h * (0.28 + q * 0.23)); c.lineTo(x - w * 0.34 + wide, top + h * (0.28 + q * 0.23)); c.stroke() }
+    const mine = k === FIRST, on = s * ease((p - 0.4 - (mine ? 0 : 0.35)) / 0.8), has = mine ? 1 : ease((p - THERE + 0.1) / 0.5), w = r * 0.62, h = w * 0.62, top = y - r * 0.5, lit = mine || has > 0.5
+    c.strokeStyle = `rgba(${lit ? GOLD : MOON},${on * (lit ? 0.9 : 0.6)})`; c.lineWidth = 1.3 / u; c.beginPath(); c.roundRect(x - w / 2, top, w, h, w * 0.07); c.stroke(); c.beginPath(); c.moveTo(x - w * 0.68, top + h + w * 0.09); c.lineTo(x + w * 0.68, top + h + w * 0.09); c.stroke()
+    // Two lines everyone already has. The third is the new work: written on the first desk, and on the others once it reaches them.
+    for (let q = 0; q < 3; q++) { const wide = [0.62, 0.44, 0.54][q]! * w * (q < 2 ? ease((p - 0.6 - q * 0.12) / 0.5) : mine ? ease((p - 0.95) / 0.45) : has); if (wide < 0.002) continue; c.strokeStyle = `rgba(${q === 2 ? GOLD : BLUE},${on * (q === 2 ? 1 : 0.6)})`; c.beginPath(); c.moveTo(x - w * 0.34, top + h * (0.28 + q * 0.23)); c.lineTo(x - w * 0.34 + wide, top + h * (0.28 + q * 0.23)); c.stroke() }
     text(n, DESKS[k]!, x, y + r * 0.34, r * 0.21, '242,245,250', on, SERIF, 400, 'center', 13)
-    const say = (words: string, a: number, tint: string) => text(n, words, x, y + r * 0.34 + Math.max(r * 0.2, 15 / u), r * 0.13, tint, on * a, SANS, 500, 'center', 11), sent = ease((p - SENT[k]!) / 0.3), back = ease((p - BACK - 0.75) / 0.35); if (!gone) say('Approving', 1 - sent, MOON); else { say('Committed', sent * (1 - back), GOLD); say('Up to date', back, GOLD) }
-    // Out to the middle, then back from it. The light is the same either way.
-    for (const [from, back] of [[SENT[k]!, false], [BACK, true]] as const) { const v = (p - from) / 0.9; if (v <= 0 || v >= 1.25) continue; const f = Math.min(1, ease(v)), a = s * Math.min(1, v * 6) * (1 - ease((v - 0.9) / 0.35)), spot = (d: number) => joins(tall, k, back ? 1 - d : d); for (let q = 0; q < 8; q++) { c.beginPath(); for (let i = 0; i <= 10; i++) { const [X, Y] = spot(clamp(f - 0.4 * (1 - q / 8) * (1 - i / 10))); if (i) c.lineTo(X, Y); else c.moveTo(X, Y) } c.strokeStyle = `rgba(255,226,180,${a * 0.16})`; c.lineWidth = (1 + q * 0.2) / u; c.stroke() } const [X, Y] = spot(f); glow(n, X, Y, 0.055, '255,236,204', a) }
+    const say = (words: string, a: number, tint: string) => text(n, words, x, y + r * 0.34 + Math.max(r * 0.2, 15 / u), r * 0.13, tint, on * a, SANS, 500, 'center', 11), sent = ease((p - SENT) / 0.3)
+    if (!mine) say('In sync', has, GOLD); else if (p < SENT) say('Committing', 1, MOON); else say('Committed', sent, GOLD)
+    // Up from the first desk, then out to all the others at the same moment
+    const from = mine ? SENT : BACK, v = (p - from) / TRIP; if (v <= 0 || v >= 1.25) return
+    const f = Math.min(1, ease(v)), a = s * Math.min(1, v * 6) * (1 - ease((v - 0.9) / 0.35)), spot = (d: number) => joins(tall, k, mine ? d : 1 - d); for (let q = 0; q < 8; q++) { c.beginPath(); for (let i = 0; i <= 10; i++) { const [X, Y] = spot(clamp(f - 0.4 * (1 - q / 8) * (1 - i / 10))); if (i) c.lineTo(X, Y); else c.moveTo(X, Y) } c.strokeStyle = `rgba(255,226,180,${a * 0.16})`; c.lineWidth = (1 + q * 0.2) / u; c.stroke() } const [X, Y] = spot(f); glow(n, X, Y, 0.06, '255,236,204', a)
   })
-  c.lineCap = 'butt'; SENT.forEach((from) => pulse(n, p - from - 0.85, 0.32 * s, hub[0], hub[1])); pulse(n, p - BACK, 0.7 * s, hub[0], hub[1])
+  c.lineCap = 'butt'; pulse(n, p - BACK + 0.1, 0.7 * s, hub[0], hub[1])
 }
 
 // 8. The finished figure, the same one here and at the end of setup. Sand on a plate, five names, and the lines that join them. Nothing glows and nothing hurries.
@@ -148,17 +149,18 @@ const gather = (n: Pen) => glow(n, 0, -0.03, 1.1, BLUE, 0.16 * n.s)
 const BEATS = [mess, asleep, gather, library, brief, commits, logo, (n: Pen) => whole({ ...n, p: n.t - LAST - 1.8, s: n.s * ease((n.t - LAST - 1.7) / 1) }), chief]
 /** How much of the picture is still loose lines, and not yet the finished drawing they become. */
 const loose = (t: number) => t < WORLD + 1.6 ? ease((t - 0.1) / 1.2) : t < GATHER ? 1 - ease((t - WORLD - 1.6) / 0.9) : t < SHELVES ? ease((t - GATHER) / 0.35) : t < BRIEF ? 1 - 0.15 * ease((t - SHELVES - 0.4) / 1.2) : t < ONEHOME + 1.5 ? 0.85 + 0.15 * ease((t - BRIEF) / 0.35) : t < FULL ? 1 - ease((t - ONEHOME - 1.5) / 0.7) : t < LAST ? ease((t - FULL) / 0.35) : t < TUNED ? 1 - 0.4 * ease((t - LAST - 1.6) / 2.4) : 0.6 * (1 - ease((t - TUNED) / 1.7))
-function draw(c: CanvasRenderingContext2D, w: number, h: number, t: number, seat: DOMRect | null, freed: number) {
+function draw(c: CanvasRenderingContext2D, w: number, h: number, t: number, seat: DOMRect | null, freed: number, again = false) {
   const tall = h > w, u = tall ? w * 0.43 : Math.min(h * 0.6, w * 0.36), cx = w / 2, cy = h * (tall ? 0.38 : 0.4), at = Math.max(0, SAY.filter(([s]) => t >= s).length - 1), since = t - SAY[at]![0]
   sky(c, w, h, t, 0.4, 0, 0)
   const spot = seat ? { x: (seat.x + seat.width / 2 - cx) / u, y: (seat.y + seat.height / 2 - cy) / u, r: seat.width / 2 / u } : { x: 0, y: -0.2, r: 0.17 }
   const show = (k: number, s: number, z: number, toSeat = 0) => { if (s < 0.004) return; c.save(); c.translate(cx + spot.x * u * toSeat, cy + spot.y * u * toSeat); c.scale(u * z, u * z); BEATS[k]!({ c, u: u * z, tall, w, h, t, p: t - SAY[k]![0], s, seat: spot, lit: 0 }); c.restore(); c.globalAlpha = 1 }
   // The lines are never replaced. They leave one picture as the next pulse arrives, and become the one after.
-  const carried = at > 0 && at < ONE
-  if (at) { const g = ease(since / (carried ? 0.5 : 1.9)); show(at - 1, at === ONE ? 1 - ease((since - 0.5) / 1.3) : 1 - g, carried ? 1 : at === ONE ? 1 - 0.62 * g : 1 - 0.1 * g, at === ONE ? g : 0) }
+  const carried = at > 0 && at < ONE, ending = at === ONE && again
+  if (ending) show(at - 1, 1 - ease(since / 1.7), 1)
+  else if (at) { const g = ease(since / (carried ? 0.5 : 1.9)); show(at - 1, at === ONE ? 1 - ease((since - 0.5) / 1.3) : 1 - g, carried ? 1 : at === ONE ? 1 - 0.62 * g : 1 - 0.1 * g, at === ONE ? g : 0) }
   const hush = () => { c.save(); c.globalCompositeOperation = 'destination-out'; const g = c.createLinearGradient(0, h * 0.62, 0, h * 0.76); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.86)'); c.fillStyle = g; c.fillRect(0, h * 0.62, w, h * 0.38); c.restore() }
-  const v = { c, u, tall, w, h, t, p: since, s: 1, seat: spot }; c.save(); c.translate(cx, cy); c.scale(u, u); c.save(); if (at === ONE) { const g = ease(since / 1.9); c.translate(spot.x * g, spot.y * g); c.scale(1 - 0.62 * g, 1 - 0.62 * g) } swarm(v, MOVES, loose(t), place(v), 0.25 * (1 - ease((t - WORLD) / 0.8))); c.restore()
-  const beat = MOVES.filter((m) => m.at && t >= m.at).at(-1); if (beat) pulse(v, t - beat.at, 0.85); if (at === ONE - 1) TUNE.forEach((x) => pulse(v, t - LAST - x, 0.6)); if (at === ONE) pulse(v, t - freed, 0.8, spot.x, spot.y); if (at === ONE) pulse(v, since, 0.6, spot.x, spot.y); c.restore()
+  const v = { c, u, tall, w, h, t, p: since, s: 1, seat: spot }; c.save(); c.translate(cx, cy); c.scale(u, u); c.save(); if (at === ONE && !again) { const g = ease(since / 1.9); c.translate(spot.x * g, spot.y * g); c.scale(1 - 0.62 * g, 1 - 0.62 * g) } swarm(v, MOVES, loose(t), place(v), 0.25 * (1 - ease((t - WORLD) / 0.8))); c.restore()
+  const beat = MOVES.filter((m) => m.at && t >= m.at).at(-1); if (beat && beat.to !== 'flow') pulse(v, t - beat.at, 0.85); if (ending) return c.restore(); if (at === ONE) pulse(v, t - freed, 0.8, spot.x, spot.y); if (at === ONE) pulse(v, since, 0.6, spot.x, spot.y); c.restore()
   show(at, carried ? ease(since / 0.8) : ease((since - (at ? 0.6 : 0)) / (at ? 2.2 : 1.3)), 1)
   if (at < ONE) hush()
 }
@@ -182,7 +184,8 @@ export function Halo({ seat, done }: { seat: React.RefObject<HTMLElement | null>
 }
 
 /** `setup` adds the line that leads into setting up. */
-export function Story({ onDone, look, setup }: { onDone: () => void; look: Look; setup?: boolean }) {
+export function Story({ onDone, look, setup, again }: { onDone: () => void; look: Look; setup?: boolean; again?: boolean }) {
+  const FIN = again ? TUNED + 1.5 : MEET
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, el = useRef<HTMLCanvasElement>(null), seat = useRef<HTMLDivElement>(null), first = still ? HOMECOMING : 0, [at, setAt] = useState(first), [meet, setMeet] = useState(false), [next, setNext] = useState(false), [penned, setPenned] = useState(0), [parting, setParting] = useState(false)
   useEffect(() => warm(), [])
   const clock = useRef(still ? SAY[HOMECOMING]![0] + 5 : 0), jump = (t: number) => { clock.current = t }
@@ -192,25 +195,26 @@ export function Story({ onDone, look, setup }: { onDone: () => void; look: Look;
       frame = requestAnimationFrame(step); if (!still) clock.current += Math.min(last ? now - last : 0, 34) / 1000; last = now
       const t = clock.current, d = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight, beat = Math.max(0, SAY.filter(([s]) => t >= s).length - 1)
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
-      c.setTransform(d, 0, 0, d, 0, 0); draw(c, w, h, t, seat.current?.getBoundingClientRect() ?? null, freed.current); clockwork = t
+      c.setTransform(d, 0, 0, d, 0, 0); draw(c, w, h, t, seat.current?.getBoundingClientRect() ?? null, freed.current, again); clockwork = t
       if (beat !== said) setAt(said = beat)
       const wrote = WRITTEN.filter(([s]) => t >= s).length + Number(t >= SEALED); if (wrote !== pen) setPenned(pen = wrote)
-      const going = t >= MEET - 0.8 && t < MEET; if (going !== part) setParting(part = going)
-      if (t >= MEET !== met) setMeet(met = t >= MEET)
+      const going = t >= FIN - (again ? 1.5 : 0.8) && t < FIN; if (going !== part) setParting(part = going)
+      if (t >= FIN !== met) setMeet(met = t >= FIN)
     }
     step(0)
     return () => cancelAnimationFrame(frame)
   }, [still])
   const parted = useRef(false), [closing, setClosing] = useState(false), freed = useRef(Infinity), start = () => { if (next) return; if (!setup) return onDone(); if (parted.current) return; parted.current = true; setClosing(true); setTimeout(() => { setClosing(false); setNext(true); freed.current = clock.current }, still ? 0 : 600); setTimeout(() => setClosing(true), still ? 1300 : 2700); setTimeout(onDone, still ? 1400 : 3250) }
   const [, title, more] = SAY[at]!
-  const along = () => jump(at + 1 >= ONE ? MEET : SAY[at + 1]![0])
+  const along = () => jump(at + 1 >= ONE ? again ? TUNED : MEET : SAY[at + 1]![0])
   useEffect(() => { const key = (e: KeyboardEvent) => { if (meet) return; if (e.key === 'ArrowRight') along(); else if (e.key === 'ArrowLeft') jump(SAY[Math.max(0, at - 1)]![0]) }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
   return <div className="story"><canvas ref={el} aria-hidden="true" />
-    {at === ONE && <div className={next ? 'chief-in next' : 'chief-in'}><div ref={seat} className="seat"><Seal look={look} size={148} /></div>
+    {again && meet && <div className="the-end"><h1>The End</h1><button className="primary big" autoFocus onClick={onDone}>Return to the Knowledge Base</button></div>}
+    {at === ONE && !again && <div className={next ? 'chief-in next' : 'chief-in'}><div ref={seat} className="seat"><Seal look={look} size={148} /></div>
       {meet && !next && <div className={closing ? 'chief-says parting' : 'chief-says'}><h1>Meet your Chief of Staff</h1><p>One place to ask, and one assistant who knows your whole company.</p><ul>{DOES.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ul><button className="primary big" autoFocus onClick={start}>{setup ? 'Get started' : 'Continue'}</button></div>}
       {next && <div className={closing ? 'chief-says next parting' : 'chief-says next'}><h1 role="status">Now, let's turn your noise into order.</h1><p>Step by step. It only takes a few minutes.</p></div>}</div>}
-    {!meet && <><div className={parting ? 'story-words parting' : 'story-words'} aria-live="polite">{at === ONE - 1
-      ? <div key={at} className="written"><h1 aria-label={title}>{WRITTEN.map(([, part], i) => <div key={part}>{part.split(' ').map((word, k) => <Fragment key={k}><span className={penned > i ? 'on' : ''} style={{ transitionDelay: `${k * 0.13}s` }}>{word}</span>{' '}</Fragment>)}</div>)}</h1><p className={penned > WRITTEN.length ? 'on' : ''}>{more}</p></div>
+    {!meet && <><div className={parting ? 'story-words parting' : 'story-words'} aria-live="polite">{again && at === ONE ? null : at === ONE - 1
+      ? <div key={at} className="written"><h1 aria-label={title}>{[[0, 1], [2]].map((row) => <div key={row[0]}>{row.map((i) => <Fragment key={i}>{WRITTEN[i]![1].split(' ').map((word, k) => <Fragment key={k}><span className={penned > i ? 'on' : ''} style={{ transitionDelay: `${k * 0.13}s` }}>{word}</span>{' '}</Fragment>)}</Fragment>)}</div>)}</h1><p className={penned > WRITTEN.length ? 'on' : ''}>{more}</p></div>
       : <div key={at}><h1>{title}</h1>{more && <p>{more}</p>}</div>}</div>
-      <div className={parting ? 'story-foot parting' : 'story-foot'}><div className="story-dots" aria-hidden="true">{SAY.slice(0, ONE).map(([s], i) => <button key={s} tabIndex={-1} className={i === at ? 'now' : i < at ? 'past' : ''} onClick={() => jump(s)} />)}</div>{!still && <button className="quiet onward" onClick={along}>Next<Icon name="back" size={14} /></button>}<button className="quiet" onClick={() => jump(MEET)}>{still ? 'Continue' : 'Skip'}</button></div></>}</div>
+      <div className={parting ? 'story-foot parting' : 'story-foot'}><div className="story-dots" aria-hidden="true">{SAY.slice(0, ONE).map(([s], i) => <button key={s} tabIndex={-1} className={i === at ? 'now' : i < at ? 'past' : ''} onClick={() => jump(s)} />)}</div>{!still && <button className="quiet onward" onClick={along}>Next<Icon name="back" size={14} /></button>}{again ? <button className="exit" onClick={onDone}>Exit</button> : <button className="quiet" onClick={() => jump(MEET)}>{still ? 'Continue' : 'Skip'}</button>}</div></>}</div>
 }

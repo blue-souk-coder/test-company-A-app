@@ -4,7 +4,7 @@ import type { TeamState } from '../src/shared/types'
 
 it('puts unread chats first, then the latest, then people nobody has written to', () => {
   const say = (channel: number, at: string) => ({ id: channel, channel, login: 'sam', card: { name: 'Sam Reed' }, text: 'Hi', at, cheers: {} })
-  const team: TeamState = { status: 'ready', repo: 'acme/kb-chat', me: 'casey', channels: [{ id: 1, name: 'general', unread: 0 }, { id: 2, name: 'launch', unread: 0 }, { id: 3, name: 'Sam Reed', unread: 2, with: 'sam' }], people: ['casey', 'sam', 'lee'].map((login) => ({ login, card: { name: login }, canWrite: true })), messages: [say(1, '2026-01-01'), say(2, '2026-01-03'), say(3, '2026-01-02')] }
+  const team: TeamState = { status: 'ready', repo: 'acme/kb-chat', me: 'casey', channels: [{ id: 1, name: 'general', unread: 0 }, { id: 2, name: 'launch', unread: 0 }, { id: 3, name: 'Sam Reed', unread: 2, with: 'sam' }], people: ['casey', 'sam', 'lee'].map((login, joined) => ({ joined, login, card: { name: login }, canWrite: true })), messages: [say(1, '2026-01-01'), say(2, '2026-01-03'), say(3, '2026-01-02')] }
   expect(talks(team).map((t) => t.name)).toEqual(['Sam Reed', 'launch', 'general', 'lee']); expect(talks({ ...team, status: 'none' })).toEqual([])
 })
 it('sits close together however few chats there are, and never overlaps', () => {

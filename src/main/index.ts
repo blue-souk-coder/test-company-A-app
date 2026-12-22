@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AppEvent, Method } from '../shared/types'
 import { Backend } from './backend'
+import { say } from './exec'
 import { Listener } from './listen'
 import { bringAlong } from './moved'
 import { Secrets } from './secrets'
@@ -25,7 +26,7 @@ function open() {
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
-    backgroundColor: dark ? '#070B14' : '#E3E8F0',
+    backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
   if (testing) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
@@ -58,7 +59,7 @@ app.whenReady().then(async () => {
       const value = await backend.handle(method, params, 'mac')
       if (method === 'update') nativeTheme.themeSource = backend.settings.value.theme
       return { value }
-    } catch (err) { return { error: (err as Error).message } }
+    } catch (err) { return { error: say(err) } }
   })
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
   open()
