@@ -5,6 +5,7 @@ import { hostname, networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { toDataURL } from 'qrcode'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { say } from './exec'
 import { newKey, seal, toBytes, toText, unseal } from '../shared/seal'
 import { PHONE_METHODS, type AppEvent, type Method, type PhoneInfo, type Reach } from '../shared/types'
 
@@ -108,7 +109,7 @@ export class Phone {
       if (!m || m.session !== session || !(m.n > last)) return ws.close()
       last = m.n
       if (!PHONE_METHODS.includes(m.method)) return send({ re: m.n, error: 'Do this on the Mac' })
-      try { send({ re: m.n, value: (await this.d.handle(m.method, m.params)) ?? null }) } catch (e) { send({ re: m.n, error: (e as Error).message }) }
+      try { send({ re: m.n, value: (await this.d.handle(m.method, m.params)) ?? null }) } catch (e) { send({ re: m.n, error: say(e) }) }
     })
   }
   broadcast(event: AppEvent) { if (event.type !== 'step' && event.type !== 'code') for (const { send } of this.live.values()) send({ event }) }

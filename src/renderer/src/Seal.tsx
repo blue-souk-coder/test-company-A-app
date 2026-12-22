@@ -1,10 +1,10 @@
 import { useId } from 'react'
 import { PEOPLE, Portrait } from './Portrait'
-import type { Look, StoneName, SymbolName, Workspace } from '../../shared/types'
+import type { BackName, Look, SymbolName, Workspace } from '../../shared/types'
 
 /** Name, lit edge, body, shade. The keys are what the Knowledge Base stores. */
-export const COLORS: Record<StoneName, [string, string, string, string]> = {
-  amber: ['Midnight', '#8FB4E3', '#33558C', '#16294A'], moss: ['Pine', '#7FB0A4', '#3B6E66', '#1F3F3C'], tide: ['Harbor', '#7CB4CF', '#2F7192', '#173C52'],
+export const COLORS: Record<BackName, [string, string, string, string]> = {
+  pearl: ['Off-white', '#DCC48E', '#FFFEFC', '#F3ECDD'], amber: ['Midnight', '#8FB4E3', '#33558C', '#16294A'], moss: ['Pine', '#7FB0A4', '#3B6E66', '#1F3F3C'], tide: ['Harbor', '#7CB4CF', '#2F7192', '#173C52'],
   heather: ['Violet', '#9D93CF', '#5A4F93', '#2F2858'], clay: ['Berry', '#B98AA6', '#7A4766', '#43273A'], sand: ['Frost', '#C3D2E8', '#71859F', '#36455C'], slate: ['Graphite', '#8D9298', '#54595F', '#303438']
 }
 const LINES: Partial<Record<SymbolName, string>> = {
@@ -27,7 +27,7 @@ export const SHARED: SymbolName[] = ['card', 'chart', 'calendar', 'compass', 'bo
 export const PERSONAL: SymbolName[] = ['contour', ...SHARED, 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder']
 
 /** The opening keeps its own warm colors, whatever the app around it wears. */
-const WARM: Partial<Record<StoneName, [string, string, string, string]>> = { amber: ['Bronze', '#C49A6C', '#8A6238', '#553A1F'] }
+const WARM: Partial<Record<BackName, [string, string, string, string]>> = { amber: ['Bronze', '#C49A6C', '#8A6238', '#553A1F'] }
 
 export function Seal({ look, size = 40, busy, warm }: { look: Look; size?: number; busy?: boolean; warm?: boolean }) {
   const id = useId(), [, light, mid, deep] = (warm && WARM[look.stone]) || COLORS[look.stone], thin = size > 70 ? 1.05 : size > 44 ? 1.25 : 1.5
@@ -38,11 +38,11 @@ export function Seal({ look, size = 40, busy, warm }: { look: Look; size?: numbe
         <linearGradient id={`${id}e`} x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stopColor={light} /><stop offset=".55" stopColor={light} stopOpacity=".15" /><stop offset="1" stopColor={light} stopOpacity=".35" /></linearGradient>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id}b)`} /><circle cx="50" cy="50" r="47.200" fill="none" stroke={`url(#${id}e)`} strokeWidth="1.600" />
-      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke="#EEF3FA" strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
+      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke={look.stone === 'pearl' ? '#17191E' : '#EEF3FA'} strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
     </svg>
   )
 }
-export const CHIEF: Look = { stone: 'amber', symbol: 'contour', face: PEOPLE[0] }
+export const CHIEF: Look = { stone: 'pearl', symbol: 'contour', face: PEOPLE[0] }
 /** The first, simple faces were retired. Anyone who had chosen one gets a portrait in the same color. */
 export const lookFor = (looks: Record<string, Look>, w: Workspace | null | undefined): Look => {
   const look = looks[w?.id ?? 'chief'] ?? (w ? { stone: w.stone, symbol: w.symbol } : CHIEF)

@@ -6,7 +6,7 @@ import { dayKey } from './rhythm'
 
 export type OpenItem = { owner: string; task: string; due: string; proposed: boolean; path: string; mine: boolean }
 const LINE = /^\s*[-*] \[ \] @([^:\n]{1,60}):\s*(.+?)(?:\s*\(due (\d{4}-\d{2}-\d{2})(, proposed)?\))?\s*$/gm
-/** Every open action in the record, soonest first. Ticked ones, old pages and templates drop out. */
+/** Every open action in the record, soonest first. Ticked ones, old files and templates drop out. */
 export function openItems(root: string, name: string): OpenItem[] {
   const me = name.trim().toLowerCase(), first = me.split(/\s+/)[0] ?? '', out: OpenItem[] = []
   for (const path of listPages(root, null)) {
@@ -29,8 +29,8 @@ export function routineDue(r: Routine, s: Pick<Settings, 'routines'>, now: Date)
 export function routineRequest(r: Routine, now: Date, last: string, google = ''): string {
   if (r === 'sweep') return `Do the weekly check of the Knowledge Base. Today is ${dayKey(now)}.
 
-1. List pages whose next_review date has passed, with the owner.
-2. Have kb-consistency look for active pages that contradict each other, and quote both sides with their pages.
+1. List files whose next_review date has passed, with the owner.
+2. Have kb-consistency look for active files that contradict each other, and quote both sides with their files.
 3. Say what changed this week, grouped by folder. Point out any change to AGENTS.md, the policies or the schema.
 
 Only report. Do not draft or change anything. If all is well, say so in one line.`
@@ -38,7 +38,7 @@ Only report. Do not draft or change anything. If all is well, say so in one line
 
 1. In Google Drive, find the Gemini notes and the transcripts. Read the transcript when there is one, not only the summary.
 2. Skip any meeting already filed: search meetings/ for its document ID in source_document.
-3. For each new meeting, write a page in meetings/YYYY/MM/<type>/ from docs/templates/meeting-note.md: attendees, decisions, and actions under "## Actions and owners" as "- [ ] @owner: task (due YYYY-MM-DD)". If no date was agreed, suggest one and write "(due YYYY-MM-DD, proposed)". Use the spellings in docs/glossary.md.
+3. For each new meeting, write a file in meetings/YYYY/MM/<type>/ from docs/templates/meeting-note.md: attendees, decisions, and actions under "## Actions and owners" as "- [ ] @owner: task (due YYYY-MM-DD)". If no date was agreed, suggest one and write "(due YYYY-MM-DD, proposed)". Use the spellings in docs/glossary.md.
 4. Put the document ID in source_document and its link in source_url. Leave out private remarks about people.
 5. Propose them together in one draft for me to approve.
 

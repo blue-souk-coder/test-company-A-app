@@ -3,6 +3,9 @@ export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', '
   'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm',
   'contour', 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder'] as const
 export type StoneName = (typeof STONES)[number]
+/** Behind a face or symbol a person picks for themselves. Pearl is for these only, so the Knowledge Base never has to know it. */
+export const BACKS = ['pearl', ...STONES] as const
+export type BackName = (typeof BACKS)[number]
 export type SymbolName = (typeof SYMBOLS)[number]
 export const FACE = {
   build: [1, 2], hair: ['crop', 'part', 'bob', 'long', 'bun', 'curls', 'locs', 'scarf', 'shaved'], beard: ['none', 'stubble', 'moustache', 'goatee', 'full'],
@@ -10,7 +13,7 @@ export const FACE = {
 } as const
 export type Face = { build: 1 | 2; hair: (typeof FACE.hair)[number]; skin: number; tone: number; beard: (typeof FACE.beard)[number]; hat: (typeof FACE.hat)[number]; wear: (typeof FACE.wear)[number]; extras: (typeof FACE.extras)[number][] }
 /** A face, when there is one, is shown in place of the symbol. */
-export type Look = { stone: StoneName; symbol: SymbolName; face?: Face }
+export type Look = { stone: BackName; symbol: SymbolName; face?: Face }
 export type SavePrompts = 'when-finished' | 'end-of-chat' | 'never'
 
 export type Recurring = { name: string; every: 'day' | 'weekday' | 'weekly' | 'monthly'; on_day?: string; at: string; enabled: boolean; ask: string }
@@ -32,7 +35,7 @@ export type Deliverable = { id: string; title: string; body: string; workspace?:
   /** The chat behind the scenes that drafts it, and why no draft came of it. */
   draft?: string; said?: string }
 /** A commit being drafted behind the scenes. `share` is how far along it seems, from the steps taken so far. */
-export type Drafting = { chat: string; title: string; doing: string; share: number; pieces: string[] }
+export type Drafting = { chat: string; title: string; doing: string; share: number; pieces: string[]; /** Has not begun yet. */ waiting?: true }
 export type ChatItem =
   | { type: 'user' | 'assistant' | 'notice'; text: string }
   | { type: 'activity'; text: string }
@@ -54,14 +57,19 @@ export type Connection = { id: string; kind: ConnectionKind; name: string; works
 /** What teammates see beside a message. Only what the person chose to show is ever sent. */
 export type Card = { name: string; title?: string; company?: string }
 export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number> }
-export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean }[]; messages: TeamMessage[] }
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
 export const TINTS = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
 /** How chats look to this person. */
 export type Bubbles = { tint: (typeof TINTS)[number]; finish: (typeof FINISHES)[number]; shape: (typeof SHAPES)[number]; float: boolean }
+export const GRAINS = ['both', 'glass', 'sand'] as const, FORMS = ['round', 'pebble'] as const
+/** How the round chat icons look. `own` is off-white, with a slight tint of their own for each person. */
+export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | Bubbles['tint'] }
+/** The color of the whole app, and of the sand when work is committed. */
+export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
 /** A setup that was set aside when setup was run again. */
-export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: Pick<Workspace, 'id' | 'name' | 'purpose' | 'symbol' | 'stone'>[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
+export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: (Pick<Workspace, 'id' | 'name' | 'purpose'> & Look)[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
 export type Settings = {
   setupDone: boolean; introSeen: boolean; theme: 'dark' | 'light'; repo: string; folder: string; company: string
   name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
@@ -74,7 +82,8 @@ export type Settings = {
   title: string; team: string; card: { title: boolean; company: boolean }; chatSeen: number
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
-  bubbles: Bubbles
+  bubbles: Bubbles; orbs: Orbs; /** Whose Claude account pays for this person's use. */
+  keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]
   /** The last message read in each team chat. */
   chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
@@ -89,11 +98,13 @@ export type AppState = {
   drafting: Drafting[]
   /** Pieces of work not yet committed. */
   uncommitted: number
+  /** For each chat with something to say about committing it: whether to ask, and what came of the last time. */
+  sessions: Record<string, { ask: boolean; said?: string }>
 }
 export type PageHit = { path: string; title: string; excerpt: string; status: string; line: number }
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
-export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; fix?: string }
+export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; /** Where to download it. Without one, the Mac installs it itself. */ get?: string }
 export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null }
 /** Work that is not in the Knowledge Base yet, grouped by where it was done. */
 export type WorkSource = { id: string; kind: 'session' | 'chief' | 'space' | 'team' | 'private'; name: string; count: number; chats: number }
@@ -107,12 +118,14 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>
-  /** Has the Chief of Staff draft pages from the chosen work. Each one still waits for a person's approval. */
+  /** Has the Chief of Staff draft files from the chosen work. Each one still waits for a person's approval. */
   commitBuild(p: { chat: string | null; sources: string[]; publicOk: boolean }): Promise<CommitView>
+  /** Drafts commits from everything new in one chat, once its answer is finished. Each draft still waits for a person's approval. */
+  commitSession(p: { chat: string }): Promise<void>
   suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
   /** Starts or stops listening. What is heard arrives as `heard` events. Resolves once the microphone is on. */
@@ -140,7 +153,7 @@ export type Api = {
   deliverable(p: { chat: string; id: string; keep: boolean }): Promise<ChatView>
   /** Puts one finished piece in a workspace, or nowhere for now. Saves nothing. */
   place(p: { chat: string; id: string; workspace: string | null }): Promise<ChatView>
-  /** Drafts the chosen pieces for their workspaces. The person still approves the pages. */
+  /** Drafts the chosen pieces for their workspaces. The person still approves the files. */
   fileSession(p: { chat: string; picks: { id: string; workspace: string | null }[] }): Promise<ChatView>
   connectionAdd(p: { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string; client?: string }): Promise<Connection>
   connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
@@ -164,19 +177,21 @@ export type Api = {
   discard(p: { id: string }): Promise<void>
   saveWorkspace(p: { id: string | null; workspace: Omit<Workspace, 'id'> }): Promise<Proposal>
   tools(): Promise<ToolCheck[]>
+  /** Opens Apple's own installer for Git. */
+  installGit(): Promise<void>
   github(): Promise<{ login: string | null; company: string }>
   githubSignIn(): Promise<{ login: string }>
   checkRepo(p: { link: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>
   createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void>
-  setKey(p: { key: string; space?: string }): Promise<{ needsWorkspace: boolean }>
+  setKey(p: { key: string; space?: string; owner?: Settings['keyOwner'] }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>
   phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove' | 'check' | 'firewall'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>
   openExternal(p: { url: string }): Promise<void>
 }
 export type Method = keyof Api
 /** What a paired phone may ask for. Setup, the key, settings and pairing stay on the Mac. */
-export const PHONE_METHODS: Method[] = ['state', 'sync', 'chatOpen', 'chatSend', 'chatStop', 'deliverable', 'search', 'page', 'approve', 'discard', 'revise']
+export const PHONE_METHODS: Method[] = ['state', 'sync', 'chatOpen', 'chatSend', 'chatStop', 'deliverable', 'commitSession', 'search', 'page', 'approve', 'discard', 'revise']
 
 /** Dictation, as it happens. `text` is everything heard so far, and earlier words may still be corrected. */
 export type Heard = { state?: 'asking' | 'fetching' | 'on' | 'off'; text?: string; level?: number }

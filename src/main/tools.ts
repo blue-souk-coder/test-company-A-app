@@ -34,19 +34,19 @@ const DEFS: Record<ToolName, Omit<Anthropic.Beta.BetaTool, 'name'>> = {
   ask_specialist: { description: `Hand a task to a specialist, who looks into it and reports back to you. Specialists cannot see this conversation, so include everything they need, with the full text of any draft. They can look but never save.\n${CREW_IDS.map((id) => `${id}: ${CREW[id]}`).join('\n')}`, input_schema: { type: 'object', properties: { specialist: { type: 'string', enum: [...CREW_IDS] }, task: str('The whole task, with any text to work on') }, required: ['specialist', 'task'], additionalProperties: false } },
   use_connection: { description: 'Read from a connected outside service. The services, their ids and how to ask each one are in the facts of the latest message. This can only read. If it fails because of the key, tell the person to check that connection in Settings.', input_schema: { type: 'object', properties: { connection: str('The id of the connection'), path: str('For most services: the path to read, with any query'), tool: str('For MCP connections only: the tool to call'), arguments: { type: 'object', description: 'For MCP connections only' } }, required: ['connection'], additionalProperties: false } },
   choose_workspace: { description: 'Outside a workspace: note which workspace this conversation belongs to, so the person finds it there too.', input_schema: { type: 'object', properties: { workspace: str('The id of the workspace') }, required: ['workspace'], additionalProperties: false } },
-  recent_changes: { description: 'What was saved to the Knowledge Base in the last three months: date, person, title and pages.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  list_files: { description: 'List pages in the Knowledge Base. Use it to see what exists in a folder.', input_schema: { type: 'object', properties: { pattern: str('Optional glob such as finance/**') }, additionalProperties: false } },
-  read_file: { description: 'Read one page in full, with any warnings about its age or status. Read a page before relying on it.', input_schema: { type: 'object', properties: { path: str('Path such as operations/shipping-carriers.md') }, required: ['path'], additionalProperties: false } },
-  search: { description: 'Find pages by plain words. Returns the best matches with a short excerpt.', input_schema: { type: 'object', properties: { text: str('A few words to look for') }, required: ['text'], additionalProperties: false } },
+  recent_changes: { description: 'What was saved to the Knowledge Base in the last three months: date, person, title and files.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
+  list_files: { description: 'List files in the Knowledge Base. Use it to see what exists in a folder.', input_schema: { type: 'object', properties: { pattern: str('Optional glob such as finance/**') }, additionalProperties: false } },
+  read_file: { description: 'Read one file in full, with any warnings about its age or status. Read a file before relying on it.', input_schema: { type: 'object', properties: { path: str('Path such as operations/shipping-carriers.md') }, required: ['path'], additionalProperties: false } },
+  search: { description: 'Find files by plain words. Returns the best matches with a short excerpt.', input_schema: { type: 'object', properties: { text: str('A few words to look for') }, required: ['text'], additionalProperties: false } },
   propose_change: {
-    description: 'Draft new or changed pages for a person to look over. Give the full text of each page, including its settings block. This saves nothing: only the person can approve it. If the result lists problems, fix them by calling again with the same proposal_id.',
+    description: 'Draft new or changed files for a person to look over. Give the full text of each file, including its settings block. This saves nothing: only the person can approve it. If the result lists problems, fix them by calling again with the same proposal_id.',
     input_schema: { type: 'object', properties: {
       title: str('Short title of the change in plain words'), summary: str('What changes and why, with the source, in one or two sentences'),
-      files: { type: 'array', items: { type: 'object', properties: { path: str('Path ending in .md'), content: str('The whole page') }, required: ['path', 'content'], additionalProperties: false } },
+      files: { type: 'array', items: { type: 'object', properties: { path: str('Path ending in .md'), content: str('The whole file') }, required: ['path', 'content'], additionalProperties: false } },
       proposal_id: str('Only when revising a draft from this conversation')
     }, required: ['title', 'summary', 'files'], additionalProperties: false }
   },
-  finish_deliverable: { description: 'Hand over a finished piece of work, such as a report, checklist or summary. The app shows it and asks once whether to keep it. This saves nothing.', input_schema: { type: 'object', properties: { workspace: str('Only outside a workspace: the id of the one this belongs in, when it is clear'), title: str('Short title'), body: str('The finished text in Markdown, starting with a # title') }, required: ['title', 'body'], additionalProperties: false } }
+  finish_deliverable: { description: 'Hand over a finished piece of work, such as a report, checklist or summary. The app shows it in the chat, and the person decides when to commit it. This saves nothing.', input_schema: { type: 'object', properties: { workspace: str('Only outside a workspace: the id of the one this belongs in, when it is clear'), title: str('Short title'), body: str('The finished text in Markdown, starting with a # title') }, required: ['title', 'body'], additionalProperties: false } }
 }
 
 export function toolDefs(allowed: Set<string>): Anthropic.Beta.BetaTool[] {
@@ -64,7 +64,7 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
         ctx.activity('Looking through the Knowledge Base')
         const all = listPages(ctx.root, ctx.reads)
         const some = pattern ? ((match) => all.filter((f) => match(f)))(picomatch(pattern, { dot: true })) : all
-        return { content: some.slice(0, 400).join('\n') || 'No pages match' }
+        return { content: some.slice(0, 400).join('\n') || 'No files match' }
       }
       case 'read_file': {
         const page = readPage(ctx.root, (parsed.data as { path: string }).path, ctx.reads)
@@ -78,7 +78,7 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
         return { content: hits.map((h) => `${h.path} (${h.title}${h.status ? `, ${h.status}` : ''}): ${h.excerpt}`).join('\n') || 'Nothing found' }
       }
       case 'propose_change': {
-        ctx.activity('Drafting the page')
+        ctx.activity('Drafting the file')
         const p = await ctx.draft(parsed.data as z.infer<typeof ProposeInput>)
         return { content: JSON.stringify({ proposal_id: p.id, pages: p.files.map((f) => f.path), problems: p.problems, next: p.problems.length ? 'Fix these problems and call again with this proposal_id' : 'Shown to the person, who decides whether to approve it' }) }
       }

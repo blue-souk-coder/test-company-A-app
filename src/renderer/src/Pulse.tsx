@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 /** Sand on a sounding plate. It gathers when work is taken up, and settles when the work is kept. */
 const TAU = Math.PI * 2, clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t) }, still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const rand = (i: number, k: number) => { let h = Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(k + 7, 0x85EBCA6B); h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); h = Math.imul(h ^ (h >>> 12), 0x297A2D39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296 }
+export const rand = (i: number, k: number) => { let h = Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(k + 7, 0x85EBCA6B); h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); h = Math.imul(h ^ (h >>> 12), 0x297A2D39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296 }
 /** Real sand is uneven: most grains lie close to the line, some a little off, and a few stray. */
 const stray = (t: number, k: number) => (rand(t, k) + rand(t, k + 1) + rand(t, k + 2) - 1.5) * (rand(t, 40) > 0.91 ? 0.17 : 0.024)
 /** A square plate held at its center: a cross, with an arc at the middle of each side. The lines are where this plate stands still. */
@@ -38,7 +38,7 @@ function deposit(from: DOMRect, copy: HTMLElement) {
   const goal = document.querySelector<HTMLElement>('[data-tour=commit]') ?? document.querySelector<HTMLElement>('[data-tour=waiting]'); if (!goal) return
   const land = () => { goal.classList.remove('took'); void goal.offsetWidth; goal.classList.add('took'); setTimeout(() => goal.classList.remove('took'), 1300) }
   if (still()) return land()
-  const w = innerWidth, h = innerHeight, c = document.createElement('canvas'), g = fit(c, w, h), N = 3000, figure = cross(N), tone = color('--accent'), sand = color('--ink'), to = goal.getBoundingClientRect(), ex = to.left + 20, ey = to.top + to.height / 2, cx = from.left + from.width / 2, cy = Math.min(h - 120, Math.max(130, from.top + from.height / 2)), R = 86, ALL = 2600, start = performance.now()
+  const w = innerWidth, h = innerHeight, c = document.createElement('canvas'), g = fit(c, w, h), N = 3000, figure = cross(N), tone = color('--sand'), sand = color('--sand-lit'), to = goal.getBoundingClientRect(), ex = to.left + 20, ey = to.top + to.height / 2, cx = from.left + from.width / 2, cy = Math.min(h - 120, Math.max(130, from.top + from.height / 2)), R = 86, ALL = 2600, start = performance.now()
   c.className = 'pulse-air'; c.setAttribute('aria-hidden', 'true'); document.body.append(copy, c); setTimeout(() => copy.remove(), 700); let landed = false
   const bx = (cx + ex) / 2 + (ex - cx) * 0.1, by = Math.min(cy, ey) - 40
   const draw = (now: number) => {
@@ -61,20 +61,24 @@ function deposit(from: DOMRect, copy: HTMLElement) {
 
 const SHAPES = [circles, cross]
 /** The plate itself, wherever the app is at work: it moves between the two figures, and comes to rest as a ring when the work is done. */
-export function Plate({ size = 300, grains = 6000, done = false }: { size?: number; grains?: number; done?: boolean }) {
+export function Plate({ size = 300, grains = 6000, done = false, still: rest = false }: { size?: number; grains?: number; done?: boolean; /** Settles into its first figure and stays there. */ still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null), end = useRef(0)
   useEffect(() => { if (done) end.current = performance.now() }, [done])
   useEffect(() => {
-    const c = ref.current!, S = size, N = grains, half = S * 0.44, dot = S > 200 ? 1.3 : S > 80 ? 1.1 : 0.8, g = fit(c, S, S), shapes = SHAPES.map((f) => f(N)), rest = ring(N), at = new Float32Array(N * 2).map((_, i) => (rand(i, 12) - 0.5) * 2.2), blue = color('--accent', c), sand = color('--ink', c), green = color('--ready', c), begun = performance.now(), quiet = still(); let id = 0
+    const c = ref.current!, S = size, N = grains, half = S * 0.44, dot = S > 200 ? 1.3 : S > 80 ? 1.1 : 0.8, g = fit(c, S, S), shapes = SHAPES.map((f) => f(N)), ringed = ring(N), at = new Float32Array(N * 2).map((_, i) => (rand(i, 12) - 0.5) * 2.2), begun = performance.now(), quiet = still(); let id = 0
+    let main = '', lit = '', green = ''; const paint = () => { main = color('--sand', c); lit = color('--sand-lit', c); green = color('--ready', c) }
     const draw = (now: number) => {
-      const since = Math.max(0, now - begun) / 1000 /* the first frame can carry a time from just before this began */, over = end.current ? (now - end.current) / 1000 : -1, goal = over >= 0 ? rest : shapes[Math.floor(since / 1.7) % shapes.length]!, beat = over >= 0 ? 0 : Math.exp(-(since % 1.7) * 4)
+      if (!main) paint()
+      const since = Math.max(0, now - begun) / 1000 /* the first frame can carry a time from just before this began */, over = end.current ? (now - end.current) / 1000 : -1, goal = over >= 0 ? ringed : shapes[rest ? 0 : Math.floor(since / 1.7) % shapes.length]!, beat = rest || over >= 0 ? 0 : Math.exp(-(since % 1.7) * 4)
       g.clearRect(0, 0, S, S); g.save(); g.translate(S / 2, S / 2)
       if (over >= 0) for (const d of [0, 0.16, 0.34]) { const p = (over - d) / 1.3; if (p > 0 && p < 1) { g.globalAlpha = 0.5 * (1 - p) ** 2; g.strokeStyle = green; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, 58 + ease(p) * 86, 0, TAU); g.stroke() } }
       const pull = quiet ? 1 : over >= 0 ? 0.12 : 0.085
-      for (let i = 0; i < N * 2; i += 2) { if (i % N === 0) g.fillStyle = over >= 0 ? green : i ? blue : sand; const k = pull * (0.6 + 0.8 * rand(i, 13)); at[i] = at[i]! + (goal[i]! - at[i]!) * k; at[i + 1] = at[i + 1]! + (goal[i + 1]! - at[i + 1]!) * k; const lift = 1 + beat * 0.07; g.globalAlpha = 0.35 + 0.55 * rand(i, 14); g.fillRect(at[i]! * half * lift, at[i + 1]! * half * lift, dot, dot) }
-      g.restore(); id = requestAnimationFrame(draw)
+      for (let i = 0; i < N * 2; i += 2) { if (i % N === 0) g.fillStyle = over >= 0 ? green : i ? main : lit; const k = pull * (0.6 + 0.8 * rand(i, 13)); at[i] = at[i]! + (goal[i]! - at[i]!) * k; at[i + 1] = at[i + 1]! + (goal[i + 1]! - at[i + 1]!) * k; const lift = 1 + beat * 0.07; g.globalAlpha = 0.35 + 0.55 * rand(i, 14); g.fillRect(at[i]! * half * lift, at[i + 1]! * half * lift, dot, dot) }
+      g.restore(); id = !rest || since < 3 ? requestAnimationFrame(draw) : 0
     }
-    id = requestAnimationFrame(draw); return () => cancelAnimationFrame(id)
+    // A new color or theme shows at once, even on a plate that has come to rest
+    const changed = new MutationObserver(() => { main = ''; if (!id) id = requestAnimationFrame(draw) }); changed.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-sand', 'data-ground'] })
+    id = requestAnimationFrame(draw); return () => { cancelAnimationFrame(id); changed.disconnect() }
   }, [])
   return <canvas ref={ref} className="sand" style={{ width: size, height: size }} aria-hidden="true" />
 }

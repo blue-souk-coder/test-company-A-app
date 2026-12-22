@@ -27,11 +27,11 @@ export function safePath(root: string, given: string): { full: string; rel: stri
   return { full, rel }
 }
 
-/** The model may write pages and nothing else: no scripts, settings or workflows. */
+/** The model may write files and nothing else: no scripts, settings or workflows. */
 export function writablePath(root: string, given: string) {
   const p = safePath(root, given)
   const low = p.rel.toLowerCase()
-  if (!low.endsWith('.md')) throw new PathError('Only pages ending in .md can be changed here')
+  if (!low.endsWith('.md')) throw new PathError('Only files ending in .md can be changed here')
   if (low.startsWith('docs/scripts/') || low.startsWith('.github/')) throw new PathError('That folder is off limits')
   return p
 }

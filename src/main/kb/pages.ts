@@ -35,8 +35,8 @@ export function listPages(root: string, reads: string[] | null): string[] {
 
 export function warnings(meta: Record<string, unknown>, today = new Date().toISOString().slice(0, 10)): string[] {
   const w: string[] = []
-  if (meta.status === 'superseded') w.push(`Replaced by ${meta.superseded_by ?? 'a newer page'}`)
-  else if (meta.status && meta.status !== 'active') w.push(`This page is marked ${meta.status}`)
+  if (meta.status === 'superseded') w.push(`Replaced by ${meta.superseded_by ?? 'a newer file'}`)
+  else if (meta.status && meta.status !== 'active') w.push(`This file is marked ${meta.status}`)
   const next = day(meta.next_review)
   if (next && next < today) w.push(`Due for review on ${next}, so it may be out of date`)
   return w

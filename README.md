@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-One Chief of Staff for your company, on your Mac and your iPhone. It reads the [Knowledge Base](https://github.com/blue-souk-coder/test-company-A-KB), answers from it, and drafts new pages. Nothing is saved until a person presses **Approve and save**.
+One Chief of Staff for your company, on your Mac and your iPhone. It reads the [Knowledge Base](https://github.com/blue-souk-coder/test-company-A-KB), answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -27,19 +27,23 @@ Under Settings, Connections, you can add Mercury, Google, GitHub, Supabase, anot
 
 It looks back two weeks, or to your last commit. If a commit does not finish, everything in it stays on the list. Private one-to-one chats are left out unless you choose them, and if the Knowledge Base is public you are asked before team messages are used.
 
-## From a finished document to a commit
+## From a chat to a commit
 
-When a document is finished, the chat asks "Shall I commit this to the Knowledge Base?" Yes drafts it behind the scenes, so the chat stays free. The Commit button fills while the draft is written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
+**In every chat**, a card stays under your latest question: "Shall we commit your work to the Knowledge Base now?" Yes reads everything new in the chat and drafts as many commits as it needs, so the chat stays free. If an answer is still being written, the draft starts when it is finished. While a long answer scrolls by, the card folds into a small button at the top. The Commit button fills while drafts are written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
 
 Each space reopens on the conversation left there. New chat starts a blank one.
 
 ## Running setup again
 
-Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
+Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. The new workspaces take the place of the old ones, however often you do this. Chats you bring go on in the closest new workspace, or with the Chief of Staff. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
 
 ## Team chat
 
 Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only.
+
+## Make it yours
+
+Under Settings, Appearance, choose dark or light, one of fourteen app colors, a metal for the sand, and how chat bubbles and icons look. Each is its own choice, so a new app color does not change your bubbles. Under Settings, Claude, you can change or delete the Claude key, and say whether it is yours or the company's.
 
 ## On your iPhone
 
@@ -51,7 +55,7 @@ If the Mac's firewall is on, macOS holds the iPhone's connection until you allow
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| Draft | Chief of Staff | Writes pages in a separate working copy. It has no tool that can commit, push or merge. |
+| Draft | Chief of Staff | Writes files in a separate working copy. It has no tool that can commit, push or merge. |
 | Check | The app | Runs the Knowledge Base's own checks and shows what is wrong. |
 | Approve | You | The app saves exactly what you were shown. If the draft changed since, it asks you to look again. |
 | Final checks | GitHub | The pull request merges by itself once checks pass. |

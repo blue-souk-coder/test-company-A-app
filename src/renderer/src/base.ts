@@ -1,10 +1,12 @@
-/** The Base: the house from the logo, standing at the center of the map. Drawn as lines over the terrain, with the same camera. */
+import { settle } from './night'
+
+/** The Base: a house standing at the center of the map. Drawn as lines over the terrain, with the same camera. When the pulse leaves it, it turns into the house in the logo. */
 export const BASE = { x: 0, z: -12, ground: 0.42 }
 type P = [number, number, number]
 const HALF = 0.72, DEEP = 1.02, WALL = 0.56, TOP = 1.26, FOOT = 0.13, OVER = 0.13
 const LINE = '#EBCBA0'
 
-export function base(c: CanvasRenderingContext2D, w: number, h: number, m: number[], eye: P, t: number, shown: number, night: number) {
+export function base(c: CanvasRenderingContext2D, w: number, h: number, m: number[], eye: P, t: number, shown: number, night: number, /** Seconds since the pulse left */ since = -1) {
   if (shown <= 0) return
   const put = ([x, y, z]: P): [number, number] => { const X = BASE.x + x, Y = BASE.ground + y, Z = BASE.z + z, q = m[3]! * X + m[7]! * Y + m[11]! * Z + m[15]!; return [((m[0]! * X + m[4]! * Y + m[8]! * Z + m[12]!) / q * 0.5 + 0.5) * w, (0.5 - (m[1]! * X + m[5]! * Y + m[9]! * Z + m[13]!) / q * 0.5) * h] }
   const see: P = [eye[0] - BASE.x, eye[1] - BASE.ground, eye[2] - BASE.z]
@@ -23,6 +25,11 @@ export function base(c: CanvasRenderingContext2D, w: number, h: number, m: numbe
   c.fillRect(gx - size * 1.7, gy, size * 3.4, size * 1.7); c.save(); c.translate(0, gy); c.scale(1, 0.5); c.translate(0, -gy); c.fillRect(gx - size * 1.7, gy - size * 1.7, size * 3.4, size * 1.7); c.restore()
   c.strokeStyle = '#F6C988'
   for (let i = 0; i < 15; i++) { const z = 3.1 + i * 0.27, half = (0.2 + i * 0.022) * (0.72 + 0.28 * Math.sin(t * 0.9 + i * 1.9)), off = 0.07 * Math.sin(t * 0.6 + i * 2.3); c.globalAlpha = night * shown * 0.5 * (1 - i / 15) ** 1.3; c.lineWidth = thick * 0.75; path([[off - half, -BASE.ground, z], [off + half, -BASE.ground, z]], false); c.stroke() }
+
+  // The pulse lifts the walls into sand, and the sand comes to rest as the house in the logo
+  const logo = shown, k = Math.min(1, Math.max(0, since / 1.3)), [hx, hy] = put([0, 0.03, DEEP + 0.2]); shown *= 1 - k * k * (3 - 2 * k)
+  const turned = () => { const z = size / 505; c.save(); c.translate(hx, hy); c.scale(z, z); c.translate(-512, -783); settle(c, since, logo); c.restore() }
+  if (shown < 0.004) { turned(); c.restore(); c.globalAlpha = 1; return }
 
   // Two broad steps with soft corners
   const ring = (x: number, z: number, y: number, r: number): P[] => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz], q) => Array.from({ length: 7 }, (_, i) => { const a = (q + i / 6) * Math.PI / 2; return [sx! * (x - r) + r * Math.cos(a), y, sz! * (z - r) + r * Math.sin(a)] as P }))
@@ -67,5 +74,6 @@ export function base(c: CanvasRenderingContext2D, w: number, h: number, m: numbe
   }
   if (above > 0) for (const [width, alpha, tint] of [[9, 0.1, '#F2B565'], [4.5, 0.2, '#F2B565'], [1.3, 1, '#FFE9C6']] as const) { c.globalAlpha = shown * above * alpha; c.strokeStyle = tint; c.lineWidth = thick * width; path([[0, y2 + up, z1 - 0.02], [0, y2 + up, z0 + 0.02]], false); c.stroke() }
   if (see[2] > 0) { c.globalAlpha = shown; c.strokeStyle = '#F6E3C8'; c.lineWidth = thick * (2.3 - 1.5 * above); path([[-ex, ey + up / 2, z1], [0, y2 + up / 2, z1], [ex, ey + up / 2, z1]], false); c.stroke() }
+  if (since > 0) turned()
   c.restore(); c.globalAlpha = 1
 }

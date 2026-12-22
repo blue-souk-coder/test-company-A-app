@@ -48,7 +48,7 @@ What each workspace keeps an eye on:
 ${rows(f.workspaces.map((w) => `${w.name}: ${watches(w.notes).join('; ') || w.purpose}`))}${f.syncOk ? '' : '\n\nThe last refresh failed, so say near the top that this may be out of date.'}
 </records>
 
-First read the pages that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction pages.
+First read the files that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction files.
 
 Use exactly these headings, in this order:
 ## Highlights
@@ -60,9 +60,9 @@ What needs me today, with the owner and date when known. Up to 4 points.
 ## On the horizon
 The bigger picture: where things are heading, and what to be thinking about over the next weeks. Up to 3 points.
 ## What you may be missing
-Gaps, contradictions, stale pages and quiet risks. Up to 3 points.
+Gaps, contradictions, stale files and quiet risks. Up to 3 points.
 ## Ideas for today
 Two or three fresh projects or ideas that would move the company forward, each with a first step I could take this morning.
 
-Link each fact to its page. Keep each point to one or two sentences. If a section has nothing real, say so in one line; never invent. Label ideas as ideas. Reply with the brief itself in the chat. Do not draft or change any page, and do not hand it over as finished work.`
+Link each fact to its file. Keep each point to one or two sentences. If a section has nothing real, say so in one line; never invent. Label ideas as ideas. Reply with the brief itself in the chat. Do not draft or change any file, and do not hand it over as finished work.`
 }
