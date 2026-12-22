@@ -60,6 +60,8 @@ export class Connections {
   get(id: string) { const c = this.file.value.find((x) => x.id === id); if (!c) throw new Error('That connection is no longer here'); return c }
   /** From the Chief of Staff everything is in reach. A workspace sees only its own. */
   seenFrom(workspace: string | null) { return this.file.value.filter((c) => !workspace || !c.workspaces || c.workspaces.includes(workspace)) }
+  /** The services a workspace pulls from each morning. */
+  placed(workspace: string) { return this.seenFrom(workspace).map(({ id, name }) => ({ id, name })) }
   facts(workspace: string | null): string {
     const all = this.seenFrom(workspace)
     return all.length ? ` Connected services you can read with use_connection, even where older notes say they are not connected: ${all.map((c) => `${c.name} (id ${c.id}). ${HOW[c.kind]}`).join(' | ')}` : ' No outside services are connected here.'

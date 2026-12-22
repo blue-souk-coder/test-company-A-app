@@ -13,6 +13,8 @@ const short = (v: unknown) => (typeof v === 'string' ? v.replace(/[<>\n]/g, '').
 
 /** A chat's symbol, kept in the body of its issue. */
 const worn = (body?: string | null) => { const s = /<!-- kb-symbol ([a-z]+) -->/.exec(body ?? '')?.[1] as SignName | undefined; return s && SIGNS.includes(s) ? s : null }, wear = (s: SignName) => `<!-- kb-symbol ${s} -->`
+/** The most history read back on a Mac: 3,000 messages. GitHub keeps all of it. */
+const PAGES = 30
 export const sign = (text: string, card: Card) => `${text}\n\n<!-- kb-card ${JSON.stringify(card).replace(/[<>]/g, '').replace(/--/g, '-')} -->`
 export function unsign(body: string): { text: string; card: Card } {
   const m = MARK.exec(body)
@@ -35,7 +37,7 @@ export class Team {
   private hall = 0; private told_ = ''
   /** What this person just changed, until GitHub's own list says the same. */
   private gone = new Set<number>(); private dressed = new Map<number, SignName>(); private runs: boolean | null = null
-  private busy = false; private near = false; private rest = 0; private first = true; private for = ''
+  private near = false; private rest = 0; private first = true; private for = ''
   constructor(private d: { repo: () => string; me: () => string; card: () => Card; token: () => Promise<string>; seen: (channel: number) => number; setSeen: (channel: number, id: number) => void; key: () => string; emit: () => void; notify: (from: string, text: string) => void; web?: typeof fetch }) {}
 
   private get repo() { return `${this.d.repo()}-chat` }
@@ -82,18 +84,38 @@ export class Team {
     if (r.status === 201) { this.told_ = `${this.repo}${body}`; this.people.set(me, { card: this.d.card(), key: b64(this.pairKeys.publicKey) }) }
   }
 
+  /** Everything said, not only the latest page. The first look reads back through the history, and later ones only until they meet what is already here. */
+  private history = new Map<number, Comment>()
+  private async remember(latest: Comment[], same: boolean): Promise<void> {
+    if (same && this.history.size) return
+    const met = latest.some((c) => this.history.has(c.id)), low = Math.min(...latest.map((c) => c.id)), now = new Set(latest.map((c) => c.id))
+    // What was deleted on GitHub leaves here too
+    for (const id of this.history.keys()) if (id >= low && !now.has(id)) this.history.delete(id)
+    for (const c of latest) this.history.set(c.id, c)
+    for (let page = 2, more = latest.length === 100 && !met; more && page <= PAGES; page++) {
+      const r = await this.call(`repos/${this.repo}/issues/comments?sort=created&direction=desc&per_page=100&page=${page}`); if (r.status !== 200) { this.history.clear(); throw new Error() }
+      const older = r.data as Comment[]; more = older.length === 100 && !older.some((c) => this.history.has(c.id)); for (const c of older) this.history.set(c.id, c)
+    }
+  }
+
   /** Looks for anything new. GitHub does not count a look that finds nothing. */
   async look(): Promise<void> {
-    if (this.busy || !this.d.repo() || Date.now() < this.rest) return
-    this.busy = true
+    // Asked for during a look, it takes its turn, so what someone just did is always seen
+    while (this.looking) await this.looking
+    this.looking = this.once(); try { await this.looking } finally { this.looking = null }
+  }
+  private looking: Promise<void> | null = null
+  private async once(): Promise<void> {
+    if (!this.d.repo() || Date.now() < this.rest) return
     try {
-      if (this.for !== this.repo) { this.for = this.repo; this.tags.clear(); this.channels = []; this.messages = []; this.people.clear(); this.gone.clear(); this.dressed.clear(); this.runs = null; this.first = true; this.status = 'unknown' }
+      if (this.for !== this.repo) { this.for = this.repo; this.tags.clear(); this.channels = []; this.messages = []; this.people.clear(); this.gone.clear(); this.dressed.clear(); this.history.clear(); this.runs = null; this.first = true; this.status = 'unknown' }
       const issues = await this.call(`repos/${this.repo}/issues?state=open&sort=created&direction=asc&per_page=100`)
       if (issues.status === 404) { if (this.status !== 'none') { this.status = 'none'; this.d.emit() } return }
       if (issues.status !== 200) throw new Error()
       if (this.runs === null) { const r = await this.call(`repos/${this.repo}`); if (r.status < 500) this.runs = r.status === 200 && !!(r.data as { permissions?: { push?: boolean } }).permissions?.push }
       const comments = await this.call(`repos/${this.repo}/issues/comments?sort=created&direction=desc&per_page=100`)
       if (comments.status !== 200) throw new Error()
+      await this.remember(comments.data as Comment[], !!comments.same)
       const list = (issues.data as Issue[]).filter((i) => !i.pull_request), known = await this.meet(list)
       await this.introduce()
       if (issues.same && comments.same && known && this.status === 'ready') return
@@ -106,16 +128,16 @@ export class Team {
         return other ? [{ id: i.number, name: this.people.get(other)!.card.name || other, unread: 0, with: other, mine: true }] : []
       })
       const at = (c: Comment) => this.channels.find((x) => x.id === Number(c.issue_url.split('/').pop()))
-      this.messages = (comments.data as Comment[]).filter(at).map((c) => {
+      this.messages = [...this.history.values()].filter(at).map((c) => {
         const other = at(c)!.with, { text, card } = unsign(other ? this.unlock(other, c.body ?? '') : c.body ?? ''), login = c.user?.login ?? 'someone'
         return { id: c.id, channel: Number(c.issue_url.split('/').pop()), login, card: { ...card, name: card.name || login }, text, at: c.created_at, cheers: Object.fromEntries(CHEERS.flatMap((k) => (Number(c.reactions?.[k]) > 0 ? [[k, Number(c.reactions![k])]] : []))) }
       }).sort((a, b) => a.id - b.id)
       if (!this.first) for (const m of this.messages.filter((x) => x.id > newest && x.login !== me).slice(-3)) this.d.notify(m.card.name, m.text)
       this.first = false; this.status = 'ready'; this.d.emit()
-    } catch { if (this.status !== 'offline') { this.status = 'offline'; this.d.emit() } } finally { this.busy = false }
+    } catch { if (this.status !== 'offline') { this.status = 'offline'; this.d.emit() } }
   }
   /** Every few seconds while the chat is open, and gently otherwise. */
-  pace(near = this.near) { this.near = near; if (this.timer) clearTimeout(this.timer); const next = () => { this.timer = setTimeout(() => void this.look().finally(next), this.near ? 3000 : 20_000) }; next(); if (near) void this.look() }
+  pace(near = this.near) { this.near = near; if (this.timer) clearTimeout(this.timer); const next = () => { this.timer = setTimeout(() => void this.look().finally(next), this.near ? 2000 : 10_000) }; next(); if (near) void this.look() }
   stop() { if (this.timer) clearTimeout(this.timer); this.timer = null }
 
   /** Only from a person's click. Always private, whatever the Knowledge Base is. */

@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { writeNotes } from '../shared/notes'
-import { STONES, type StoneName, type SymbolName, type Workspace } from '../shared/types'
+import { STONES, SYMBOLS, type StoneName, type SymbolName, type Workspace } from '../shared/types'
 
 /** Turns "what I work on" into workspace drafts. A person reviews every one before it exists. */
 export type Draft = Omit<Workspace, 'id'> & { why?: string }
 export type Ask = { company: string; work: string }
-const SYMBOL = ['card', 'chart', 'calendar', 'compass', 'box', 'people', 'book', 'bulb', 'leaf', 'wave'] as const
+const SYMBOL = ['card', 'chart', 'calendar', 'compass', 'box', 'people', 'book', 'bulb', 'leaf', 'wave', ...SYMBOLS.slice(SYMBOLS.indexOf('briefcase'))] as const
 const FOLDERS = { strategy: 'plans and direction', governance: 'decisions and policies', business: 'business model and pricing', finance: 'money, budgets, payroll', product: 'what the company makes', market: 'customers and competitors', operations: 'suppliers, shipping, daily running', people: 'team and advisors', legal: 'contracts', brand: 'voice and look', data: 'data definitions', security: 'access and safety', meetings: 'meeting notes' }
 const folder = z.enum(Object.keys(FOLDERS) as [keyof typeof FOLDERS])
 

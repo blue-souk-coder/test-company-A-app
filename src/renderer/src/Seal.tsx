@@ -1,6 +1,8 @@
 import { useId } from 'react'
 import { PEOPLE, Portrait } from './Portrait'
-import type { BackName, Look, SymbolName, Workspace } from '../../shared/types'
+import { SIGNS, signTitle, type SignName } from '../../shared/signs'
+import { SYMBOLS, type BackName, type Look, type SymbolName, type Workspace } from '../../shared/types'
+import { DRAWN } from './Sign'
 
 /** Name, lit edge, body, shade. The keys are what the Knowledge Base stores. */
 export const COLORS: Record<BackName, [string, string, string, string]> = {
@@ -25,6 +27,11 @@ export const NAMES: Partial<Record<SymbolName, string>> = {
 /** What a shared workspace may use, as the Knowledge Base's own check allows. */
 export const SHARED: SymbolName[] = ['card', 'chart', 'calendar', 'compass', 'box', 'people', 'book', 'bulb', 'leaf', 'wave']
 export const PERSONAL: SymbolName[] = ['contour', ...SHARED, 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder']
+/** For a person's own workspaces. */
+export const EVERY: SymbolName[] = [...PERSONAL, ...SYMBOLS.slice(SYMBOLS.indexOf('folder') + 1)]
+export const nameOf = (s: SymbolName) => NAMES[s] ?? signTitle(s as SignName)
+/** Drawn here first, and otherwise borrowed from the team chat's symbols. */
+const Mark = ({ symbol, color, width }: { symbol: SymbolName; color: string; width: number }) => { const Drawn = !LINES[symbol] && SIGNS.includes(symbol as SignName) ? DRAWN[symbol as SignName] : null; return Drawn ? <Drawn x={27} y={27} width={46} height={46} color={color} strokeWidth={width} /> : <g transform="translate(25 25) scale(2.083)" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[symbol] ?? LINES.contour} /></g> }
 
 /** The opening keeps its own warm colors, whatever the app around it wears. */
 const WARM: Partial<Record<BackName, [string, string, string, string]>> = { amber: ['Bronze', '#C49A6C', '#8A6238', '#553A1F'] }
@@ -38,7 +45,7 @@ export function Seal({ look, size = 40, busy, warm }: { look: Look; size?: numbe
         <linearGradient id={`${id}e`} x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stopColor={light} /><stop offset=".55" stopColor={light} stopOpacity=".15" /><stop offset="1" stopColor={light} stopOpacity=".35" /></linearGradient>
       </defs>
       <circle cx="50" cy="50" r="48" fill={`url(#${id}b)`} /><circle cx="50" cy="50" r="47.200" fill="none" stroke={`url(#${id}e)`} strokeWidth="1.600" />
-      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <g transform="translate(25 25) scale(2.083)" stroke={look.stone === 'pearl' ? '#17191E' : '#EEF3FA'} strokeWidth={thin} strokeLinecap="round" strokeLinejoin="round" fill="none"><path d={LINES[look.symbol] ?? LINES.contour} /></g>}
+      {look.face ? <><clipPath id={`${id}c`}><circle cx="50" cy="50" r="46.400" /></clipPath><Portrait face={look.face} id={id} close={size < 60} /></> : <Mark symbol={look.symbol} color={look.stone === 'pearl' ? '#17191E' : '#EEF3FA'} width={thin} />}
     </svg>
   )
 }

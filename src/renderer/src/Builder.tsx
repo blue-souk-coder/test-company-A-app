@@ -4,6 +4,7 @@ import type { Workspace } from '../../shared/types'
 import { Icon } from './Icon'
 import { Seal } from './Seal'
 import { Told } from './Told'
+import { Places } from './Places'
 import { useStore } from './store'
 import { Plate } from './Pulse'
 
@@ -14,10 +15,12 @@ const lines = ['Reading what you wrote', 'Finding what your weeks are made of', 
 /** Two questions, then a choice Claude makes for this one person. Everything about a workspace can be changed later, inside it. */
 export function Builder({ onDone, onLater, onKey, first }: { onDone: () => void; onLater?: () => void; onKey?: () => void; first?: boolean }) {
   const { api, act, s } = useStore(), before = s.settings.about, old = first ? s.workspaces.filter((w) => w.mine).length : 0
-  const [stage, setStage] = useState<'ask' | 'drafting' | 'pick' | 'stuck'>('ask'), [company, setCompany] = useState(before.company), [work, setWork] = useState(before.work), [offers, setOffers] = useState<Draft[]>([]), [kept, setKept] = useState<number[]>([]), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [line, setLine] = useState(0), ready = work.trim().length >= 10
+  const [stage, setStage] = useState<'ask' | 'drafting' | 'pick' | 'stuck' | 'place'>('ask'), [company, setCompany] = useState(before.company), [work, setWork] = useState(before.work), [offers, setOffers] = useState<Draft[]>([]), [kept, setKept] = useState<number[]>([]), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [line, setLine] = useState(0), ready = work.trim().length >= 10
   useEffect(() => { if (stage !== 'drafting') return; setLine(0); const t = setInterval(() => setLine((n) => Math.min(n + 1, lines.length - 1)), 5000); return () => clearInterval(t) }, [stage])
   const draft = async () => { setStage('drafting'); const r = await act(async () => { await api.update({ about: { company, work } }); return api.suggest({ company, work }) }); if (!r) return setStage('ask'); const have = new Set(first ? [] : s.workspaces.map((w) => w.name.toLowerCase())), fresh = r.drafts.filter((d) => !have.has(d.name.toLowerCase())); setOffers(fresh.length ? fresh : r.drafts); setKept(fresh.map((_, i) => i)); setNote(r.note ?? ''); setStage(r.ai ? 'pick' : 'stuck') }
-  const create = async () => { setBusy(true); const ok = await act(async () => { await api.addMine({ workspaces: kept.map((k) => { const { why: _, ...w } = offers[k]!; return w }), replace: first }); return true }); setBusy(false); if (ok) onDone() }
+  const create = async () => { setBusy(true); const ok = await act(async () => { await api.addMine({ workspaces: kept.map((k) => { const { why: _, ...w } = offers[k]!; return w }), replace: first }); return true }); setBusy(false); if (ok) { if (s.connections.length) setStage('place'); else onDone() } }
+
+  if (stage === 'place') return <Places first={first} onDone={onDone} />
 
   if (stage === 'ask') return <form className="builder stack" onSubmit={(e) => { e.preventDefault(); if (ready) void draft() }}>
     <div className="heading"><h1>{first ? 'Now, make it yours' : 'What would help next?'}</h1><p className="lead">{first ? 'Tell us about your company and your role. We shape your experience around both.' : 'In your own words. Claude designs workspaces around you, not around a template.'}</p></div>

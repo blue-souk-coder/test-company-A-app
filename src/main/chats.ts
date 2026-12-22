@@ -3,7 +3,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, Drafting, SavePrompts, Settings, SyncState, Workspace } from '../shared/types'
+import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, Drafting, SavePrompts, Settings, SyncState, Workspace, Plan } from '../shared/types'
+import { GUIDE, guideRequest, PLAN, plainPlan, toPlan, type Asked } from './advise'
 import type { Connections } from './connections'
 import { material, type Brought } from './bring'
 import type { Proposals } from './kb/proposals'
@@ -360,6 +361,23 @@ export class Chats {
       const said = (JSON.parse(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')) as { symbol?: SignName }).symbol
       return said && SIGNS.includes(said) ? said : 'hash'
     } catch { return 'hash' }
+  }
+
+  /** Which workspaces the connected services belong to. A plain match by name stands in when Claude cannot answer. */
+  async advise(a: Asked): Promise<Plan> {
+    const key = this.d.key(), s = this.d.settings()
+    if (!key) return plainPlan(a)
+    if (this.spent() >= s.monthlyLimit) return plainPlan(a, 'This month\'s spending limit has been reached, so these are matched by name.')
+    try {
+      const client = connect(key, this.d.space(), this.d.baseURL)
+      const m = await client.beta.messages.stream({
+        model: MODEL, max_tokens: 12_000, system: GUIDE, thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: PLAN }, messages: [{ role: 'user', content: guideRequest(a) }],
+        ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
+      this.charge(m.usage)
+      if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish')
+      return toPlan(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), a)
+    } catch { return plainPlan(a, 'Claude could not answer just now, so these are matched by name.') }
   }
 
   /** Drafts workspaces from a few words about someone's work. Creates nothing. */

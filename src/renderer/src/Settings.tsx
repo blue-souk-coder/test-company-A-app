@@ -5,14 +5,14 @@ import { Icon, type IconName } from './Icon'
 import { Orb } from './Orb'
 import { Sheet } from './Panels'
 import { Plate } from './Pulse'
-import { COLORS, lookFor, NAMES, PERSONAL, Seal, SHARED } from './Seal'
+import { COLORS, lookFor, nameOf, EVERY, Seal, SHARED } from './Seal'
 import { PersonPicker } from './Person'
 import { useStore, type SettingsPart } from './store'
 import { soft } from './Team'
 
 export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: Look) => void; shared?: boolean }) {
   return <div className="look"><fieldset><legend>Color</legend><div className="picks">{STONES.map((stone) => <button key={stone} type="button" aria-label={COLORS[stone][0]} title={COLORS[stone][0]} aria-pressed={look.stone === stone} onClick={() => onPick({ ...look, stone })}><Seal look={{ ...look, stone }} size={40} /></button>)}</div></fieldset>
-    <fieldset><legend>Symbol</legend><div className="picks">{(shared ? SHARED : PERSONAL).map((symbol) => <button key={symbol} type="button" aria-label={NAMES[symbol]} title={NAMES[symbol]} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Seal look={{ ...look, symbol }} size={40} /></button>)}</div></fieldset></div>
+    <fieldset><legend>Symbol</legend><div className="picks">{(shared ? SHARED : EVERY).map((symbol) => <button key={symbol} type="button" aria-label={nameOf(symbol)} title={nameOf(symbol)} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Seal look={{ ...look, symbol }} size={40} /></button>)}</div></fieldset></div>
 }
 
 const OWNER: Record<Kept['keyOwner'], string> = { company: 'My company\u2019s key', own: 'My own key' }

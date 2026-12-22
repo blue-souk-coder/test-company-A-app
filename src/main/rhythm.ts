@@ -16,7 +16,7 @@ export function lastSlot(times: string[], now: Date): string | null {
 }
 export const briefDue = (brief: { on: boolean; at: string }, last: string, now: Date) => brief.on && last !== dayKey(now) && clock(now) >= brief.at
 
-type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean; open: OpenItem[]; rules: string[] }
+type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean; open: OpenItem[]; rules: string[]; updates?: { name: string; text: string }[] }
 export function briefRequest(f: Facts): string {
   const y = new Date(f.now); y.setDate(f.now.getDate() - 1)
   const long = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
@@ -45,8 +45,12 @@ Changes to the rules everyone works by:
 ${rows(f.rules)}
 
 What each workspace keeps an eye on:
-${rows(f.workspaces.map((w) => `${w.name}: ${watches(w.notes).join('; ') || w.purpose}`))}${f.syncOk ? '' : '\n\nThe last refresh failed, so say near the top that this may be out of date.'}
+${rows(f.workspaces.map((w) => `${w.name}: ${watches(w.notes).join('; ') || w.purpose}`))}${f.syncOk ? '' : '\n\nThe last refresh failed, so say near the top that this may be out of date.'}${f.updates?.length ? `
+
+This morning's update from each workspace, gathered from its connected services:
+${f.updates.map((u) => `### ${u.name}\n${u.text.slice(0, 6000).replaceAll('</records>', '')}`).join('\n\n')}` : ''}
 </records>
+${f.updates?.length ? '\nThe full updates are already in the workspaces. Condense them here: carry over only what changes my day or my direction, spread it across the headings below, and name the workspace each point came from, so I know where to read more.\n' : ''}
 
 First read the files that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction files.
 
@@ -58,7 +62,7 @@ Every open action that is mine, soonest first, each with its due date and a link
 ## Urgent
 What needs me today, with the owner and date when known. Up to 4 points.
 ## On the horizon
-The bigger picture: where things are heading, and what to be thinking about over the next weeks. Up to 3 points.
+The bigger picture: where things are heading, and what to be thinking about over the next weeks. Tie it to our vision and plans where they are written down. Up to 3 points.
 ## What you may be missing
 Gaps, contradictions, stale files and quiet risks. Up to 3 points.
 ## Ideas for today

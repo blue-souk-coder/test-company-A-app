@@ -36,7 +36,7 @@ else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop
 `
 
 export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
-export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: unknown } }) => Block[]
+export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: { schema?: any } } }) => Block[]
 
 /** Stands in for the Claude API, streaming the same events. */
 export async function fakeClaude(script: Script) {
