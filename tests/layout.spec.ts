@@ -1,5 +1,5 @@
 import { _electron, expect, test, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { FINISHES, GROUNDS, TINTS } from '../src/shared/types'
 import { fakeClaude, fakeGitHub, makeWorld } from './world'
@@ -133,9 +133,10 @@ test('a Mac with tools missing, connections, and changing the Claude key', async
   let app = await start({ TCA_TEST_PATH: '/usr/bin:/bin' }, 41)
   try {
     let mac = await app.firstWindow(); await call(mac, 'update', { introSeen: true, name: 'Casey Lane', initials: 'cl', team: 'Acme' }); await mac.reload()
+    expect((await call(mac, 'state')).googleReady, 'a copy built with the file from Google can sign in, and only such a copy').toBe(existsSync('google-client.json'))
     await mac.getByRole('button', { name: 'Continue' }).click(); await mac.getByText('Step 2 of 6').waitFor(); await mac.getByRole('button', { name: 'Continue' }).click()
     await expect(mac.getByRole('button', { name: 'Download GitHub helper' })).toBeVisible({ timeout: 30_000 }); await expect(mac.getByText('Terminal')).toHaveCount(0); await shot(mac, 'missing')
-    await app.close(); app = await start({}, 42); mac = await app.firstWindow(); await call(mac, 'connect', { repo: 'acme/test-company-A-KB' }); await call(mac, 'setKey', { key: 'an-ordinary-stand-in-key', owner: 'company' }); await call(mac, 'update', { setupDone: true, introSeen: true, tourSeen: true }); await mac.reload()
+    await app.close(); app = await start({ TCA_TEST_NO_GOOGLE: '1' }, 42); mac = await app.firstWindow(); await call(mac, 'connect', { repo: 'acme/test-company-A-KB' }); await call(mac, 'setKey', { key: 'an-ordinary-stand-in-key', owner: 'company' }); await call(mac, 'update', { setupDone: true, introSeen: true, tourSeen: true }); await mac.reload()
     await mac.getByRole('button', { name: 'Show the menu' }).or(mac.getByRole('button', { name: 'Menu' })).first().click().catch(() => undefined); await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.getByRole('tab', { name: 'Connections' }).click(); await shot(mac, 'connections'); await mac.getByText('For advanced technical teams').click(); await expect(mac.getByRole('button', { name: /^MCP server/ })).toBeVisible(); await shot(mac, 'connections-technical')
     // Google: what someone sees when this copy cannot sign in yet, and what everyone else sees
     await mac.getByText('More apps').click(); await expect(mac.getByRole('button', { name: /^Klaviyo/ })).toBeVisible(); await shot(mac, 'connections-more'); await mac.getByRole('button', { name: /^Gmail/ }).click(); await expect(mac.getByRole('button', { name: 'Choose the file from Google' })).toBeVisible(); await mac.getByText('How to introduce it').click(); await shot(mac, 'google-introduce'); await mac.getByRole('button', { name: 'Not now' }).click()

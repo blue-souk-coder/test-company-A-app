@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RepoCheck, ToolCheck } from '../../shared/types'
-import { Builder } from './Builder'
+import { Builder, type Drafted } from './Builder'
 import { Connections } from './Connections'
 import { busy as reading, Choose, Fair, History, type Months } from './History'
 import { Icon } from './Icon'
@@ -23,6 +23,7 @@ export function Setup() {
   const had = set.before ? s.workspaces.filter((w) => w.mine).length + s.chats.length : 0, [at, setAt] = useState(had ? KEEP : YOU), [along, setAlong] = useState(true), [name, setName] = useState(set.name), [title, setTitle] = useState(set.title), [team, setTeam] = useState(set.team), [card, setCard] = useState(set.card), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false)
   const [tools, setTools] = useState<ToolCheck[] | null>(null), [login, setLogin] = useState<string | null | undefined>(undefined), [link, setLink] = useState(set.repo && `github.com/${set.repo}`), [repo, setRepo] = useState<RepoCheck | null>(null), [mode, setMode] = useState<'join' | 'new'>('join'), [second, setSecond] = useState(''), [isPublic, setPublic] = useState(false), [built, setBuilt] = useState(false), [failed, setFailed] = useState<string | null>(null), [checked, setChecked] = useState(0), [silent, setSilent] = useState<string[]>([])
   const [past, setPast] = useState(false), [months, setMonths] = useState<Months>(12), [without, setWithout] = useState<string[]>([]), [sure, setSure] = useState(false), chosen = s.connections.filter((c) => !without.includes(c.id)), bring = past ? chosen : [], open = mode === 'new' ? isPublic : repo?.isPublic ?? null
+  const drafted = useRef<Drafted | null>(null), [inner, setInner] = useState<(() => void) | null>(null), hear = useCallback((go: (() => void) | null) => setInner(() => go), [])
   const initials = name.trim().split(/\s+/).map((p) => p[0]).join('').replace(/[^A-Za-z]/g, '').slice(0, 3).toLowerCase() || set.initials, company = proper(team), repoName = `${company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-knowledge-base`
   const check = () => { setTools(null); void act(async () => setTools(await api.tools())) }, missing = tools?.filter((t) => !t.ok) ?? [], ready = !!tools && !missing.length && !!login
   const work = (job: () => Promise<unknown>, then?: () => void) => { setBusy(true); void act(async () => { await job(); then?.() }).finally(() => setBusy(false)) }
@@ -46,6 +47,8 @@ export function Setup() {
   // The app opens on a full Knowledge Base for anyone who waits a moment, and nobody has to
   const shaped = () => setAt(s.past && s.past.stage !== 'empty' ? GATHER : ARRIVE)
   const afterClaude = () => setAt(built ? SHAPE : TOOLS), canImport = s.connections.length > 0 && s.hasKey
+  // One Back button, in one place, for every step that has a step before it. The launch itself cannot be taken back: it has already made things on GitHub and this Mac.
+  const back = at === SHAPE ? inner : at === GATHER || (at === CLAUDE && built) ? () => setAt(SHAPE) : built ? null : at === YOU ? had ? () => setAt(KEEP) : null : at === PAST && past ? () => setPast(false) : at === READY ? () => setAt(canImport ? PAST : TOOLS) : at > YOU ? () => setAt(at - 1) : null
   const Head = ({ title, lead }: { title: string; lead: string }) => <div className="heading"><h1>{title}</h1><p className="lead">{lead}</p></div>
   // Every step begins at its top
   useEffect(() => { document.querySelector('.setup-mid')?.scrollTo(0, 0) }, [at, past])
@@ -53,6 +56,7 @@ export function Setup() {
   if (at === ARRIVE) return <main className="setup"><div className="drag" /><Arrive chief={look} company={company} name={name.trim().split(/\s+/)[0] ?? ''} spaces={s.workspaces.slice(0, 5).map((w) => ({ id: w.id, name: w.name, look: lookFor(set.looks, w) }))} onDone={() => void act(() => api.update({ setupDone: true, introSeen: true }))} /></main>
   return (
     <main className={at === SHAPE || at === GATHER ? 'setup late' : 'setup'}><Halo seat={seat} done={at >= READY || built ? 1 : Math.max(0, at) / STEPS} /><div className="drag" />
+      {back && <button type="button" className="step-back" disabled={busy} onClick={back}><Icon name="back" size={17} />Back</button>}
       <div className="setup-mid"><div className={at === LOOK || at === TOOLS || at === SHAPE || at === GATHER ? 'setup-one dense' : 'setup-one'}><div ref={seat} className="seat"><Seal look={look} size={132} /></div>
         <p className="step" role="status">{at >= YOU && at < STEPS && !built ? `Step ${at + 1} of ${STEPS}` : '\u00a0'}</p>
         <div key={at} className="setup-card">
@@ -83,10 +87,9 @@ export function Setup() {
                 {open !== false && <label className="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>{open ? 'Anyone on the internet can read this Knowledge Base. I understand that what I approve becomes public.' : 'I could not confirm this Knowledge Base is private. I understand that what I approve could be public.'}</span></label>}
                 <button className="primary big full" disabled={!chosen.length || (open !== false && !sure)} onClick={() => setAt(READY)}>Continue</button><Fair months={months} /><div className="asides"><button onClick={() => { setPast(false); setAt(READY) }}>Start fresh instead</button></div></>}</div>}
           {at === READY && <div className="stack ready">{Head({ title: 'Ready when you are', lead: `${mode === 'new' ? `We create ${own(company)} ${isPublic ? 'public' : 'private'} Knowledge Base on GitHub, copy it to this Mac` : `We copy ${own(company)} Knowledge Base to this Mac`}${s.connections.length ? ' and connect your tools' : ' and set it up'}${bring.length ? `, then read ${months ? `${months} months` : 'all'} of history from ${bring.map((c) => c.name).join(', ')}` : ''}.` })}<button className="launcher" autoFocus onClick={launch}><i /><i /><i /><span>Launch</span></button></div>}
-          {at === SHAPE && <Builder first onDone={shaped} onLater={shaped} onKey={() => setAt(CLAUDE)} />}
+          {at === SHAPE && <Builder first memory={drafted} onBack={hear} onDone={shaped} onLater={shaped} onKey={() => setAt(CLAUDE)} />}
           {at === GATHER && <div className="stack gather"><History first onDone={() => setAt(ARRIVE)} /><button className={s.past?.stage === 'kept' ? 'primary big full' : 'secondary full'} onClick={() => setAt(ARRIVE)}>{s.past?.stage === 'kept' ? 'Open your Knowledge Base' : reading(s.past) ? 'Open the app now, and carry on in the background' : 'Look at it later'}</button></div>}
         </div>
-        {at > YOU && at <= READY && !built && <button className="step-back" aria-label="Previous step" disabled={busy} onClick={() => { if (at === PAST && past) return setPast(false); setAt(at === READY && !canImport ? TOOLS : at - 1) }}><Icon name="back" size={18} /></button>}
       </div></div>
     </main>
   )

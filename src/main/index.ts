@@ -10,7 +10,7 @@ import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE']) delete process.env[k]
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 if (!app.requestSingleInstanceLock()) app.quit()
