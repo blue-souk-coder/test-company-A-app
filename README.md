@@ -37,9 +37,15 @@ Each space reopens on the conversation left there. New chat starts a blank one.
 
 Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. The new workspaces take the place of the old ones, however often you do this. Chats you bring go on in the closest new workspace, or with the Chief of Staff. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
 
+## Connections and morning updates
+
+The Chief of Staff can read every connected service. A workspace reads only the ones placed in it. When something is connected, in setup or later, a guide recommends which workspaces it belongs to, what each should look for, and at most one new workspace when no existing one fits. It sees the names of your workspaces and services, what you wrote about your work, and the titles of recent chats, never the contents of a service. You choose. Without Claude, services are matched by name.
+
+Each placed workspace then brings in what is new once a day, starting 45 minutes before the daily brief. The detail and any drafts wait in the workspace, and the brief waits up to 25 minutes to carry the highlights. Nothing is saved until someone approves it. A workspace's settings, under Recurring tasks, say how often, what to look for, or switch it off. This runs while the app is open, and catches up when the Mac wakes. Once a week the guide also looks at whether your recent chats have outgrown the workspaces you have.
+
 ## Team chat
 
-Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only.
+Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
 
 ## Make it yours
 
@@ -82,3 +88,5 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | `npm run dist` | Builds the installer |
 
 `src/main/approvals.ts` is the only file that commits, pushes or opens a pull request during normal use. `src/main/setup.ts` does so once, when someone starts a new company. `tests/gate.test.ts` fails if the chat code can reach either path.
+
+The chat symbols are from [Lucide](https://lucide.dev), under the ISC license.

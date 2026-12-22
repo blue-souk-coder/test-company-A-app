@@ -1,7 +1,10 @@
+import type { SignName } from './signs'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
 export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', 'people', 'book', 'spark', 'sun', 'moon', 'wave',
   'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm',
-  'contour', 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder'] as const
+  'contour', 'briefcase', 'building', 'scales', 'shield', 'globe', 'pen', 'target', 'layers', 'flag', 'folder',
+  'money', 'invoice', 'bank', 'growth', 'deal', 'cart', 'bag', 'tag', 'gift', 'megaphone', 'mail', 'phone', 'support', 'chat', 'coffee', 'hire', 'health', 'clock', 'tasks', 'map', 'crown', 'rocket', 'star', 'sparkles', 'bot',
+  'code', 'bug', 'database', 'key', 'palette', 'camera', 'video', 'school', 'file', 'truck', 'factory', 'wrench', 'gear', 'home', 'plane', 'food', 'puzzle', 'alert', 'science'] as const
 export type StoneName = (typeof STONES)[number]
 /** Behind a face or symbol a person picks for themselves. Pearl is for these only, so the Knowledge Base never has to know it. */
 export const BACKS = ['pearl', ...STONES] as const
@@ -54,18 +57,26 @@ export type ConnectionKind = (typeof KINDS)[number]
 /** workspaces: null means everywhere. */
 export type Connection = { id: string; kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; ok: boolean; checkedAt: string }
 
+/** A workspace's morning pull from its services. `day` is when it last ran, `since` what it has covered, `chat` where the result is. */
+export type Pull = { on: boolean; days: 'day' | 'weekday' | 'weekly'; look: string; day: string; since: string; chat: string | null }
+/** A workspace Claude suggests adding, with the services it should read. */
+export type Fresh = { workspace: Omit<Workspace, 'id'>; connections: string[]; why: string; look: string }
+/** Where each connected service belongs. Recommendations only: the person chooses. */
+export type Plan = { ai: boolean; note?: string; places: { connection: string; workspace: string; why: string }[]; pulls: { workspace: string; look: string }[]; fresh: Fresh[]; missing: { workspace: string; service: string; why: string }[] }
+
 /** What teammates see beside a message. Only what the person chose to show is ever sent. */
 export type Card = { name: string; title?: string; company?: string }
 export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number> }
-export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
+/** `sign` is the chat's symbol. `mine` is true where GitHub lets this person change or delete it. */
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
-export const TINTS = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
+export const HUED = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, /** Bubbles can be white as well. Chat icons have an off-white of their own. */ TINTS = [...HUED, 'white'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
 /** How chats look to this person. */
 export type Bubbles = { tint: (typeof TINTS)[number]; finish: (typeof FINISHES)[number]; shape: (typeof SHAPES)[number]; float: boolean }
 export const GRAINS = ['both', 'glass', 'sand'] as const, FORMS = ['round', 'pebble'] as const
 /** How the round chat icons look. `own` is off-white, with a slight tint of their own for each person. */
-export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | Bubbles['tint'] }
+export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | (typeof HUED)[number] }
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
 /** A setup that was set aside when setup was run again. */
@@ -88,6 +99,8 @@ export type Settings = {
   chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
   routines: Record<'meetings' | 'sweep', { on: boolean; last: string }>
+  /** Morning pulls, by workspace. */
+  pulls: Record<string, Pull>
 }
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
@@ -96,6 +109,8 @@ export type AppState = {
   /** Setups that were set aside, on this Mac. */
   earlier: number
   drafting: Drafting[]
+  /** A workspace worth adding, noticed from recent chats. */
+  idea: Fresh | null; /** Workspaces pulling right now. */ pulling: string[]
   /** Pieces of work not yet committed. */
   uncommitted: number
   /** For each chat with something to say about committing it: whether to ask, and what came of the last time. */
@@ -165,7 +180,20 @@ export type Api = {
   teamStart(): Promise<void>
   teamMissing(): Promise<string[]>
   teamInvite(p: { login: string }): Promise<void>
-  teamChannel(p: { name: string }): Promise<void>
+  /** Adds a chat for everyone. Without a symbol, one is chosen from its name. */
+  teamChannel(p: { name: string; sign?: SignName }): Promise<{ channel: number }>
+  teamSign(p: { channel: number; sign: SignName }): Promise<void>
+  /** Takes a chat out of everyone's app. GitHub keeps what was said. */
+  teamDelete(p: { channel: number }): Promise<void>
+  /** Asks which workspaces the connected services belong to. Changes nothing. */
+  advise(p: { connection?: string }): Promise<Plan>
+  /** Puts services in the workspaces the person chose, and sets up their morning pulls. */
+  arrange(p: { places: { connection: string; workspaces: string[] }[]; pulls: { workspace: string; look: string }[]; publicOk: boolean }): Promise<void>
+  /** Adds a suggested workspace, connected and ready. */
+  grow(p: Fresh & { pull: boolean; publicOk: boolean }): Promise<{ id: string }>
+  ideaLater(): Promise<void>
+  pullSet(p: { workspace: string; on: boolean; days: Pull['days']; look: string; publicOk: boolean }): Promise<void>
+  pullNow(p: { workspace: string }): Promise<ChatView>
   /** Opens the private conversation with one person, making it the first time. */
   teamPerson(p: { login: string }): Promise<{ channel: number }>
   teamPost(p: { channel: number; text: string }): Promise<void>

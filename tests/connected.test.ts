@@ -94,9 +94,11 @@ describe('team chat', () => {
       if (method === 'POST' && p === '/orgs/test/repos') { made = body; return { status: 201, data: { private: body.private } } }
       if (!made) return { status: 404 }
       if (method === 'POST' && n) { say(login, n, body.body); return { status: 201 } }
-      if (method === 'POST' && p.endsWith('/issues')) { issues.push({ number: issues.length + 1, title: body.title }); return { status: 201 } }
+      if (method === 'POST' && p.endsWith('/issues')) { issues.push({ number: issues.length + 1, title: body.title, body: body.body, state: 'open', user: { login } }); return { status: 201, data: issues.at(-1) } }
+      const one = issues.find((i) => p.endsWith(`/issues/${i.number}`)); if (one && method === 'PATCH') { Object.assign(one, body); return { data: one } }
+      if (p.endsWith('/kb-chat')) return { data: { permissions: { push: login === 'test-user' } } }
       if (n) return { data: comments.filter((c) => c.issue_url.endsWith(`/${n}`)).reverse() }
-      return p.endsWith('/issues/comments') ? { data: comments } : p.endsWith('/issues') ? { data: issues } : { status: 404 }
+      return p.endsWith('/issues/comments') ? { data: comments } : p.endsWith('/issues') ? { data: issues.filter((i) => i.state === 'open') } : { status: 404 }
     }
     const { Team } = await import('../src/main/team'), nacl = (await import('tweetnacl')).default
     const other = (login: string, name: string) => { const key = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); return new Team({ repo: () => 'test/kb', me: () => login, card: () => ({ name }), token: async () => 't', seen: () => 0, setSeen: () => {}, key: () => key, emit: () => {}, notify: () => {}, web: (async (to: string, init: RequestInit = {}) => { const r = github(login)(new URL(to), init.method ?? 'GET', init.body ? JSON.parse(String(init.body)) : null); return new Response(JSON.stringify(r.data ?? {}), { status: r.status ?? 200 }) }) as typeof fetch }) }
@@ -123,6 +125,16 @@ describe('team chat', () => {
     expect(told).toEqual(['Sam Reed: Thank you!']); expect(team.view().channels.find((c) => c.with)).toMatchObject({ name: 'Sam Reed', unread: 1 })
     await call('teamRead', { channel: general }); expect(team.view().channels.find((c) => c.with), 'reading one chat leaves the others unread').toMatchObject({ unread: 1 })
     await call('teamRead', { channel }); expect(team.view().channels.every((c) => !c.unread)).toBe(true)
+    // A chat takes the symbol its name calls for. Whoever made it, or an admin, may change or delete it, and nobody else.
+    const { channel: money } = await call<{ channel: number }>('teamChannel', { name: 'Finance' }); await lee.look(); const seen = (t: InstanceType<typeof Team>) => t.view().channels.find((c) => c.id === money)
+    expect(seen(team)).toMatchObject({ name: 'finance', sign: 'money', mine: true }); expect(seen(lee)).toMatchObject({ sign: 'money', mine: false })
+    await expect(lee.remove(money)).rejects.toThrow('Only the person who made this chat'); await expect(lee.sign(money, 'star')).rejects.toThrow('Only the person'); await expect(call('teamDelete', { channel: general })).rejects.toThrow('it stays')
+    await call('teamSign', { channel: money, sign: 'bank' }); expect(seen(team)?.sign).toBe('bank'); await lee.look(); expect(seen(lee)?.sign).toBe('bank')
+    const own = await lee.channel('Plans', 'rocket'); await team.look(); expect(lee.view().channels.find((c) => c.id === own)).toMatchObject({ sign: 'rocket', mine: true })
+    await call('teamPost', { channel: money, text: 'Invoices are in' }); await call('teamDelete', { channel: money }); expect(seen(team)).toBeUndefined(); expect(JSON.stringify(team.view().messages)).not.toContain('Invoices'); await team.look(); expect(seen(team)).toBeUndefined(); await lee.look(); expect(seen(lee)).toBeUndefined()
+    expect(comments.some((c) => c.body.includes('Invoices are in')), 'GitHub keeps what was said').toBe(true)
+    // Claude is asked only when the name does not say, and a plain hash stands in without it
+    const { channel: odd } = await call<{ channel: number }>('teamChannel', { name: 'Zebra' }); expect(team.view().channels.find((c) => c.id === odd)?.sign).toBe('hash')
     sam.stop(); lee.stop()
   })
   it('does not trust a tampered name card', () => {

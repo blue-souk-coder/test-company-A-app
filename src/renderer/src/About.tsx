@@ -12,5 +12,5 @@ export function AboutFields({ w, onChange }: { w: Told; onChange: (p: { about?: 
   return <><label>Description<textarea className="field" rows={4} maxLength={1200} value={w.about} disabled={busy} onChange={(e) => onChange({ about: e.target.value })} placeholder="What this workspace is for, in your own words." /></label>
     <div className="switch"><span className="help">Shown when you open the workspace.</span><button type="button" className="quiet" disabled={busy || !s.hasKey} onClick={again}>{busy ? 'Writing' : 'Write it again'}</button></div>
     <label>Tools you use for this, separated by commas<input className="field" maxLength={300} value={w.tools} onChange={(e) => onChange({ tools: e.target.value })} placeholder="QuickBooks, Google Sheets" /></label>
-    <p className="help">Your Chief of Staff knows you use these, but they are not connected. Paste or export what it needs.</p></>
+    <p className="help">Your Chief of Staff knows you use these. Connect them in Settings, Connections, or paste what it needs.</p></>
 }

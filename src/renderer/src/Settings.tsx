@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { FINISHES, FORMS, GRAINS, GROUNDS, SANDS, SHAPES, STONES, TINTS, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
+import { FINISHES, FORMS, GRAINS, GROUNDS, HUED, SANDS, SHAPES, STONES, TINTS, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
 import { Connections } from './Connections'
 import { Icon, type IconName } from './Icon'
 import { Orb } from './Orb'
 import { Sheet } from './Panels'
 import { Plate } from './Pulse'
-import { COLORS, lookFor, NAMES, PERSONAL, Seal, SHARED } from './Seal'
+import { COLORS, lookFor, nameOf, EVERY, Seal, SHARED } from './Seal'
 import { PersonPicker } from './Person'
 import { useStore, type SettingsPart } from './store'
 import { soft } from './Team'
 
 export function LookPicker({ look, onPick, shared }: { look: Look; onPick: (l: Look) => void; shared?: boolean }) {
   return <div className="look"><fieldset><legend>Color</legend><div className="picks">{STONES.map((stone) => <button key={stone} type="button" aria-label={COLORS[stone][0]} title={COLORS[stone][0]} aria-pressed={look.stone === stone} onClick={() => onPick({ ...look, stone })}><Seal look={{ ...look, stone }} size={40} /></button>)}</div></fieldset>
-    <fieldset><legend>Symbol</legend><div className="picks">{(shared ? SHARED : PERSONAL).map((symbol) => <button key={symbol} type="button" aria-label={NAMES[symbol]} title={NAMES[symbol]} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Seal look={{ ...look, symbol }} size={40} /></button>)}</div></fieldset></div>
+    <fieldset><legend>Symbol</legend><div className="picks">{(shared ? SHARED : EVERY).map((symbol) => <button key={symbol} type="button" aria-label={nameOf(symbol)} title={nameOf(symbol)} aria-pressed={look.symbol === symbol} onClick={() => onPick({ ...look, symbol })}><Seal look={{ ...look, symbol }} size={40} /></button>)}</div></fieldset></div>
 }
 
 const OWNER: Record<Kept['keyOwner'], string> = { company: 'My company\u2019s key', own: 'My own key' }
@@ -78,7 +78,7 @@ const Line = ({ title, note, children }: { title: string; note?: ReactNode; chil
 const Toggle = ({ label, on, off, set }: { label: string; on: boolean; off?: boolean; set: (on: boolean) => void }) => <input className="toggle" type="checkbox" role="switch" aria-label={label} checked={on} disabled={off} onChange={(e) => set(e.target.checked)} />
 
 const PARTS: [SettingsPart, string, IconName, string][] = [['you', 'You', 'people', 'Your name, and what teammates see beside your messages.'], ['looks', 'Appearance', 'theme', 'How it all looks. Only you see these choices.'], ['spaces', 'Workspaces', 'layers', 'Yours are only on this Mac. Shared ones belong to the whole team, so changing one takes approval.'], ['connections', 'Connections', 'plug', 'Services your Chief of Staff can read from.'], ['rhythm', 'Daily rhythm', 'history', 'What happens by itself, while your Mac is awake with this app open.'], ['phone', 'iPhone', 'phone', 'Your Chief of Staff, in your pocket.'], ['claude', 'Claude', 'chat', 'Your key, your budget, and the agents that help.'], ['kb', 'Knowledge Base', 'page', 'Where your company\u2019s files live.']]
-const HUES: Record<Bubbles['tint'], string> = { ocean: 'Ocean', ice: 'Ice', sage: 'Sage', violet: 'Violet', rose: 'Rose', graphite: 'Graphite' }, NAME = { clear: 'Clear', frosted: 'Frosted', solid: 'Solid', round: 'Round', soft: 'Square' }
+const HUES: Record<Bubbles['tint'], string> = { ocean: 'Ocean', ice: 'Ice', sage: 'Sage', violet: 'Violet', rose: 'Rose', graphite: 'Graphite', white: 'White' }, NAME = { clear: 'Clear', frosted: 'Frosted', solid: 'Solid', round: 'Round', soft: 'Square' }
 /** How chat bubbles look, with a small conversation that changes as you choose. */
 function ChatLook({ look, change }: { look: Bubbles; change: (b: Bubbles) => void }) {
   const Choice = <K extends 'finish' | 'shape'>({ k, all }: { k: K; all: readonly Bubbles[K][] }) => <div className="seg">{all.map((x) => <button key={x} aria-pressed={look[k] === x} onClick={() => change({ ...look, [k]: x })}>{NAME[x]}</button>)}</div>
@@ -94,7 +94,7 @@ function OrbLook({ look, float, change, onFloat }: { look: Orbs; float: boolean;
   return <Rows title="Chat icons"><div className="orb-look" aria-hidden="true">{[['Sam Reed', 'SR', 'alice'], ['Lee Park', 'LP', 'mike'], ['Avery Stone', 'AS', 'sam']].map(([name, two, login]) => <Orb key={name} name={name!} look={look} tint={soft(login!, ['alice', 'mike', 'sam'])}><b>{two}</b></Orb>)}<Orb name="general" look={look}><b className="hash">#</b></Orb></div>
     <Line title="Made of"><div className="seg">{GRAINS.map((x) => <button key={x} aria-pressed={look.look === x} onClick={() => change({ ...look, look: x })}>{GRAIN[x]}</button>)}</div></Line>
     <Line title="Shape"><div className="seg">{FORMS.map((x) => <button key={x} aria-label={`${FORM[x]} icons`} aria-pressed={look.form === x} onClick={() => change({ ...look, form: x })}>{FORM[x]}</button>)}</div></Line>
-    <Line title="Color"><div className="hues"><button className="own" aria-label="Off-white, with a slight tint for each person" title="Off-white, with a slight tint for each person" aria-pressed={look.tint === 'own'} onClick={() => change({ ...look, tint: 'own' })} />{TINTS.map((t) => <button key={t} data-tint={t} aria-label={`${HUES[t]} icons`} title={HUES[t]} aria-pressed={look.tint === t} onClick={() => change({ ...look, tint: t })} />)}</div></Line>
+    <Line title="Color"><div className="hues"><button className="own" aria-label="Off-white, with a slight tint for each person" title="Off-white, with a slight tint for each person" aria-pressed={look.tint === 'own'} onClick={() => change({ ...look, tint: 'own' })} />{HUED.map((t) => <button key={t} data-tint={t} aria-label={`${HUES[t]} icons`} title={HUES[t]} aria-pressed={look.tint === t} onClick={() => change({ ...look, tint: t })} />)}</div></Line>
     <Line title="Floating chats" note="Your latest chats, resting at the right of the window."><Toggle label="Show floating chats" on={float} set={onFloat} /></Line></Rows>
 }
 function EarlierSetups() {

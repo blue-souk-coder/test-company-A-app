@@ -25,6 +25,11 @@ function Recent({ id }: { id: string | null }) {
   if (!here.length) return null
   return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id || !id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
 }
+/** An area of work that keeps coming up, offered as a workspace of its own. */
+function Idea() {
+  const { s, api, act, go } = useStore(), f = s.idea!, [busy, setBusy] = useState(false), feeds = f.connections.length > 0 && s.isPublic === false
+  return <div className="brief idea"><Seal look={f.workspace} size={38} /><span className="grow"><strong>Worth its own workspace: {f.workspace.name}</strong><small>{f.why}</small></span><button className="quiet" onClick={() => void act(() => api.ideaLater())}>Not now</button><button className="secondary" disabled={busy} onClick={() => { setBusy(true); void act(async () => go((await api.grow({ ...f, pull: feeds, publicOk: false })).id)).finally(() => setBusy(false)) }}>Create it</button></div>
+}
 export function Chat() {
   const { chat, live, workspace, s, phone, send, show, open } = useStore()
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), last = useRef({ top: 0, tall: 0 }), [far, setFar] = useState(false), [past, setPast] = useState<'' | 'up' | 'down'>(''), slot = useRef<{ chat: string; at: number } | null>(null), [typing, setTyping] = useState(false)
@@ -36,15 +41,17 @@ export function Chat() {
   const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current); const q = b.querySelector('.asked')?.getBoundingClientRect(), v = b.getBoundingClientRect(); setPast(!q ? '' : q.bottom < v.top + 26 ? 'up' : q.top > v.bottom - 60 ? 'down' : '') }
   const look = lookFor(s.settings.looks, workspace)
   const own = workspace ? requests(workspace.notes) : [], ideas = !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
-  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat)
+  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat), pull = workspace ? s.settings.pulls[workspace.id] : undefined, feeds = workspace ? s.connections.filter((c) => c.workspaces?.includes(workspace.id)) : []
   if (!chat) return (
     <div className="hello">
       <Seal look={look} size={phone ? 104 : 120} />
       <h1>{workspace ? workspace.name : `${greeting()}${s.settings.name ? `, ${s.settings.name.split(' ')[0]}` : ''}`}</h1>
       <p className={workspace ? 'about' : undefined}>{workspace ? about(workspace.notes) || workspace.purpose : 'How can I help?'}</p>
-      {workspace && tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>}
+      {workspace && (feeds.length > 0 ? <p className="uses">Connected to {feeds.map((c) => c.name).join(', ')}</p> : tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>)}
       {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
+      {workspace && pull?.on && pull.day === today && pull.chat && s.chats.some((c) => c.id === pull.chat) && <button className="brief" onClick={() => open(pull.chat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{s.pulling.includes(workspace.id) ? 'Bringing in what is new' : 'Your morning update is ready'}</strong><small>{feeds.length ? `From ${feeds.map((c) => c.name).join(', ')}` : 'From your connected services'}</small></span><span className="hint">Open</span></button>}
+      {!workspace && !phone && s.idea && <Idea />}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
       {workspace && <Recent id={workspace.id} />}

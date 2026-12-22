@@ -1,7 +1,7 @@
 {
   "name": "knowledge-base-app",
   "productName": "Knowledge Base",
-  "version": "0.10.0",
+  "version": "0.90.0",
   "description": "The Chief of Staff for your company's Knowledge Base",
   "author": "Knowledge Base",
   "private": true,
@@ -43,6 +43,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "lucide-react": "^1.95.0",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",

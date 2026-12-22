@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { SignName } from '../../shared/signs'
 import type { TeamState } from '../../shared/types'
 import { Icon } from './Icon'
 import { Orb } from './Orb'
 import { useStore } from './store'
 import { Face, Room, Talking } from './Team'
 
-type Talk = { key: string; name: string; channel?: number; login?: string; unread: number; at: string }
+type Talk = { key: string; name: string; sign?: SignName; channel?: number; login?: string; unread: number; at: string }
 /** Unread first, then whatever was said last. People nobody has written to yet come at the end. */
 export function talks(team: TeamState | null): Talk[] {
   if (team?.status !== 'ready') return []
   const last = new Map<number, string>(); for (const m of team.messages) if (m.at > (last.get(m.channel) ?? '')) last.set(m.channel, m.at)
-  const open = team.channels.map((c): Talk => ({ key: `c${c.id}`, name: c.name, channel: c.id, login: c.with, unread: c.unread, at: last.get(c.id) ?? '' })).sort((a, b) => Number(!!b.unread) - Number(!!a.unread) || b.at.localeCompare(a.at) || a.name.localeCompare(b.name))
+  const open = team.channels.map((c): Talk => ({ key: `c${c.id}`, name: c.name, sign: c.sign, channel: c.id, login: c.with, unread: c.unread, at: last.get(c.id) ?? '' })).sort((a, b) => Number(!!b.unread) - Number(!!a.unread) || b.at.localeCompare(a.at) || a.name.localeCompare(b.name))
   return [...open, ...team.people.filter((p) => p.login !== team.me && p.canWrite && !team.channels.some((c) => c.with === p.login)).map((p): Talk => ({ key: `p${p.login}`, name: p.card.name, login: p.login, unread: 0, at: '' }))]
 }
 
@@ -35,7 +36,7 @@ export function Bubbles({ team, onOpen }: { team: TeamState | null; onOpen: (cha
     return () => { clearTimeout(rest); removeEventListener('pointermove', move); removeEventListener('pointerdown', press); removeEventListener('wheel', busy); removeEventListener('keydown', key); removeEventListener('resize', resize) }
   }, [])
   const open = (t: Talk) => t.channel ? onOpen(t.channel) : void act(async () => { const r = await api.teamPerson({ login: t.login! }); onOpen(r.channel) })
-  const bubble = (t: Talk, style: React.CSSProperties) => <button key={t.key} className={t.unread ? 'bubble new-words' : 'bubble'} style={style} title={t.name} aria-label={`Chat: ${t.name}${t.unread ? `, ${t.unread} new` : ''}`} onClick={() => open(t)}>{t.login ? <Face name={t.name} login={t.login} /> : <Room id={t.channel!} name={t.name} />}<span>{t.login ? t.name.split(' ')[0] : t.name}</span>{!!t.unread && <b className="new">{t.unread}</b>}</button>
+  const bubble = (t: Talk, style: React.CSSProperties) => <button key={t.key} className={t.unread ? 'bubble new-words' : 'bubble'} style={style} title={t.name} aria-label={`Chat: ${t.name}${t.unread ? `, ${t.unread} new` : ''}`} onClick={() => open(t)}>{t.login ? <Face name={t.name} login={t.login} /> : <Room key={t.sign} id={t.channel!} name={t.name} sign={t.sign} />}<span>{t.login ? t.name.split(' ')[0] : t.name}</span>{!!t.unread && <b className="new">{t.unread}</b>}</button>
   const seats = stack(list.length), HUB = seats.at(-1)!, hub = { x: size.w - HUB[0], y: HUB[1] }, spots = all ? around(list.length, hub.x, hub.y, size.w, size.h) : [], more = list.length - spots.length, shown = more > 0 ? spots.slice(0, -1) : spots, end = spots.at(-1), rings = [...new Set(spots.map((p) => p.ring))]
   const from = (p: { x: number; y: number; ring: number }, i: number) => ({ right: HUB[0] - p.x - 42, top: HUB[1] + p.y - 31, '--x': `${-p.x}px`, '--y': `${-p.y}px`, animationDelay: `${p.ring * 70 + i * 16}ms` }) as React.CSSProperties
   return <Talking team={team}><div role="navigation" aria-label="Chats" className={`bubbles${all ? ' all' : ''}${!all && !near && (working || narrow) ? ' away' : ''}${narrow ? ' narrow' : ''}`} onFocus={(e) => { if (e.target.matches(':focus-visible')) setNear(true) }} onBlur={() => setNear(false)}>
