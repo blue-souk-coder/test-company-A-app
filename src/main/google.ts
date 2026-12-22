@@ -25,7 +25,7 @@ export class Google {
   private live = new Map<string, { token: string; until: number }>()
   constructor(private vault: Pick<Secrets, 'get' | 'set'>, private open: (url: string) => void, private web: typeof fetch = fetch) {}
 
-  private client(): Client | null { const own = this.vault.get(OWN); try { const c = own ? JSON.parse(own) as Client : null; return c?.id ? c : BUILT_IN } catch { return BUILT_IN } }
+  private client(): Client | null { const own = this.vault.get(OWN), given = process.env.TCA_TEST_NO_GOOGLE ? null : BUILT_IN; try { const c = own ? JSON.parse(own) as Client : null; return c?.id ? c : given } catch { return given } }
   ready() { return !!this.client() }
   introduce(file: string) { this.vault.set(OWN, JSON.stringify(readClient(file))) }
 
