@@ -1,6 +1,6 @@
 /** Survey-map drawing: contour lines of any landscape, and the world. */
 export type Peak = { x: number; y: number; h: number; r: number; name?: string }
-export type Lines = { path: Path2D; level: number; bold: boolean }[]
+export type Lines = { path: Path2D; level: number; bold: boolean; runs: number[][] }[]
 
 /** Marching squares. Traces where a height field crosses each level, once, so drawing it later costs almost nothing. */
 export function contours(f: (x: number, y: number) => number, [x0, y0, x1, y1]: [number, number, number, number], step: number, levels: number[]): Lines {
@@ -18,11 +18,11 @@ export function contours(f: (x: number, y: number) => number, [x0, y0, x1, y1]: 
       if (cut.length === 2) join(cut[0]!, cut[1]!); else if (cut.length === 4) { join(cut[0]!, cut[1]!); join(cut[2]!, cut[3]!) }
     }
     // Walk the pieces into long lines and round their corners
-    const path = new Path2D(), used = new Set<string>(), walk = (start: string) => { const line = [at.get(start)!]; let here = start; used.add(here); for (;;) { const to = next.get(here)!.find(([k]) => !used.has(k)); if (!to) break; here = to[0]; used.add(here); line.push(at.get(here)!) } return { line, closed: line.length > 3 && next.get(here)!.some(([k]) => k === start) } }
-    const run = (k: string) => { const { line, closed } = walk(k); if (line.length < 4) return; const mid = (p: [number, number], q: [number, number]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as const, L = line.length; if (closed) { path.moveTo(...mid(line[L - 1]!, line[0]!)); for (let i = 0; i < L; i++) path.quadraticCurveTo(...line[i]!, ...mid(line[i]!, line[(i + 1) % L]!)); path.closePath() } else { path.moveTo(...line[0]!); for (let i = 1; i < L - 1; i++) path.quadraticCurveTo(...line[i]!, ...mid(line[i]!, line[i + 1]!)); path.lineTo(...line[L - 1]!) } }
+    const path = new Path2D(), runs: number[][] = [], used = new Set<string>(), walk = (start: string) => { const line = [at.get(start)!]; let here = start; used.add(here); for (;;) { const to = next.get(here)!.find(([k]) => !used.has(k)); if (!to) break; here = to[0]; used.add(here); line.push(at.get(here)!) } return { line, closed: line.length > 3 && next.get(here)!.some(([k]) => k === start) } }
+    const run = (k: string) => { const { line, closed } = walk(k); if (line.length < 4) return; runs.push([...line, ...(closed ? [line[0]!] : [])].flat()); const mid = (p: [number, number], q: [number, number]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as const, L = line.length; if (closed) { path.moveTo(...mid(line[L - 1]!, line[0]!)); for (let i = 0; i < L; i++) path.quadraticCurveTo(...line[i]!, ...mid(line[i]!, line[(i + 1) % L]!)); path.closePath() } else { path.moveTo(...line[0]!); for (let i = 1; i < L - 1; i++) path.quadraticCurveTo(...line[i]!, ...mid(line[i]!, line[i + 1]!)); path.lineTo(...line[L - 1]!) } }
     for (const [k, v] of next) if (v.length === 1 && !used.has(k)) run(k)
     for (const k of next.keys()) if (!used.has(k)) run(k)
-    return { path, level, bold: n % 5 === 0 }
+    return { path, level, bold: n % 5 === 0, runs }
   })
 }
 /** Hills, with enough wander in them to look surveyed instead of drawn. */

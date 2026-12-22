@@ -24,7 +24,7 @@ import type { Secrets } from './secrets'
 import { Setup } from './setup'
 import { JsonFile } from './store'
 
-const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } } }
+const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } } }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.enum(FACE.hair), skin: z.number().int().min(0).max(5), tone: z.number().int().min(0).max(5), beard: z.enum(FACE.beard), hat: z.enum(FACE.hat), wear: z.enum(FACE.wear), extras: z.array(z.enum(FACE.extras)).max(8) })
@@ -37,8 +37,8 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
   place: z.object({ chat: id, id, workspace: id.nullable() }), fileSession: z.object({ chat: id, picks: z.array(z.object({ id, workspace: id.nullable() })).min(1).max(12) }),
   connectionAdd: z.object({ kind: z.enum(KINDS), name: z.string().trim().min(1).max(40).regex(/^[^<>\n"]+$/), workspaces: z.array(id).max(50).nullable(), url: z.string().max(500).optional(), key: z.string().max(4000).optional(), header: z.string().max(60).optional(), client: z.string().max(300).optional() }),
-  connectionAssign: z.object({ id, workspaces: z.array(id).max(50).nullable() }), connectionRemove: z.object({ id }), bringHistory: z.object({ id, months: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)]), publicOk: z.boolean() }),
-  team: z.object({ near: z.boolean() }), teamInvite: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamChannel: z.object({ name: z.string().trim().min(1).max(40) }), teamPerson: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamPost: z.object({ channel: z.number().int().positive(), text: z.string().trim().min(1).max(8000) }), teamCheer: z.object({ id: z.number().int().positive(), kind: z.enum(CHEERS) }),
+  connectionAssign: z.object({ id, workspaces: z.array(id).max(50).nullable() }), connectionRemove: z.object({ id }), connectionCheck: z.object({ id }), bringHistory: z.object({ id, months: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)]), publicOk: z.boolean() }),
+  team: z.object({ near: z.boolean() }), teamInvite: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamRead: z.object({ channel: z.number().int().positive() }), teamChannel: z.object({ name: z.string().trim().min(1).max(40) }), teamPerson: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamPost: z.object({ channel: z.number().int().positive(), text: z.string().trim().min(1).max(8000) }), teamCheer: z.object({ id: z.number().int().positive(), kind: z.enum(CHEERS) }),
   describe: z.object({ name: z.string().max(80), purpose: z.string().max(400), about: z.string().max(2000), tools: z.array(z.string().max(80)).max(20), items: z.array(z.string().max(200)).max(20), watch: z.array(z.string().max(200)).max(20) }),
   suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000) }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5) }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
@@ -79,7 +79,7 @@ export class Backend {
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
     const token = async () => (await run('gh', ['auth', 'token'])).trim()
     this.connections = new Connections(o.dataDir, o.secrets, new Google(o.secrets, o.openExternal, o.web), token, changed, o.web)
-    this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: () => this.settings.value.chatSeen, setSeen: (n) => { this.settings.value.chatSeen = n; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
+    this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
     this.chats = new Chats({ connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => this.emit(e), baseURL: o.baseURL })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed })
@@ -239,6 +239,7 @@ export class Backend {
       connectionAdd: (x) => this.connections.add(x!),
       connectionAssign: (x) => this.connections.assign(x!.id, x!.workspaces),
       connectionRemove: (x) => this.connections.remove(x!.id),
+      connectionCheck: (x) => this.connections.again(x!.id),
       bringHistory: async (x) => {
         const c = this.connections.get(x!.id), open = await this.open_()
         this.emit({ type: 'state' })
@@ -248,7 +249,7 @@ export class Backend {
       team: async (x) => { this.team.pace(x!.near); return this.team.view() },
       teamStart: () => this.team.start(), teamMissing: () => this.team.missing(), teamInvite: (x) => this.team.invite(x!.login), teamChannel: (x) => this.team.channel(x!.name),
       teamPerson: (x) => this.team.person(x!.login),
-      teamPost: (x) => this.team.post(x!.channel, x!.text), teamCheer: (x) => this.team.cheer(x!.id, x!.kind), teamRead: () => this.team.read(),
+      teamPost: (x) => this.team.post(x!.channel, x!.text), teamCheer: (x) => this.team.cheer(x!.id, x!.kind), teamRead: (x) => this.team.read(x!.channel),
       search: (x) => searchPages(this.root(), x!.text, null),
       page: (x) => { const { raw: _, ...page } = readPage(this.root(), x!.path, null); return page },
       approve: async (x) => { await this.approvals.approve(x!); return this.proposals.list().find((q) => q.id === x!.id) },
@@ -266,7 +267,7 @@ export class Backend {
         return this.proposals.list().find((q) => q.id === d.id)
       },
       tools: () => this.setup.tools(),
-      github: async () => ({ login: await this.setup.who() }),
+      github: async () => { const login = await this.setup.who(); return { login, company: login ? await this.setup.employer() : '' } },
       githubSignIn: async () => ({ login: await this.setup.signIn() }),
       checkRepo: (x) => this.setup.checkRepo(x!.link),
       connect: async (x) => { await this.setup.connect(x!.repo); await this.refresh() },

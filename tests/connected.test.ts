@@ -121,7 +121,8 @@ describe('team chat', () => {
     expect(JSON.stringify(lee.view())).not.toMatch(/raise|private-/); expect(lee.view().channels.map((c) => c.name)).toEqual(['general'])
     await sam.post(sam.view().channels.find((c) => c.with)!.id, 'Thank you!'); await team.look()
     expect(told).toEqual(['Sam Reed: Thank you!']); expect(team.view().channels.find((c) => c.with)).toMatchObject({ name: 'Sam Reed', unread: 1 })
-    await call('teamRead'); expect(team.view().channels.every((c) => !c.unread)).toBe(true)
+    await call('teamRead', { channel: general }); expect(team.view().channels.find((c) => c.with), 'reading one chat leaves the others unread').toMatchObject({ unread: 1 })
+    await call('teamRead', { channel }); expect(team.view().channels.every((c) => !c.unread)).toBe(true)
     sam.stop(); lee.stop()
   })
   it('does not trust a tampered name card', () => {

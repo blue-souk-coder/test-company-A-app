@@ -20,6 +20,9 @@ const [x, y] = a
 if (x === '--version') console.log('gh test')
 else if (x === 'auth' && y === 'token') console.log('stand-in-token')
 else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')
+else if (x === 'api' && y === 'user/orgs') console.log('[{"login":"acmegoods"}]')
+else if (x === 'api' && y.startsWith('users/')) console.log(JSON.stringify({ login: y.slice(6), name: null, type: 'Organization' }))
+else if (x === 'api' && y.endsWith('/readme')) console.log('# Test Company A: Knowledge Base\\n\\nThe home of Acme Goods.')
 else if (x === 'api' && y.includes('/branches/main')) console.log('true')
 else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
 else if (x === 'pr' && y === 'checks') console.log(3)
@@ -72,7 +75,7 @@ export function makeWorld({ shared = true } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))
   const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
   for (const d of [bin, home, data]) mkdirSync(d)
-  execFileSync('git', ['clone', '--quiet', '--bare', KB, origin])
+  execFileSync('git', ['clone', '--quiet', '--bare', '--single-branch', '--branch', 'main', KB, origin])
   const tip = git(KB, 'rev-parse', process.env.KB_REF ?? 'HEAD')
   git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
@@ -90,7 +93,7 @@ export function makeWorld({ shared = true } = {}) {
     git(to, 'config', 'core.hooksPath', '.githooks')
     return to
   }
-  return { dir, origin, home, data, PATH, clone, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true }) }
+  return { dir, origin, home, data, PATH, clone, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
 }
 export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
 
@@ -104,6 +107,7 @@ export async function fakeGitHub() {
       const p = new URL(req.url!, 'http://x').pathname, post = req.method === 'POST', body = raw ? JSON.parse(raw) : {}, n = Number(/issues\/(\d+)\/comments$/.exec(p)?.[1]), cheer = /comments\/(\d+)\/reactions$/.exec(p)
       const out = (status: number, data: unknown = {}) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
       if (post && p.endsWith('/repos')) { made = true; return out(201, { private: true }) }
+      if (p.endsWith('/user')) return out(200, { login: 'test-user' })
       if (!made) return out(404)
       if (post && cheer) { const c = comments.find((x) => x.id === Number(cheer[1]))!; c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201) }
       if (post && n) { say('test-user', n, body.body); return out(201) }

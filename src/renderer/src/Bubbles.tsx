@@ -1,0 +1,43 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { TeamState } from '../../shared/types'
+import { Icon } from './Icon'
+import { useStore } from './store'
+import { Face } from './Team'
+
+type Talk = { key: string; name: string; channel?: number; login?: string; unread: number; at: string }
+/** Unread first, then whatever was said last. People nobody has written to yet come at the end. */
+export function talks(team: TeamState | null): Talk[] {
+  if (team?.status !== 'ready') return []
+  const last = new Map<number, string>(); for (const m of team.messages) if (m.at > (last.get(m.channel) ?? '')) last.set(m.channel, m.at)
+  const open = team.channels.map((c): Talk => ({ key: `c${c.id}`, name: c.name, channel: c.id, login: c.with, unread: c.unread, at: last.get(c.id) ?? '' })).sort((a, b) => Number(!!b.unread) - Number(!!a.unread) || b.at.localeCompare(a.at) || a.name.localeCompare(b.name))
+  return [...open, ...team.people.filter((p) => p.login !== team.me && p.canWrite && !team.channels.some((c) => c.with === p.login)).map((p): Talk => ({ key: `p${p.login}`, name: p.card.name, login: p.login, unread: 0, at: '' }))]
+}
+
+/** Places around a point, ring by ring, that fit in the window. The first in each ring is straight across, and the rest open out to both sides. */
+export function around(count: number, x: number, y: number, w: number, h: number): { x: number; y: number; ring: number }[] {
+  const spots: { x: number; y: number; ring: number }[] = []
+  for (let ring = 0; ring < 6 && spots.length < count; ring++) { const r = 100 + ring * 80, room = Math.floor(2 * Math.PI * r / 80); for (let i = 0; i < room && spots.length < count; i++) { const a = Math.PI + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2 * Math.PI / room, X = Math.cos(a) * r, Y = Math.sin(a) * r; if (x + X > 130 && x + X < w - 44 && y + Y > 84 && y + Y < h - 44) spots.push({ x: X, y: Y, ring }) } }
+  return spots
+}
+
+const ARC = [[60, 156], [100, 220], [92, 291]] as const, HUB = [58, 355] as const, EDGE = 175
+/** The latest chats, resting in the corner. They step back while someone is working, and return when the pointer comes near. */
+export function Bubbles({ team, onOpen }: { team: TeamState | null; onOpen: (channel?: number) => void }) {
+  const { api, act } = useStore(), [all, setAll] = useState(false), [working, setWorking] = useState(false), [near, setNear] = useState(false), [size, setSize] = useState({ w: innerWidth, h: innerHeight }), list = useMemo(() => talks(team), [team]), narrow = size.w < 980
+  useEffect(() => {
+    let rest: ReturnType<typeof setTimeout>, close = false; const busy = () => { setWorking(true); clearTimeout(rest); rest = setTimeout(() => setWorking(false), 7000) }
+    const move = (e: PointerEvent) => { const corner = e.clientX > innerWidth - 64 && e.clientY < 64, strip = e.clientX > innerWidth - EDGE && e.clientY < 420, now = corner || (strip && (close || innerWidth >= 980)); if (now !== close) setNear(close = now) }
+    const press = (e: PointerEvent) => { if (e.clientX <= innerWidth - EDGE) busy() }, resize = () => setSize({ w: innerWidth, h: innerHeight }), key = (e: KeyboardEvent) => { if (e.key === 'Escape') setAll(false); else if (e.key !== 'Tab' && !e.metaKey) busy() }
+    addEventListener('pointermove', move); addEventListener('pointerdown', press); addEventListener('wheel', busy, { passive: true }); addEventListener('keydown', key); addEventListener('resize', resize)
+    return () => { clearTimeout(rest); removeEventListener('pointermove', move); removeEventListener('pointerdown', press); removeEventListener('wheel', busy); removeEventListener('keydown', key); removeEventListener('resize', resize) }
+  }, [])
+  const open = (t: Talk) => t.channel ? onOpen(t.channel) : void act(async () => { const r = await api.teamPerson({ login: t.login! }); onOpen(r.channel) })
+  const bubble = (t: Talk, style: React.CSSProperties) => <button key={t.key} className={t.unread ? 'bubble new-words' : 'bubble'} style={style} title={t.name} aria-label={`Chat: ${t.name}${t.unread ? `, ${t.unread} new` : ''}`} onClick={() => open(t)}>{t.login ? <Face name={t.name} login={t.login} size={24} /> : <i>#</i>}<span>{t.login ? t.name.split(' ')[0] : t.name}</span>{!!t.unread && <b>{t.unread}</b>}</button>
+  const hub = { x: size.w - HUB[0], y: HUB[1] }, spots = all ? around(list.length, hub.x, hub.y, size.w, size.h) : [], more = list.length - spots.length, shown = more > 0 ? spots.slice(0, -1) : spots, end = spots.at(-1), rings = [...new Set(spots.map((p) => p.ring))]
+  const from = (p: { x: number; y: number; ring: number }, i: number) => ({ right: HUB[0] - p.x - 30, top: HUB[1] + p.y - 30, '--x': `${-p.x}px`, '--y': `${-p.y}px`, animationDelay: `${p.ring * 70 + i * 16}ms` }) as React.CSSProperties
+  return <div role="navigation" aria-label="Chats" className={`bubbles${all ? ' all' : ''}${!all && !near && (working || narrow) ? ' away' : ''}${narrow ? ' narrow' : ''}`} onFocus={(e) => { if (e.target.matches(':focus-visible')) setNear(true) }} onBlur={() => setNear(false)}>
+    {all ? <><div className="bubble-veil" onClick={() => setAll(false)} />{rings.map((r) => <i key={r} className="bubble-ring" style={{ right: HUB[0], top: HUB[1], '--r': `${200 + r * 160}px`, animationDelay: `${r * 90}ms` } as React.CSSProperties} />)}{shown.map((p, i) => bubble(list[i]!, from(p, i)))}{more > 0 && end && <button className="bubble" style={from(end, shown.length)} onClick={() => onOpen()}><span>{more + 1} more</span></button>}</>
+      : list.slice(0, 3).map((t, i) => bubble(t, { right: ARC[i]![0] - 30, top: ARC[i]![1] - 30, transitionDelay: `${i * 45}ms` }))}
+    <button className="bubble hub" style={{ right: HUB[0] - 32, top: HUB[1] - 32 }} aria-expanded={all} aria-label={all ? 'Close all chats' : 'Open all chats'} onClick={() => (list.length ? setAll(!all) : onOpen())}><Icon name={all ? 'close' : 'chat'} size={18} /><span>{all ? 'Close' : 'All chats'}</span></button>
+  </div>
+}

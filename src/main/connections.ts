@@ -84,6 +84,8 @@ export class Connections {
     if (c.kind === 'mcp') { await listMcp(c.url!, this.vault.get(this.secret(c.id))); return }
     await this.fetch(c, { mercury: 'accounts', github: 'user', supabase: '', google: 'gmail/profile', api: '', mcp: '' }[c.kind], c.kind === 'api')
   }
+  /** One small read, to see that a saved connection still answers. */
+  async again(id: string) { const c = this.get(id); try { await this.check(c); return true } catch { return false } }
   assign(id: string, workspaces: string[] | null) { this.get(id).workspaces = workspaces; this.file.save(); this.changed() }
   /** A workspace that is gone must not leave its connections open to everyone. */
   forget(workspace: string) { for (const c of this.file.value) if (c.workspaces) c.workspaces = c.workspaces.filter((w) => w !== workspace); this.file.save() }
