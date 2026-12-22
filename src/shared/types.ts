@@ -1,4 +1,5 @@
 import type { SignName } from './signs'
+import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
 export const SYMBOLS = ['card', 'chart', 'calendar', 'leaf', 'compass', 'box', 'people', 'book', 'spark', 'sun', 'moon', 'wave',
   'sprout', 'cup', 'bulb', 'heart', 'face-content', 'face-curious', 'face-sleepy', 'face-focused', 'face-cheerful', 'face-calm',
@@ -52,10 +53,18 @@ export type ChatView = { id: string; workspace: string | null; title: string; it
 export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state']; draft?: string }
 export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'> & { homes: string[]; work: Finished[] }
 
-export const KINDS = ['mercury', 'google', 'supabase', 'github', 'api', 'mcp'] as const
+/** `google` is the older connection that held all of Google in one. */
+export const KINDS = [...GOOGLE_KINDS, 'mercury', 'google', 'supabase', 'github', 'api', 'mcp', ...(Object.keys(SIGN_IN) as SignInKind[])] as const
 export type ConnectionKind = (typeof KINDS)[number]
 /** workspaces: null means everywhere. */
 export type Connection = { id: string; kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; ok: boolean; checkedAt: string }
+
+/** One service being read for the company's past. */
+export type PastSource = { id: string; name: string; kind: ConnectionKind; state: 'waiting' | 'reading' | 'done' | 'partly' | 'failed'; doing: string; found: number; /** What was read, in the reader's own words. */ covered: string; left: string }
+export type PastFile = { path: string; title: string; about: string; /** Worth opening first. */ first: boolean }
+export type PastStage = 'reading' | 'sorting' | 'writing' | 'checking' | 'ready' | 'kept' | 'empty' | 'stopped'
+/** Bringing a company's past together, from every chosen service at once. Everything here is a draft until a person keeps it. */
+export type PastView = { id: string; months: number; stage: PastStage; note: string; sources: PastSource[]; counts: { what: string; n: number }[]; latest: string[]; planned: number; written: number; picture: string; files: PastFile[]; asks: string[]; questions: string[]; proposal: string | null; chat: string | null; spent: number; most: number; /** The kept files have arrived in this Mac's copy. */ here: boolean }
 
 /** A workspace's morning pull from its services. `day` is when it last ran, `since` what it has covered, `chat` where the result is. */
 export type Pull = { on: boolean; days: 'day' | 'weekday' | 'weekly'; look: string; day: string; since: string; chat: string | null }
@@ -105,7 +114,9 @@ export type Settings = {
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
-  connections: Connection[]; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
+  /** The company's past, being brought in or ready to look over. */
+  past: PastView | null
+  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
   /** Setups that were set aside, on this Mac. */
   earlier: number
   drafting: Drafting[]
@@ -170,12 +181,23 @@ export type Api = {
   place(p: { chat: string; id: string; workspace: string | null }): Promise<ChatView>
   /** Drafts the chosen pieces for their workspaces. The person still approves the files. */
   fileSession(p: { chat: string; picks: { id: string; workspace: string | null }[] }): Promise<ChatView>
-  connectionAdd(p: { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string; client?: string }): Promise<Connection>
+  connectionAdd(p: { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string }): Promise<Connection>
+  /** One sign-in on Google's page. Each part the person allows there becomes a connection of its own. */
+  connectionGoogle(p: { kinds: GoogleKind[]; workspaces: string[] | null }): Promise<Connection[]>
+  /** Introduces this copy of the app to Google, with the file Google gives out. */
+  googleClient(p: { file: string }): Promise<void>
   connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
   connectionRemove(p: { id: string }): Promise<void>
   connectionCheck(p: { id: string }): Promise<boolean>
   /** months: 0 means everything. */
-  bringHistory(p: { id: string; months: 0 | 6 | 12 | 24; publicOk: boolean }): Promise<ChatView>
+  bringHistory(p: { ids: string[]; months: 0 | 6 | 12 | 24; publicOk: boolean }): Promise<void>
+  pastStop(): Promise<void>
+  /** Carries on from where it stopped. What was already read is not read again. */
+  pastAgain(): Promise<void>
+  /** Approves the files the person left ticked, exactly as they were shown, and leaves out the rest. */
+  pastKeep(p: { hash: string; keep: string[] }): Promise<Proposal>
+  /** Clears it from the home screen. `drop` also turns the draft down. */
+  pastClear(p: { drop: boolean }): Promise<void>
   team(p: { near: boolean }): Promise<TeamState>
   teamStart(): Promise<void>
   teamMissing(): Promise<string[]>

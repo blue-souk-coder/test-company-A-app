@@ -9,7 +9,9 @@ import { advance, commitRequest, gather, newWork, type Found, type Marks } from 
 import { Approvals } from './approvals'
 import { Connections } from './connections'
 import { Google } from './google'
-import { historyRequest } from './history'
+import { McpSignIn } from './mcp'
+import { GOOGLE_KINDS } from '../shared/services'
+import { Past } from './past'
 import { crewHere } from './kb/specialists'
 import { CHEERS, Team } from './team'
 import { Chats, testKey } from './chats'
@@ -31,6 +33,7 @@ import { Setup } from './setup'
 import { JsonFile } from './store'
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
+const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
 const PULLED = 'What is new'
 const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'ocean', finish: 'frosted', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'midnight', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
@@ -47,8 +50,8 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }), revise: z.object({ id, text: z.string().trim().min(2).max(6000) }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
   place: z.object({ chat: id, id, workspace: id.nullable() }), fileSession: z.object({ chat: id, picks: z.array(z.object({ id, workspace: id.nullable() })).min(1).max(12) }),
-  connectionAdd: z.object({ kind: z.enum(KINDS), name: z.string().trim().min(1).max(40).regex(/^[^<>\n"]+$/), workspaces: z.array(id).max(50).nullable(), url: z.string().max(500).optional(), key: z.string().max(4000).optional(), header: z.string().max(60).optional(), client: z.string().max(300).optional() }),
-  connectionAssign: z.object({ id, workspaces: z.array(id).max(50).nullable() }), connectionRemove: z.object({ id }), connectionCheck: z.object({ id }), bringHistory: z.object({ id, months: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)]), publicOk: z.boolean() }),
+  connectionAdd: z.object({ kind: z.enum(KINDS), name: z.string().trim().min(1).max(40).regex(/^[^<>\n"]+$/), workspaces: z.array(id).max(50).nullable(), url: z.string().max(500).optional(), key: z.string().max(4000).optional(), header: z.string().max(60).optional() }), connectionGoogle: z.object({ kinds: z.array(z.enum(GOOGLE_KINDS)).min(1).max(4), workspaces: z.array(id).max(50).nullable() }), googleClient: z.object({ file: z.string().max(10_000) }),
+  connectionAssign: z.object({ id, workspaces: z.array(id).max(50).nullable() }), connectionRemove: z.object({ id }), connectionCheck: z.object({ id }), pastClear: z.object({ drop: z.boolean() }), pastKeep: z.object({ hash: z.string().length(64), keep: z.array(z.string().max(300)).min(1).max(60) }), bringHistory: z.object({ ids: z.array(id).min(1).max(30), months: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)]), publicOk: z.boolean() }),
   team: z.object({ near: z.boolean() }), teamInvite: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamRead: z.object({ channel: z.number().int().positive() }), teamChannel: z.object({ name: z.string().trim().min(1).max(40), sign: z.enum(SIGNS).optional() }), teamSign: z.object({ channel: z.number().int().positive(), sign: z.enum(SIGNS) }), teamDelete: z.object({ channel: z.number().int().positive() }),
   advise: z.object({ connection: id.optional() }), arrange: z.object({ places: z.array(z.object({ connection: id, workspaces: z.array(id).max(50) })).max(30), pulls: z.array(z.object({ workspace: id, look })).max(50), publicOk: z.boolean() }),
   grow: z.object({ workspace, connections: z.array(id).max(30), why: z.string().max(400), look, pull: z.boolean(), publicOk: z.boolean() }), pullSet: z.object({ workspace: id, on: z.boolean(), days: z.enum(['day', 'weekday', 'weekly']), look, publicOk: z.boolean() }), pullNow: z.object({ workspace: id }), teamPerson: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamPost: z.object({ channel: z.number().int().positive(), text: z.string().trim().min(1).max(8000) }), teamCheer: z.object({ id: z.number().int().positive(), kind: z.enum(CHEERS) }),
@@ -76,6 +79,8 @@ export class Backend {
   private setup: Setup
   private phone: Phone
   private connections: Connections
+  private google: Google
+  private past: Past
   private team: Team
   private isPublic: boolean | null = null
   private commits: JsonFile<{ marks: Marks; runs: { chat: string; left: number; failed: boolean; /** Drafted behind the scenes, from one chat. */ quiet?: true }[] }>
@@ -98,9 +103,10 @@ export class Backend {
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed, () => this.settings.value.repo)
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
     const token = async () => (await run('gh', ['auth', 'token'])).trim()
-    this.connections = new Connections(o.dataDir, o.secrets, new Google(o.secrets, o.openExternal, o.web), token, changed, o.web)
+    this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web)
     this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
     this.chats = new Chats({ connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
+    this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
@@ -321,9 +327,11 @@ export class Backend {
   private stopped = new Set<string>()
   private counted() { try { return this.work(null).filter((f) => f.kind !== 'private').reduce((n, f) => n + f.count, 0) } catch { return 0 } }
 
+  /** Where this company's meeting notes are, the most particular place first. */
+  private keepsNotes() { const all = this.connections.list(); return NOTES.flatMap((k) => all.filter((c) => c.kind === k))[0] }
   private runRoutine(r: Routine, now: Date): ChatView {
-    const g = r === 'meetings' ? this.connections.list().find((c) => c.kind === 'google') : undefined, was = this.settings.value.routines[r]
-    if (r === 'meetings' && !g) throw new Error('Connect Google Workspace first, under Connections')
+    const g = r === 'meetings' ? this.keepsNotes() : undefined, was = this.settings.value.routines[r]
+    if (r === 'meetings' && !g) throw new Error('Connect your meeting notes first, under Connections')
     const c = this.chats.send(null, null, routineRequest(r, now, was.last, g?.id), { title: `${ROUTINES[r].title}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: r === 'meetings' ? 'Looking for new meeting notes' : 'Checking for files that disagree or need a review' })
     this.set({ routines: { ...this.settings.value.routines, [r]: { ...was, last: dayKey(now) } } })
     return c
@@ -348,7 +356,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -472,16 +480,18 @@ export class Backend {
       deliverable: (x) => this.chats.decide(x!.chat, x!.id, x!.keep),
       place: (x) => this.chats.place(x!.chat, x!.id, x!.workspace),
       fileSession: (x) => this.chats.fileWork(x!.chat, x!.picks),
-      connectionAdd: (x) => this.connections.add(x!),
+      connectionAdd: (x) => this.connections.add(x!), connectionGoogle: (x) => this.connections.addGoogle(x!.kinds, x!.workspaces),
+      googleClient: (x) => { this.google.introduce(x!.file); this.emit({ type: 'state' }) },
       connectionAssign: (x) => this.connections.assign(x!.id, x!.workspaces),
       connectionRemove: (x) => this.connections.remove(x!.id),
       connectionCheck: (x) => this.connections.again(x!.id),
       bringHistory: async (x) => {
-        const c = this.connections.get(x!.id), open = await this.open_()
-        this.emit({ type: 'state' })
+        const open = await this.open_(); this.emit({ type: 'state' })
         if (open !== false && !x!.publicOk) throw new Error(open ? 'Anyone on the internet can read this Knowledge Base. Confirm before bringing in company history.' : 'I could not check whether this Knowledge Base is private. Try again when you are online.')
-        return this.chats.send(null, c.workspaces?.[0] ?? null, historyRequest(c, x!.months), { title: `${c.name} history`, note: `Bringing in ${x!.months ? `the last ${x!.months} months` : 'everything'} from ${c.name}` })
+        this.past.start(x!.ids, x!.months)
       },
+      pastStop: () => this.past.stop(), pastAgain: () => this.past.again(), pastClear: (x) => this.past.clear(x!.drop),
+      pastKeep: async (x) => { const p = await this.past.trim(x!.hash, x!.keep); await this.approvals.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }); return this.proposals.list().find((q) => q.id === p.id) },
       team: async (x) => { this.team.pace(x!.near); return this.team.view() },
       teamStart: () => this.team.start(), teamMissing: () => this.team.missing(), teamInvite: (x) => this.team.invite(x!.login), teamChannel: async (x) => ({ channel: await this.team.channel(x!.name, x!.sign ?? signFor(x!.name) ?? await this.chats.sign(x!.name)) }), teamSign: (x) => this.team.sign(x!.channel, x!.sign), teamDelete: (x) => this.team.remove(x!.channel),
       teamPerson: (x) => this.team.person(x!.login),

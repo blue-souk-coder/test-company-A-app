@@ -2,6 +2,7 @@ import { _electron, chromium, expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { sign } from '../src/main/team'
+import { pastCrew } from './crew'
 import { fakeClaude, fakeGitHub, git, makeWorld, PAGE, type Script } from './world'
 
 const SHOTS = resolve(process.env.SHOTS ?? 'test-results/shots')
@@ -61,7 +62,7 @@ async function centered(page: Page) {
 type Stage = { mac: Page; w: ReturnType<typeof makeWorld>; claude: Awaited<ReturnType<typeof fakeClaude>>; shot: (page: Page, name: string, wait?: number) => Promise<void> }
 /** A Mac that has never opened the app. The opening and the setup each get their own, so they can run side by side. */
 async function firstOpen(letter: string, run: (stage: Stage) => Promise<void>, small = false) {
-  const w = makeWorld({ shared: false }), claude = await fakeClaude(script), github = await fakeGitHub()
+  const w = makeWorld({ shared: false }), past = pastCrew(2200), claude = await fakeClaude((b) => past(b) ?? script(b)), github = await fakeGitHub()
   const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: w.data, TCA_TEST_CLAUDE: claude.url, TCA_TEST_GITHUB: github.url, TCA_TEST_PORT: process.env.TCA_TEST_PORT ?? '47898', TCA_SLOW: '1' } as Record<string, string> })
   const errors: string[] = []
   let n = 0
@@ -121,28 +122,31 @@ test('first open: setup, the launch and the tour', () => firstOpen('s', async ({
   await mac.getByLabel('Your Company\u2019s Claude API Key').fill('an-organization-stand-in-key'); await mac.getByRole('button', { name: 'Check and store it' }).click()
   await expect(mac.getByText('It covers your whole organization')).toBeVisible(); await shot(mac, 'mac-setup-3-workspace'); await mac.getByLabel('Workspace ID').fill('wrkspc_01AbCdEfGh'); await mac.getByRole('button', { name: 'Check and store it' }).click()
   // Step 5: tools. One is connected, one is asked for.
-  await expect(mac.getByText('Step 5 of 6')).toBeVisible(); await shot(mac, 'mac-setup-tools', 900); await mac.getByRole('button', { name: /^Mercury/ }).click(); await expect(mac.getByLabel('Read-only API token')).toBeVisible(); await shot(mac, 'mac-setup-tools-add'); await mac.getByRole('button', { name: 'Cancel' }).click()
+  await expect(mac.getByText('Step 5 of 6')).toBeVisible(); await shot(mac, 'mac-setup-tools', 900); await mac.getByRole('button', { name: /^Mercury/ }).click(); await expect(mac.getByRole('button', { name: 'Sign in to Mercury' })).toBeEnabled(); await shot(mac, 'mac-setup-tools-add'); await mac.getByText('Use a token instead').click(); await expect(mac.getByLabel('Read-only API token')).toBeVisible(); await mac.getByRole('button', { name: 'Cancel' }).click()
   await mac.getByRole('button', { name: /^Request another/ }).click(); await mac.getByLabel('Service', { exact: true }).fill('Klaviyo'); await expect(mac.getByRole('button', { name: 'Open the request' })).toBeEnabled(); await shot(mac, 'mac-setup-tools-request'); await mac.getByRole('button', { name: 'Cancel' }).click()
   // Step 6: with nothing connected there is no past to bring, so it goes straight to the launch. With something connected, the person says how far back.
   await mac.getByRole('button', { name: 'Continue without tools' }).click(); await expect(mac.getByRole('heading', { name: 'Ready when you are' })).toBeVisible()
   await mac.getByRole('button', { name: 'Previous step' }).click(); await mac.getByRole('button', { name: /^GitHub/ }).click(); await mac.getByRole('button', { name: 'Check and connect' }).click(); await expect(mac.getByText('Connected', { exact: true })).toBeVisible({ timeout: 20_000 }); await mac.getByRole('button', { name: 'Continue', exact: true }).click()
-  await shot(mac, 'mac-setup-past', 900); await mac.getByRole('button', { name: /^Bring in our history/ }).click(); await mac.getByRole('button', { name: '12 months' }).click(); const tick = mac.getByRole('checkbox'); if (await tick.count()) { await expect(mac.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled(); await tick.check() } await shot(mac, 'mac-setup-past-how-far', 700); await mac.getByRole('button', { name: 'Continue', exact: true }).click()
+  await shot(mac, 'mac-setup-past', 900); await mac.getByRole('button', { name: /^Bring your past/ }).click(); await mac.getByRole('button', { name: '12 months' }).click(); const tick = mac.getByRole('checkbox'); if (await tick.count()) { await expect(mac.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled(); await tick.check() } await shot(mac, 'mac-setup-past-how-far', 700); await mac.getByRole('button', { name: 'Continue', exact: true }).click()
   // The launch. The figure only fills as the real work is done.
   await expect(mac.getByText('then read 12 months of history from GitHub')).toBeVisible(); await shot(mac, 'mac-setup-ready', 1200); await mac.getByRole('button', { name: 'Launch' }).click()
   for (const [words, wait] of [['Six specialists set out', 1900], ['Opening your repository', 1500], ['Making your copy', 2700], ['Connecting your tools', 2700], ['Your Knowledge Base is ready', 3400]] as const) { await expect(mac.getByRole('heading', { name: words })).toBeVisible({ timeout: 200_000 }); await shot(mac, `mac-launch-${words.split(' ')[0]!.toLowerCase()}`, wait) }
   expect(existsSync(join(folder, 'AGENTS.md'))).toBe(true)
-  await expect(mac.getByText('You approve what is kept')).toBeVisible(); await expect.poll(() => claude.seen.some((b) => JSON.stringify(b.messages).includes('Bring the history from GitHub'))).toBe(true)
+  await expect(mac.getByText('You approve what is kept')).toBeVisible(); await expect.poll(() => claude.seen.some((b) => JSON.stringify(b.messages).includes('Read GitHub, from'))).toBe(true)
   // Their company and their role, in their own words, become workspaces
   await mac.getByRole('button', { name: 'Set up my experience' }).click(); await shot(mac, 'mac-launch-leaving', 450); await expect(mac.getByRole('heading', { name: 'Now, make it yours' })).toBeVisible()
   // As if setup had been run before: these two must make way for the new ones
   await mac.evaluate(() => (window as any).bridge.call('addMine', { workspaces: ['Old One', 'Old Two'].map((name) => ({ name, purpose: 'From before', symbol: 'box', stone: 'moss', members: ['Casey Lane'], reads: ['finance/'], always: [], never: [], notes: '', save_prompts: 'never', recurring: [] })) }).then((r: { error?: string }) => { if (r?.error) throw new Error(r.error) }))
   await mac.getByLabel('Your company').last().fill('We are four people who sell handmade rugs online. Orders come through Shopify.'); await mac.getByLabel('Your role').last().fill('I run operations and finance. I write the investor update, prepare proposals, and watch our runway in QuickBooks.'); await expect(mac.getByRole('button', { name: 'Dictate' }).first()).toBeVisible(); await shot(mac, 'mac-setup-role', 700); await mac.getByRole('button', { name: 'Continue' }).click()
   await expect(mac.getByText('Made for how you work')).toBeVisible({ timeout: 20_000 }); await expect(mac.getByText('These replace the 2 workspaces you have now')).toBeVisible(); await mac.getByRole('button', { name: /^People & Culture/ }).click(); await shot(mac, 'mac-setup-role-pick', 700)
-  expect(JSON.stringify(claude.seen.find((b) => b.output_config?.format)!.messages)).toMatch(/Operations lead.*GitHub.*handmade rugs.*investor update/)
+  expect(JSON.stringify(claude.seen.find((b) => b.output_config?.format && !JSON.stringify(b.messages).includes('Plan the first files') && !b.output_config.format.schema?.properties?.files && !b.output_config.format.schema?.properties?.issues)!.messages)).toMatch(/Operations lead.*GitHub.*handmade rugs.*investor update/)
   await mac.getByRole('button', { name: 'Create these 3' }).click()
   // The connected tool finds its workspace, and a morning update comes with it
   await expect(mac.getByRole('heading', { name: 'Every tool in its place' })).toBeVisible({ timeout: 20_000 }); await expect(mac.getByRole('region', { name: 'GitHub' }).locator('.offer')).toHaveAttribute('aria-pressed', 'true'); await expect(mac.getByText('QuickBooks', { exact: true })).toBeVisible(); await shot(mac, 'mac-setup-places', 900)
   await mac.getByRole('region', { name: 'A new workspace' }).locator('.offer').click(); const open = mac.getByRole('checkbox', { name: /could be public|becomes public/ }); if (await open.count()) { await expect(mac.getByRole('button', { name: 'Use this' })).toBeDisabled(); await open.check() } await mac.locator('.places .actions').scrollIntoViewIfNeeded(); await shot(mac, 'mac-setup-places-end', 500); await mac.getByRole('button', { name: 'Use this' }).click()
+  // What the past held, to look over before the app opens
+  await expect(mac.getByRole('heading', { name: 'Here is what we found' })).toBeVisible({ timeout: 90_000 }); await expect(mac.getByText('7 files, each with its sources')).toBeVisible(); await shot(mac, 'mac-gather-found', 900); await mac.getByRole('button', { name: /^Where things stand/ }).click(); await expect(mac.getByText('Acme Goods is four people')).toBeVisible(); await shot(mac, 'mac-gather-file'); await mac.getByRole('button', { name: 'All files' }).click()
+  await mac.getByRole('checkbox', { name: 'Keep What shipping costs' }).click(); const known = mac.getByRole('checkbox', { name: /could be public|becomes public/ }); if (await known.count()) await known.check(); await mac.getByRole('button', { name: 'Keep 6' }).scrollIntoViewIfNeeded(); await shot(mac, 'mac-gather-end'); await mac.getByRole('button', { name: 'Keep 6' }).click(); await expect(mac.getByText(/^6 files/).first()).toBeVisible({ timeout: 60_000 }); await shot(mac, 'mac-gather-kept', 1500); await mac.getByRole('button', { name: 'Open your Knowledge Base' }).click()
   // And into the app, with everyone already in place
   await expect(mac.getByRole('heading', { name: 'Shaped around you' })).toBeVisible(); await shot(mac, 'mac-arrive-1', 1500); await expect(mac.getByRole('heading', { name: 'Welcome to Acme Goods\u2019 Knowledge Base' })).toBeVisible(); await mac.waitForTimeout(1900); const flown = await mac.evaluate(() => [...document.querySelectorAll('.flying')].map((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })); await shot(mac, 'mac-arrive-2', 0)
   await expect(mac.locator('.shell')).toBeVisible(); await shot(mac, 'mac-arrive-3', 250); await shot(mac, 'mac-arrive-4', 300); const seats = await mac.evaluate(() => [...document.querySelectorAll('.rail .seal-button:not(.add) .seal')].map((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })); expect(flown.length).toBe(seats.length); flown.forEach(([x, y], i) => { expect(Math.abs(x! - seats[i]![0]!) + Math.abs(y! - seats[i]![1]!), `seat ${i} lands where the menu has it`).toBeLessThan(8) })
@@ -158,7 +162,7 @@ test('first open: setup, the launch and the tour', () => firstOpen('s', async ({
     if (i < 8) await tour.getByRole('button', { name: 'Next' }).click()
   }
   await tour.getByRole('button', { name: 'Finish' }).click(); await expect(tour).toBeHidden()
-  await expect(mac.getByText(/, Casey/)).toBeVisible(); await shot(mac, 'mac-home')
+  await expect(mac.getByText(/, Casey/)).toBeVisible(); await expect(mac.getByRole('region', { name: 'Start here' })).toBeVisible({ timeout: 60_000 }); await expect(mac.getByRole('button', { name: 'What is Lark Hotels waiting for?' })).toBeVisible(); expect(existsSync(join(folder, 'market/customers-that-matter.md'))).toBe(true); expect(existsSync(join(folder, 'finance/what-shipping-costs.md'))).toBe(false); await shot(mac, 'mac-home')
   await mac.getByRole('button', { name: 'Help', exact: true }).click(); await shot(mac, 'mac-help'); await mac.getByRole('button', { name: 'Take the tour' }).click(); await expect(tour).toBeVisible(); await mac.keyboard.press('Escape'); await expect(tour).toBeHidden(); await mac.getByRole('button', { name: 'Help', exact: true }).click(); await mac.getByRole('button', { name: 'Take the tour' }).click(); await tour.getByRole('button', { name: 'Skip' }).click(); await expect(tour).toBeHidden()
 }))
 

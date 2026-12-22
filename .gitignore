@@ -1,4 +1,7 @@
 node_modules/
+# How Google knows this app. Keep it out of the public code.
+google-client.json
+client_secret*.json
 out/
 dist/
 .DS_Store

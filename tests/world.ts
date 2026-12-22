@@ -39,7 +39,7 @@ export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: s
 export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: { schema?: any } } }) => Block[]
 
 /** Stands in for the Claude API, streaming the same events. */
-export async function fakeClaude(script: Script) {
+export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[] | Promise<Block[]>) {
   const seen: Parameters<Script>[0][] = []
   let n = 0
   const server = createServer((req, res) => {
@@ -49,7 +49,7 @@ export async function fakeClaude(script: Script) {
     req.on('data', (d) => { raw += d })
     req.on('end', async () => {
       const body = JSON.parse(raw); seen.push(body)
-      const blocks = script(body)
+      const blocks = await script(body)
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (type: string, v: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...v })}\n\n`)
       send('message_start', { message: { id: `msg_${++n}`, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 1 } } })

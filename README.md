@@ -19,7 +19,26 @@ The tour runs the first time you open the app. Replay it from **Help** or Settin
 
 ## Connections
 
-Under Settings, Connections, you can add Mercury, Google, GitHub, Supabase, another web API, or an MCP server, and choose which workspaces may use each. If a service is missing, **Request another** opens a public GitHub page with your request filled in. The app only reads from them. It cannot send, change or pay for anything. Keys stay in the Mac's Keychain. Google needs your company's own client ID, and MCP servers that ask you to sign in through a browser are not supported yet.
+Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** opens a public GitHub page with your request filled in.
+
+The app only reads. It cannot send, change or pay for anything, and it asks each service only for permission to read where the service offers that. With an MCP service it uses only the tools that service marks as read-only. Keys stay in the Mac's Keychain.
+
+Meeting notes written by Gemini are Google Docs in Drive, so Google has no smaller permission for them than reading Drive. When only Meet notes is connected, the app opens the notes and transcripts and refuses every other file.
+
+### Switching on Google, once
+
+Google wants to know an app before people can sign in with it. One person does this once, for everyone:
+
+1. In Google Cloud, make a project and switch on the Gmail, Google Calendar, Google Drive and Google Meet APIs.
+2. Under Branding, name the app. Under Audience, choose **Internal** if everyone uses the same company's Google accounts. Otherwise choose External, and publish it: until Google has verified the app, people see a warning first, and at most 100 people can sign in.
+3. Under Clients, make a client of the type **Desktop app** and download its file.
+4. Save it as `google-client.json` in this folder and build the app. Git ignores that file. A copy built without it asks for the file the first time someone adds Google.
+
+## Bringing in your history
+
+In setup, or later under Settings, Connections, the app can read what the connected services already know: 6, 12 or 24 months, or everything. One reader for each kind of service works at the same time: mail, calendar, meetings, documents, money and projects. They take notes with sources. A librarian joins the notes, settles duplicates and plans up to 18 files. A writer drafts them, and two of the six specialists check them against the notes and the house rules. Their instructions live in the Knowledge Base, under `.claude/agents`, so a company can change how they work.
+
+You see what was found, open any file, untick what you do not want, and keep the rest. Nothing is saved before that. The most it may cost is shown before it starts, from $4 for 6 months to $12 for everything, and it never passes your monthly limit. If it stops early, it says what was not read, and **Carry on** continues without reading the same service twice. The notes are deleted once the files are drafted.
 
 ## Commit: give and get
 

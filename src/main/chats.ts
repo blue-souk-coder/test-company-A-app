@@ -317,6 +317,28 @@ export class Chats {
     d.state = 'declined'; this.write(c); this.d.emit({ type: 'chat', chat: this.show(c) }); return this.show(c)
   }
 
+  /** One step of work that is not a conversation, such as reading a company's past. It counts toward the same monthly limit, and holds no way to save anything. */
+  async think(b: { system: string[]; messages: Anthropic.Beta.BetaMessageParam[]; tools?: Anthropic.Beta.BetaTool[]; effort: 'low' | 'medium' | 'high'; format?: object; max?: number }, signal: AbortSignal): Promise<{ m: Anthropic.Beta.BetaMessage; text: string; cost: number }> {
+    const key = this.d.key(), s = this.d.settings()
+    if (!key) throw new Error('Add your Claude key in Settings first')
+    if (this.spent() >= s.monthlyLimit) throw new Error('This month\'s spending limit has been reached. You can raise it in Settings, under Advanced.')
+    const client = connect(key, this.d.space(), this.d.baseURL)
+    try {
+      const m = await client.beta.messages.stream({
+        model: MODEL, max_tokens: b.max ?? 16_000, thinking: { type: 'adaptive' }, output_config: { effort: b.effort, ...(b.format ? { format: b.format } : {}) }, messages: b.messages, ...(b.tools ? { tools: b.tools } : {}), cache_control: { type: 'ephemeral' },
+        system: b.system.map((text) => ({ type: 'text', text })), ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { signal, timeout: 10 * 60_000 }).finalMessage()
+      return { m, cost: this.charge(m.usage), text: m.content.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('') }
+    } catch (e) { if (signal.aborted) throw e; throw e instanceof Anthropic.APIError ? new Error(explain(e)) : e }
+  }
+  /** A place to talk about work that was done behind the scenes. */
+  shelf(title: string, note: string): string { const c = this.start(null, title); c.title = title; c.items.push({ type: 'activity', text: note }); this.save(c); return c.id }
+  shelve(id: string, asked: string, said: string, proposal: string) {
+    const c = this.load(id); c.messages.push({ role: 'user', content: [{ type: 'text', text: asked }] }, { role: 'assistant', content: [{ type: 'text', text: `${said}\n\nThe draft is proposal_id ${proposal}.` }] })
+    c.items.push({ type: 'assistant', text: said }, { type: 'proposal', proposalId: proposal }); this.save(c); this.d.emit({ type: 'state' })
+  }
+  left() { return this.d.settings().monthlyLimit - this.spent() }
+
   private count(c: Saved, u: Anthropic.Beta.BetaUsage) {
     c.cost += this.charge(u)
   }

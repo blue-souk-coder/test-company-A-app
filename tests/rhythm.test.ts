@@ -61,7 +61,7 @@ it('runs the weekly check only when switched on, once, and only on its day', asy
   await b.handle('routine', { id: 'sweep', on: true }, 'mac'); tick(at(17)); tick(fri(15)); expect(claude.seen.length).toBe(0)
   tick(fri(17)); tick(fri(18)); await expect.poll(() => claude.seen.length).toBe(1); await new Promise((r) => setTimeout(r, 200)); expect(claude.seen.length).toBe(1)
   expect(JSON.stringify(claude.seen[0]!.messages)).toContain('kb-consistency')
-  await expect(b.handle('routine', { id: 'meetings', on: true, now: true }, 'mac')).rejects.toThrow('Connect Google')
+  await expect(b.handle('routine', { id: 'meetings', on: true, now: true }, 'mac')).rejects.toThrow('Connect your meeting notes')
 })
 it('reads files into words, keeps their fingerprint, and treats them as material', async () => {
   const { readFileWords } = await import('../src/main/bring'), { execFileSync } = await import('node:child_process'), { createHash } = await import('node:crypto'), { readFileSync, writeFileSync } = await import('node:fs'), { join } = await import('node:path')

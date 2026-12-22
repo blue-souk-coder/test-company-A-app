@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { Proposal } from '../../shared/types'
@@ -111,6 +111,25 @@ export class Proposals {
     }
     if (pages.some((f) => SECRET.test(readFileSync(join(p.dir, f), 'utf8')))) out.push('This looks like it contains a password or key. Remove it')
     return [...new Set(out)]
+  }
+
+  /** Puts plain formatting right by itself: blank lines, spacing, list marks. Words are never touched. */
+  async neaten(id: string): Promise<Stored> {
+    const p = this.get(id)
+    return exclusive(async () => {
+      await run('npx', ['--yes', LINT, '--fix', ...p.files.filter((f) => existsSync(join(p.dir, f.path))).map((f) => `:${f.path}`)], { cwd: p.dir, timeout: 90_000 }).catch(() => {})
+      const snap = await this.snapshot(p); this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
+    })
+  }
+  /** Takes new files back out of a draft, before anyone has approved it. Links to them become plain words. */
+  async without(id: string, paths: string[]): Promise<Stored> {
+    const p = this.get(id); if (!['ready', 'stuck'].includes(p.status) || p.url) throw new Error('This has already been sent')
+    return exclusive(async () => {
+      for (const f of p.files.filter((x) => x.isNew && paths.includes(x.path))) rmSync(writablePath(p.dir, f.path).full, { force: true })
+      for (const f of p.files.filter((x) => !paths.includes(x.path))) { const at = join(p.dir, f.path), was = readFileSync(at, 'utf8'), now = was.replace(/\[([^\]\n]+)\]\((?!https?:)([^)#\s]+)(#[^)\s]*)?\)/g, (all, words: string, to: string) => (existsSync(join(dirname(at), to)) ? all : words)); if (now !== was) writeFileSync(at, now) }
+      const snap = await this.snapshot(p); if (!snap.files.length) throw new Error('Keep at least one file')
+      this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
+    })
   }
 
   private async remove(p: Stored) {
