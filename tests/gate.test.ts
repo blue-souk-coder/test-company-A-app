@@ -72,6 +72,33 @@ describe('the save gate', () => {
     expect(git(root, 'worktree', 'list').split('\n')).toHaveLength(1)
   })
 
+  it('waits for the checks itself where GitHub cannot merge on its own', async () => {
+    const checks = (...c: object[]) => writeFileSync(join(w.dir, 'checks.json'), JSON.stringify(c)), ok = { status: 'COMPLETED', conclusion: 'SUCCESS' }
+    checks()
+    const before = mainNow()
+    await start(change('operations/returns.md', PAGE('returns', 'Returns', 'Customers have 30 days.')))
+    await ask('Add a returns page')
+    const [p] = (await state()).proposals, { approvals } = b as unknown as { approvals: { follow(): Promise<void> } }
+    await approvals.follow(); expect(mainNow()).toBe(before)
+    expect(await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).toMatchObject({ status: 'checking' })
+    for (const c of [[], [ok, { status: 'IN_PROGRESS', conclusion: '' }], [ok, { status: 'COMPLETED', conclusion: 'FAILURE' }], [ok, { status: 'COMPLETED', conclusion: 'CANCELLED' }]]) { checks(...c); await approvals.follow(); expect(mainNow()).toBe(before) }
+    checks(ok, ok); await approvals.follow()
+    expect(git(w.origin, 'show', 'main:operations/returns.md')).toContain('30 days')
+    expect((await state()).proposals[0]!.status).toBe('saved')
+  })
+
+  it('leaves main alone when the approved version is no longer the one on GitHub', async () => {
+    writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'COMPLETED', conclusion: 'SUCCESS' }]))
+    await start(change('operations/returns.md', PAGE('returns', 'Returns', 'Customers have 30 days.')))
+    await ask('Add a returns page')
+    const [p] = (await state()).proposals, before = mainNow()
+    await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')
+    const branch = git(w.origin, 'branch', '--list', 'kb/*').trim()
+    git(w.origin, 'update-ref', `refs/heads/${branch}`, before)
+    await (b as unknown as { approvals: { follow(): Promise<void> } }).approvals.follow()
+    expect(mainNow()).toBe(before); expect((await state()).proposals[0]!.status).toBe('stuck')
+  })
+
   it('refuses a draft that changed after it was shown', async () => {
     await start(change('operations/returns.md', PAGE('returns', 'Returns', 'Customers have 30 days.')))
     await ask('Add a returns page')

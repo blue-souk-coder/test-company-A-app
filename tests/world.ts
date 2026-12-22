@@ -23,14 +23,16 @@ else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}'
 else if (x === 'api' && y === 'user/orgs') console.log('[{"login":"acmegoods"}]')
 else if (x === 'api' && y.startsWith('users/')) console.log(JSON.stringify({ login: y.slice(6), name: null, type: 'Organization' }))
 else if (x === 'api' && y.endsWith('/readme')) console.log('# Test Company A: Knowledge Base\\n\\nThe home of Acme Goods.')
+else if (x === 'api' && a.includes('.allow_auto_merge')) console.log(String(!fs.existsSync(W + '/checks.json')))
 else if (x === 'api' && y.includes('/branches/main')) console.log('true')
 else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
 else if (x === 'pr' && y === 'checks') console.log(3)
 else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN' })) }
 else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet', O, a[3]])
 else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
-else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', 'main', '-m', p.title); git('update-ref', 'refs/heads/main', c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
-else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: [] })) }
+else if (x === 'pr' && y === 'merge' && a.includes('--auto') && fs.existsSync(W + '/checks.json')) { console.error('GraphQL: Auto merge is not allowed for this repository'); process.exit(1) }
+else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; if (a.includes('--match-head-commit') && at('--match-head-commit') !== git('rev-parse', p.head)) { console.error('Head branch was modified'); process.exit(1) } const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', 'main', '-m', p.title); git('update-ref', 'refs/heads/main', c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
+else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: fs.existsSync(W + '/checks.json') ? JSON.parse(fs.readFileSync(W + '/checks.json')) : [] })) }
 `
 
 export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
