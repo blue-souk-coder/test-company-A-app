@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import { Sheet } from './Panels'
+import { lookFor, Seal } from './Seal'
 import { useStore } from './store'
 
 type Step = { at?: string; title: string; body: string; show?: ReactNode; mac?: true }
@@ -10,7 +11,7 @@ const STEPS: Step[] = [
   { at: 'spaces', title: 'Your workspaces', body: 'One for each kind of work, already set up for you. Step into one when you know what you are working on.' },
   { at: 'composer', title: 'Say it in your own words', body: 'Write the way you would to a colleague. Answers link to the pages they came from, so you can check anything important.', show: <div className="says" aria-hidden="true"><span>What did we decide about pricing?</span><span>Write a one-page summary for the team.</span></div> },
   { at: 'waiting', title: 'Nothing is saved without you', body: 'Finished work waits here. Read it, then approve it. Only then does your team see it.', show: <Sample icon="edit" title="Keep the November cost report" note="Ready for you to look over" /> },
-  { at: 'team', title: 'Your team is one click away', body: 'Write to everyone, or to one person.', mac: true },
+  { at: 'team', title: 'Your team is one click away', body: 'Your latest chats rest in this corner. Open all chats to reach everyone.', mac: true },
   { title: 'That is all you need', body: 'Settings makes it yours, and Help answers the rest. Try your first question.' }
 ]
 
@@ -21,13 +22,13 @@ const ring = (r: DOMRect) => { const left = Math.max(3, r.left - 7), top = Math.
 const PHONE: Record<string, Partial<Step>> = { spaces: { at: 'chief', body: 'Tap here to switch to a workspace. There is one for each kind of work, already set up for you.' } }
 
 /** Points at the real screen, one thing at a time. */
-export function Tour({ onDone }: { onDone: () => void }) {
+export function Tour({ onDone, offer }: { onDone: () => void; offer?: boolean }) {
   const { phone, send, s, go, show } = useStore(), steps = phone ? STEPS.filter((x) => !x.mac).map((x) => ({ ...x, ...PHONE[x.at ?? ''] })) : STEPS
-  const [n, setN] = useState(0), [hole, setHole] = useState<DOMRect | null>(null), card = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 380, h: 260 })
-  const step = steps[n]!, last = n === steps.length - 1
+  const [n, setN] = useState(offer ? -1 : 0), asking = n < 0, [hole, setHole] = useState<DOMRect | null>(null), card = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 380, h: 260 })
+  const step = steps[Math.max(0, n)]!, last = n === steps.length - 1
   useEffect(() => { show(null); go(null) }, [])
   useLayoutEffect(() => {
-    const measure = () => { const r = step.at ? document.querySelector(`[data-tour="${step.at}"]`)?.getBoundingClientRect() : null; setHole(r && r.width && r.height ? r : null); if (card.current) setSize({ w: card.current.offsetWidth, h: card.current.offsetHeight }) }
+    const measure = () => { const r = step.at && n >= 0 ? document.querySelector(`[data-tour="${step.at}"]`)?.getBoundingClientRect() : null; setHole(r && r.width && r.height ? r : null); if (card.current) setSize({ w: card.current.offsetWidth, h: card.current.offsetHeight }) }
     measure(); card.current?.focus({ preventScroll: true })
     const t = setTimeout(measure, 380)
     addEventListener('resize', measure)
@@ -35,7 +36,7 @@ export function Tour({ onDone }: { onDone: () => void }) {
   }, [n, step.at])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDone(); else if (e.key === 'ArrowRight' && !last) setN(n + 1); else if (e.key === 'ArrowLeft' && n) setN(n - 1)
+      if (e.key === 'Escape') onDone(); else if (e.key === 'ArrowRight' && !last) setN(n + 1); else if (e.key === 'ArrowLeft' && n > 0) setN(n - 1)
       else if (e.key === 'Tab') { const all = [...(card.current?.querySelectorAll<HTMLElement>('button') ?? [])], a = document.activeElement, i = all.indexOf(a as HTMLElement); e.preventDefault(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus() }
       else if (e.metaKey) e.stopPropagation()
     }
@@ -47,11 +48,13 @@ export function Tour({ onDone }: { onDone: () => void }) {
     if (!phone && hole.right < W * 0.35) { left = hole.right + gap; top = fit(hole.top + hole.height / 2 - size.h / 2, H - size.h) }
     else { left = fit(hole.left + hole.width / 2 - size.w / 2, W - size.w); top = hole.top > H / 2 ? hole.top - size.h - gap : hole.bottom + gap }
   }
+  if (asking) return <div className="tour asking" role="dialog" aria-modal="true" aria-label="Tour"><div className="spot none" />
+    <div ref={card} tabIndex={-1} className="tour-card offer-tour"><Seal look={lookFor(s.settings.looks, null)} size={84} /><h2>Shall I show you around?</h2><p>{phone ? 'Five' : 'Six'} quick stops, under a minute. Or start now, and find the tour in Help whenever you like.</p><div className="actions"><button className="secondary" onClick={onDone}>Start working</button><button className="primary" onClick={() => setN(0)}>Show me around</button></div></div></div>
   return <div className="tour" role="dialog" aria-modal="true" aria-label="Tour">
     <div className={hole ? 'spot' : 'spot none'} style={hole ? ring(hole) : undefined} />
     <div ref={card} tabIndex={-1} className="tour-card" style={{ left, top }}><div key={n} className="tour-in"><p className="meta" aria-live="polite">{n + 1} of {steps.length}</p><h2>{step.title}</h2><p>{step.body}</p>{step.show}
       {last && (s.hasKey ? <div className="ideas left">{['What is in our Knowledge Base?', 'What can you help me with?', 'Help me write down a decision'].map((q) => <button key={q} onClick={() => { onDone(); void send(q) }}>{q}</button>)}</div> : <p className="help">Connect Claude in Settings on your Mac first. Then you can ask your first question.</p>)}</div>
-      <div className="bar-line"><i style={{ width: `${((n + 1) / steps.length) * 100}%` }} /></div>
+      <div className="stops" aria-hidden="true">{steps.map((x, i) => <i key={x.title} className={i <= n ? 'on' : ''} />)}</div>
       <div className="actions">{n > 0 && <button className="quiet" onClick={() => setN(n - 1)}>Back</button>}{!last && <button className="quiet" onClick={onDone}>Skip</button>}<span className="grow" /><button className="primary" onClick={() => (last ? onDone() : setN(n + 1))}>{last ? 'Finish' : 'Next'}</button></div></div>
   </div>
 }

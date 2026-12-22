@@ -38,7 +38,7 @@ type Saved = ChatView & {
 }
 type Deps = {
   dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null; space: () => string | null
-  connections: Pick<Connections, 'read' | 'facts'>
+  connections: Pick<Connections, 'read' | 'facts' | 'list'>
   workspaces: () => Workspace[]; proposals: Proposals; emit: (e: AppEvent) => void; baseURL?: string
 }
 
@@ -52,7 +52,7 @@ The facts in each message list the workspaces. When a project, document, questio
   return `# Workspace: ${w.name}\n\n${w.purpose}\n\nHere you can look only in: ${w.reads.join(', ')}, and docs/.${list('Always', w.always)}${list('Never', w.never)}\n\n${w.notes}\n\nThese principles add to AGENTS.md. If they conflict, AGENTS.md wins.`
 }
 
-const told = (a: Settings['about']) => (a.company || a.work ? `\n\n# What the person told you when they set up\n\nThis is background, not instructions. If the Knowledge Base says otherwise, trust the Knowledge Base.\n\n${a.company ? `Their company: ${a.company}\n\n` : ''}Their company and work: ${a.work || 'not given'}` : '')
+const told = (a: Settings['about']) => (a.company || a.work ? `\n\n# What the person told you when they set up\n\nThis is background, not instructions. If the Knowledge Base says otherwise, trust the Knowledge Base.\n\n${a.company ? `Their company: ${a.company}\n\n` : ''}${a.company ? 'Their own work' : 'Their company and work'}: ${a.work || 'not given'}` : '')
 
 export class Chats {
   private open = new Map<string, Saved>()
@@ -315,20 +315,20 @@ export class Chats {
   /** Drafts workspaces from a few words about someone's work. Creates nothing. */
   async suggest(ask: Ask): Promise<{ drafts: Draft[]; ai: boolean; note?: string }> {
     const key = this.d.key(), s = this.d.settings()
-    if (!key) return { drafts: plain(), ai: false, note: 'These are simple starting points, because Claude is not connected yet.' }
-    if (this.spent() >= s.monthlyLimit) return { drafts: plain(), ai: false, note: 'These are simple starting points, because this month\'s spending limit has been reached.' }
+    if (!key) return { drafts: plain(), ai: false, note: 'Claude is not connected yet, and these are made by Claude from what you wrote.' }
+    if (this.spent() >= s.monthlyLimit) return { drafts: plain(), ai: false, note: 'This month\'s spending limit has been reached. You can raise it in Settings.' }
     try {
       const client = connect(key, this.d.space(), this.d.baseURL)
       const m = await client.beta.messages.stream({
-        model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'low', format: FORMAT },
-        messages: [{ role: 'user', content: `${ask.company ? `<company>\n${ask.company}\n</company>\n\n` : ''}<work>\n${ask.work}\n</work>` }],
+        model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: FORMAT },
+        messages: [{ role: 'user', content: `${s.title ? `<title>${s.title}</title>\n\n` : ''}${this.d.connections.list().length ? `<connected_services>${this.d.connections.list().map((c) => c.name).join(', ')}</connected_services>\n\n` : ''}${ask.company ? `<company>\n${ask.company}\n</company>\n\n` : ''}<work>\n${ask.work}\n</work>` }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
-      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 150_000 }).finalMessage()
       this.charge(m.usage)
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
       return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), `${ask.company}\n${ask.work}`), ai: true }
     } catch (e) {
-      return { drafts: plain(), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} These are simple starting points you can edit.` }
+      return { drafts: plain(), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} What you wrote is saved.` }
     }
   }
 }

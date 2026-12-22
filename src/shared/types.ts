@@ -61,6 +61,8 @@ export type Settings = {
   lastSync: string; lastBrief: string; briefChat: string | null
   /** Job title, the company name as shown to teammates, and which of the two to show. */
   title: string; team: string; card: { title: boolean; company: boolean }; chatSeen: number
+  /** The last message read in each team chat. */
+  chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
   routines: Record<'meetings' | 'sweep', { on: boolean; last: string }>
 }
@@ -73,7 +75,7 @@ export type PageHit = { path: string; title: string; excerpt: string; status: st
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
 export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; fix?: string }
-export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean }
+export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null }
 export type PhoneInfo = { on: boolean; qr?: string; url?: string; expiresAt?: number; devices: { id: string; name: string; seen: string }[]; error?: string }
 
 /** Everything a screen can ask for. The Mac window uses IPC, the phone an encrypted socket. */
@@ -82,7 +84,7 @@ export type Api = {
   setLook(p: { workspace: string; look: Look }): Promise<void>
   update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
-  suggest(p: { company: string; work: string }): Promise<{ drafts: Omit<Workspace, 'id'>[]; ai: boolean; note?: string }>
+  suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
   /** Starts the Mac's own dictation in the field that has the cursor. */
   dictate(): Promise<void>
@@ -104,6 +106,7 @@ export type Api = {
   connectionAdd(p: { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string; client?: string }): Promise<Connection>
   connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
   connectionRemove(p: { id: string }): Promise<void>
+  connectionCheck(p: { id: string }): Promise<boolean>
   /** months: 0 means everything. */
   bringHistory(p: { id: string; months: 0 | 6 | 12 | 24; publicOk: boolean }): Promise<ChatView>
   team(p: { near: boolean }): Promise<TeamState>
@@ -115,14 +118,14 @@ export type Api = {
   teamPerson(p: { login: string }): Promise<{ channel: number }>
   teamPost(p: { channel: number; text: string }): Promise<void>
   teamCheer(p: { id: number; kind: string }): Promise<void>
-  teamRead(): Promise<void>
+  teamRead(p: { channel: number }): Promise<void>
   search(p: { text: string }): Promise<PageHit[]>
   page(p: { path: string }): Promise<PageView>
   approve(p: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal>
   discard(p: { id: string }): Promise<void>
   saveWorkspace(p: { id: string | null; workspace: Omit<Workspace, 'id'> }): Promise<Proposal>
   tools(): Promise<ToolCheck[]>
-  github(): Promise<{ login: string | null }>
+  github(): Promise<{ login: string | null; company: string }>
   githubSignIn(): Promise<{ login: string }>
   checkRepo(p: { link: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>

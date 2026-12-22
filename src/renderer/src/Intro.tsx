@@ -39,7 +39,7 @@ function flat(el: HTMLCanvasElement): (t: number) => void {
 /** The first thing anyone sees: a contour map that rises into mountains, an ocean and a night sky. */
 export function Intro({ onDone, look, setup }: { onDone: () => void; look: Look; setup?: boolean }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [line, setLine] = useState(still ? 2 : -1), [story, setStory] = useState<'all' | 'end' | null>(null), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null)
+  const [line, setLine] = useState(still ? 2 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!)
     let frame = 0, t = 0, last = 0, said = -1, warm = 0
@@ -60,12 +60,12 @@ export function Intro({ onDone, look, setup }: { onDone: () => void; look: Look;
     if (still) addEventListener('resize', again)
     return () => { cancelAnimationFrame(frame); removeEventListener('resize', again) }
   }, [still])
-  const tell = (part: 'all' | 'end') => { rest.current = 1; setStory(part) } // The scene holds still underneath
-  const leave = () => { if (leaving) return; setLeaving(true); setTimeout(onDone, still ? 0 : 650) }
+  const tell = () => { rest.current = 1; setStory(true) } // The scene holds still underneath
+  const leave = () => { if (leaving) return; if (setup) return onDone(); setLeaving(true); setTimeout(onDone, still ? 0 : 650) } // Setup carries on from the very same picture
   return (
     <div className={`intro${ready ? '' : ' unseen'}${story ? ' telling' : ''}${leaving ? ' leaving' : ''}`}><div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
-      {story ? <Story look={look} setup={setup} straight={story === 'end'} onDone={leave} /> : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}><h1>{LINES[line]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
-          <div className="intro-foot">{line === 2 ? <button className="primary big" onClick={() => tell('all')}>Continue</button> : <button className="quiet" onClick={() => tell('end')}>Skip</button>}</div></>}
+      {story ? <Story look={look} setup={setup} onDone={leave} /> : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={line}><h1>{LINES[line]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
+          <div className="intro-foot">{line === 2 && <button className="primary big" onClick={tell}>Continue</button>}</div></>}
     </div>
   )
 }

@@ -26,7 +26,7 @@ export function PhoneShell({ link }: { link: Link }) {
       <Chat /><Gathered />{chat && !chat.busy && <button className="new center" onClick={fresh}><Icon name="plus" size={15} />New chat</button>}<Composer draft={draft} setDraft={setDraft} />
       {pick && <><button className="veil" aria-label="Close" onClick={() => setPick(false)} /><section className="drawer" role="dialog" aria-label="Chief of Staff and workspaces"><span className="grab" /><button className="chief-row" onClick={() => choose(null)}><Seal look={lookFor(set.looks, null)} size={74} /><span><strong>Chief of Staff</strong><small>Ask anything, across the company</small></span></button><hr /><h2>Your workspaces</h2>{s.workspaces.map((w) => { const n = waitingFor(w.id); return <button key={w.id} className="row" onClick={() => choose(w.id)}><Seal look={lookFor(set.looks, w)} size={46} /><span className="grow"><strong>{w.name}</strong></span>{!!n && <span className="hint">{n} to approve</span>}</button> })}<button className="row" onClick={() => { setPick(false); show({ kind: 'search' }) }}><span className="round"><Icon name="search" /></span><span className="grow"><strong>Search the Knowledge Base</strong></span></button><button className="row" onClick={() => { setPick(false); show({ kind: 'help' }) }}><span className="round"><Icon name="help" /></span><span className="grow"><strong>Help and tour</strong></span></button></section></>}
       <Panels change={setDraft} />
-      {(tour || !toured) && <Tour onDone={() => { setTour(false); localStorage.setItem('tour', '1'); setToured(true) }} />}
+      {(tour || !toured) && <Tour offer={!tour} onDone={() => { setTour(false); localStorage.setItem('tour', '1'); setToured(true) }} />}
     </div>
   )
 }

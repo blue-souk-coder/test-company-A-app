@@ -22,22 +22,27 @@ const READY = FIGURES.map((f) => ({ ...f, ...flatten(f.stars), pairs: f.join.fla
 const WIDE = [[0.06, 0.085, 0.17, 0.3], [0.302, 0.07, 0.18, 0.12], [0.553, 0.06, 0.165, 0.15], [0.775, 0.13, 0.165, 0.21]], TALL = [[0.08, 0.045, 0.24, 0.15], [0.49, 0.06, 0.43, 0.08], [0.62, 0.19, 0.31, 0.09], [0.1, 0.24, 0.21, 0.07]]
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
 
+const rand = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
+
 export function constellations(c: CanvasRenderingContext2D, w: number, h: number, t: number, night: number, rise: number) {
   READY.forEach((f, i) => {
     const [bx, by, bw, bh] = (h > w ? TALL : WIDE)[i]!, high = Math.min(bh! * h, (bw! * w) / f.ratio), wide = high * f.ratio, x0 = bx! * w + (bw! * w - wide) / 2, y0 = by! * h + (bh! * h - high) / 2 + rise, scale = h > w ? 0.8 : 1
-    const spot = (n: number) => [x0 + f.at[n]![0] * wide, y0 + f.at[n]![1] * high] as const, size = (n: number) => Math.max(0.65, 2.75 - f.stars[n]![2] * 0.46) * scale, drawn = ease((t - 5 - i * 0.45) / 2.8) * f.pairs.length
-    c.lineCap = 'round'; c.lineWidth = 0.7
+    const spot = (n: number) => [x0 + f.at[n]![0] * wide, y0 + f.at[n]![1] * high] as const, size = (n: number) => Math.max(0.65, 2.75 - f.stars[n]![2] * 0.46) * scale, ring = (n: number) => { const R = size(n) * 2.4 + 3.2 * scale; return f.stars[n]![2] < 2.75 && !f.at.some((_, m) => m !== n && Math.hypot(spot(m)[0] - spot(n)[0], spot(m)[1] - spot(n)[1]) < R * 2.3) ? R : 0 }, drawn = ease((t - 5 - i * 0.45) / 3.2) * (f.pairs.length + 2.3)
+    // Sand, as on a sounding plate: it drifts in, then settles along each line and in a fine ring around the brighter stars
+    const fine = Math.max(1, Math.min(w, h) / 800), sand = (n: number, x: number, y: number, a: number, calm: number) => { const far = (1 - calm) * 16 * fine, l = (0.4 + 1.7 * rand(n, 1) ** 2) * fine / 2, X = x + (rand(n, 2) - 0.5) * 2 * far, Y = y + (rand(n, 3) - 0.5) * 2 * far, lean = a + (rand(n, 4) - 0.5) * (0.9 + 4 * (1 - calm)); c.moveTo(X - Math.cos(lean) * l, Y - Math.sin(lean) * l); c.lineTo(X + Math.cos(lean) * l, Y + Math.sin(lean) * l) }
+    c.lineCap = 'round'; c.lineWidth = 1.15 * fine * scale; c.strokeStyle = '#DDBF97'; c.globalAlpha = 0.78 * night; c.beginPath()
     f.pairs.forEach(([a, b], n) => {
-      const part = Math.min(1, Math.max(0, drawn - n)); if (!part) return
-      const [ax, ay] = spot(a), [zx, zy] = spot(b), l = Math.hypot(zx - ax, zy - ay), s = Math.min(l * 0.3, size(a) + 4) / l, e = 1 - Math.min(l * 0.3, size(b) + 4) / l, end = s + (e - s) * part
-      c.globalAlpha = 0.5 * night; c.strokeStyle = '#CDAF88'; c.beginPath(); c.moveTo(ax + (zx - ax) * s, ay + (zy - ay) * s); c.lineTo(ax + (zx - ax) * end, ay + (zy - ay) * end); c.stroke()
+      if (drawn <= n) return
+      const [ax, ay] = spot(a), [zx, zy] = spot(b), l = Math.hypot(zx - ax, zy - ay) || 1, nx = -(zy - ay) / l, ny = (zx - ax) / l, s = Math.min(0.3, (ring(a) + 3 * fine) / l), e = 1 - Math.min(0.3, (ring(b) + 3 * fine) / l), many = Math.round((e - s) * l / (2.3 * fine)), bow = l * 0.035 * (n % 2 ? 1 : -1), dir = Math.atan2(zy - ay, zx - ax)
+      for (let k = 0; k < many; k++) { const id = i * 9000 + n * 300 + k, q = s + (e - s) * (k + rand(id, 5)) / many, calm = ease((drawn - n - q * 0.6) / 1.6); if (!calm) continue; const off = bow * Math.sin(Math.PI * q) + (rand(id, 6) + rand(id, 7) - 1) * (rand(id, 8) > 0.94 ? 7 : 1.3) * fine; sand(id, ax + (zx - ax) * q + nx * off, ay + (zy - ay) * q + ny * off, dir, calm) }
     })
+    f.stars.forEach((star, n) => { const R = ring(n), calm = ease((t - 5 - i * 0.45 - n * 0.12) / 2); if (!R || !calm) return; for (const [k, r] of (star[2] < 1.3 ? [R, R * 1.62] : [R]).entries()) { const many = Math.round(Math.PI * 2 * r / (2.5 * fine) * (k ? 0.6 : 1)); for (let m = 0; m < many; m++) { const id = i * 9000 + 6000 + n * 150 + k * 70 + m, a = (m + rand(id, 5)) / many * Math.PI * 2, d = r + (rand(id, 6) + rand(id, 7) - 1) * 1.1 * fine; sand(id, spot(n)[0] + Math.cos(a) * d, spot(n)[1] + Math.sin(a) * d, a + Math.PI / 2, calm) } } })
+    c.stroke()
     f.stars.forEach((star, n) => {
-      const [x, y] = spot(n), r = size(n), tint = f.tint?.[n] ?? '255,246,230', shine = 0.86 + 0.14 * Math.sin(t * (0.9 + (n % 4) * 0.23) + n * 1.7 + i), halo = r * (star[2] < 2.2 ? 7 : 4.5), g = c.createRadialGradient(x, y, 0, x, y, halo)
+      const [x, y] = spot(n), r = size(n), tint = f.tint?.[n] ?? '255,246,230', shine = 0.86 + 0.14 * Math.sin(t * (0.9 + (n % 4) * 0.23) + n * 1.7 + i), halo = r * (star[2] < 2.2 ? 6 : 4), g = c.createRadialGradient(x, y, 0, x, y, halo)
       g.addColorStop(0, `rgba(${tint},.5)`); g.addColorStop(0.25, `rgba(${tint},.16)`); g.addColorStop(1, `rgba(${tint},0)`)
       c.globalAlpha = night * shine; c.fillStyle = g; c.beginPath(); c.arc(x, y, halo, 0, 7); c.fill()
       c.fillStyle = `rgb(${tint})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillStyle = '#FFF'; c.globalAlpha = night; c.beginPath(); c.arc(x, y, r * 0.55, 0, 7); c.fill()
-      if (star[2] < 1) { c.globalAlpha = night * 0.38 * shine; c.strokeStyle = `rgb(${tint})`; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x - r * 5, y); c.lineTo(x + r * 5, y); c.moveTo(x, y - r * 5); c.lineTo(x, y + r * 5); c.stroke(); c.lineWidth = 0.7 }
     })
   })
   c.globalAlpha = 1

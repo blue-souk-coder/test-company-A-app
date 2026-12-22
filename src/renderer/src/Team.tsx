@@ -16,11 +16,11 @@ export function useTeam() {
 }
 
 /** Opens from the top right corner. Words between people, kept apart from the Knowledge Base. */
-export function TeamChat({ team, onClose }: { team: TeamState | null; onClose: () => void }) {
-  const { api, act, s } = useStore(), [at, setAt] = useState<number | null>(null), [text, setText] = useState(''), [sending, setSending] = useState<string | null>(null), [busy, setBusy] = useState(false), [view, setView] = useState<'chat' | 'people' | 'channel'>('chat'), [name, setName] = useState(''), [invites, setInvites] = useState<string[] | null>(null), end = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null)
+export function TeamChat({ team, start, onClose }: { team: TeamState | null; start?: number; onClose: () => void }) {
+  const { api, act, s } = useStore(), [at, setAt] = useState<number | null>(start ?? null), [text, setText] = useState(''), [sending, setSending] = useState<string | null>(null), [busy, setBusy] = useState(false), [view, setView] = useState<'chat' | 'people' | 'channel'>('chat'), [name, setName] = useState(''), [invites, setInvites] = useState<string[] | null>(null), end = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null)
   const channel = team?.channels.find((c) => c.id === at) ?? team?.channels[0], messages = team?.messages.filter((m) => m.channel === channel?.id) ?? []
   useEffect(() => { void api.team({ near: true }).catch(() => {}); const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; addEventListener('keydown', esc); return () => { removeEventListener('keydown', esc); void api.team({ near: false }).catch(() => {}) } }, [api])
-  useEffect(() => { if (team?.channels.some((c) => c.unread)) void api.teamRead().catch(() => {}) }, [team, api])
+  useEffect(() => { if (channel?.unread && view === 'chat') void api.teamRead({ channel: channel.id }).catch(() => {}) }, [channel?.id, channel?.unread, view, api])
   useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [messages.length, channel?.id, sending, view])
   const work = (job: () => Promise<unknown>) => { setBusy(true); void act(job).finally(() => setBusy(false)) }
   const send = async () => { const words = text.trim(); if (!words || !channel || sending) return; setText(''); setSending(words); const ok = await act(async () => { await api.teamPost({ channel: channel.id, text: words }); return true }); setSending(null); if (!ok) setText(words); field.current?.focus() }

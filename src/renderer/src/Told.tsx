@@ -8,7 +8,7 @@ export function Mic({ field }: { field: React.RefObject<HTMLTextAreaElement | nu
   if (phone) return null
   return <button type="button" className="mic" title="Speak and your Mac types it" onMouseDown={(e) => e.preventDefault()} onClick={() => { field.current?.focus(); void act(() => api.dictate()) }}><Icon name="mic" size={15} />Dictate</button>
 }
-export function Told({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (t: string) => void }) {
+export function Told({ label, hint, value, onChange, rows = 7, later }: { label: string; hint: string; rows?: number; later?: boolean; value: string; onChange: (t: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  return <div className="told"><textarea ref={ref} autoFocus className="field" rows={7} maxLength={6000} aria-label={label} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} /><Mic field={ref} /></div>
+  return <div className="told"><textarea ref={ref} autoFocus={!later} className="field" rows={rows} maxLength={6000} aria-label={label} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} /><Mic field={ref} /></div>
 }

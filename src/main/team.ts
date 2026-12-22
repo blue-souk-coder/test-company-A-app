@@ -31,12 +31,12 @@ export class Team {
   private people = new Map<string, { card: Card; key: string }>()
   private hall = 0; private told_ = ''
   private busy = false; private near = false; private rest = 0; private first = true; private for = ''
-  constructor(private d: { repo: () => string; me: () => string; card: () => Card; token: () => Promise<string>; seen: () => number; setSeen: (id: number) => void; key: () => string; emit: () => void; notify: (from: string, text: string) => void; web?: typeof fetch }) {}
+  constructor(private d: { repo: () => string; me: () => string; card: () => Card; token: () => Promise<string>; seen: (channel: number) => number; setSeen: (channel: number, id: number) => void; key: () => string; emit: () => void; notify: (from: string, text: string) => void; web?: typeof fetch }) {}
 
   private get repo() { return `${this.d.repo()}-chat` }
   view(): TeamState {
-    const seen = this.d.seen(), me = this.d.me()
-    return { status: this.status, repo: this.d.repo() ? this.repo : '', me, channels: this.channels.map((c) => ({ ...c, unread: this.messages.filter((m) => m.channel === c.id && m.id > seen && m.login !== me).length })), people: [...this.people].map(([login, p]) => ({ login, card: { ...p.card, name: p.card.name || login }, canWrite: !!p.key })).sort((a, b) => a.card.name.localeCompare(b.card.name)), messages: this.messages }
+    const me = this.d.me()
+    return { status: this.status, repo: this.d.repo() ? this.repo : '', me, channels: this.channels.map((c) => ({ ...c, unread: this.messages.filter((m) => m.channel === c.id && m.id > this.d.seen(c.id) && m.login !== me).length })), people: [...this.people].map(([login, p]) => ({ login, card: { ...p.card, name: p.card.name || login }, canWrite: !!p.key })).sort((a, b) => a.card.name.localeCompare(b.card.name)), messages: this.messages }
   }
   private async call(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; data: unknown; same: boolean }> {
     const get = !init.method, old = get ? this.tags.get(path) : undefined
@@ -160,5 +160,6 @@ export class Team {
     if (r.status >= 300) throw new Error('That did not go through')
     await this.look()
   }
-  read() { const last = this.messages.at(-1)?.id ?? 0; if (last > this.d.seen()) { this.d.setSeen(last); this.d.emit() } }
+  /** Only the chat that is open counts as read. */
+  read(channel: number) { const last = Math.max(0, ...this.messages.filter((m) => m.channel === channel).map((m) => m.id)); if (last > this.d.seen(channel)) { this.d.setSeen(channel, last); this.d.emit() } }
 }

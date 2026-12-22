@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
 import { CommandError, run, watch } from './exec'
 import { loadChief, loadWorkspaces } from './kb/repo'
+import { companyName, type Owner } from './company'
 
 export const TEMPLATE = 'blue-souk-coder/test-company-A-KB'
 export const kbHome = () => process.env.TCA_TEST_HOME ?? join(homedir(), 'kb')
@@ -51,23 +52,35 @@ export class Setup {
     return login
   }
 
+  /** Who owns the repository on GitHub, and what they call themselves. */
+  private async company(login: string, repo?: string): Promise<string> {
+    const owner = await run('gh', ['api', `users/${login}`], { timeout: 15_000 }).then((t) => JSON.parse(t) as Owner, () => ({ login }) as Owner)
+    const readme = repo ? await run('gh', ['api', `repos/${repo}/readme`, '-H', 'Accept: application/vnd.github.raw'], { timeout: 15_000 }).catch(() => '') : ''
+    return companyName({ ...owner, login }, readme, this.settings().team)
+  }
+  /** Someone who belongs to one organization almost certainly works there. */
+  async employer(): Promise<string> {
+    try { const all = JSON.parse(await run('gh', ['api', 'user/orgs'], { timeout: 15_000 })) as { login: string }[]; return all.length === 1 ? await this.company(all[0]!.login) : '' } catch { return '' }
+  }
+
   async checkRepo(link: string): Promise<RepoCheck> {
     const repo = parseRepo(link)
-    if (!repo) return { ok: false, repo: '', message: 'That does not look like a GitHub link. It should look like github.com/company/knowledge-base', folder: '', canSave: false }
+    if (!repo) return { ok: false, repo: '', message: 'That does not look like a GitHub link. It should look like github.com/company/knowledge-base', folder: '', canSave: false, company: '', isPublic: null }
     const folder = join(kbHome(), repo.split('/')[1]!)
     try {
-      const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner,viewerPermission'], { timeout: 20_000 })) as { nameWithOwner: string; viewerPermission: string }
+      const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner,viewerPermission,isPrivate'], { timeout: 20_000 })) as { nameWithOwner: string; viewerPermission: string; isPrivate?: boolean }
       const canSave = ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission)
-      return { ok: true, repo: r.nameWithOwner, folder: folder.replace(homedir(), '~'), canSave, message: canSave ? 'Found it. You can read and save.' : 'Found it. You can read, but an admin needs to give you access to save.' }
+      return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, message: canSave ? 'Found it. You can read and save.' : 'Found it. You can read, but an admin needs to give you access to save.' }
     } catch (e) {
       const offline = /resolve host|error connecting|network|timed out/i.test((e as Error).message)
-      return { ok: false, repo, folder, canSave: false, message: offline ? 'No connection to GitHub.' : 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
+      return { ok: false, repo, folder, canSave: false, company: '', isPublic: null, message: offline ? 'No connection to GitHub.' : 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
     }
   }
 
   async connect(repo: string): Promise<void> {
     if (parseRepo(repo) !== repo) throw new Error('That is not a GitHub repository')
     const folder = join(kbHome(), repo.split('/')[1]!)
+    await this.protection(repo)
     await this.step('folder', 'Creating your folder', async () => {
       mkdirSync(kbHome(), { recursive: true })
       if (!existsSync(folder)) return
@@ -85,7 +98,6 @@ export class Setup {
       loadChief(folder)
     })
     await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', [join(folder, 'docs/scripts/bootstrap.sh')], { cwd: folder, timeout: 240_000 }))
-    await this.protection(repo)
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
     const readme = await run('git', ['show', 'HEAD:README.md'], { cwd: folder }).catch(() => '')
