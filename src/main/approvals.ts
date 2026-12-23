@@ -9,7 +9,7 @@ import { exclusive } from './kb/repo'
  * and tests/gate.test.ts fails if that ever changes.
  */
 export class Approvals {
-  constructor(private proposals: Proposals, private who: () => { name: string; email: string }, private onSaved: () => void) {}
+  constructor(private proposals: Proposals, private who: () => { name: string; email: string }, private onSaved: () => void, private readers: { open: () => Promise<boolean | null>; chosen: () => boolean }) {}
 
   async approve(input: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal> {
     const p = this.proposals.get(input.id)
@@ -33,6 +33,10 @@ export class Approvals {
 
   private async send(p: Stored) {
     const git = (...args: string[]) => run('git', args, { cwd: p.dir, timeout: 180_000 })
+    // Asked fresh every time, before anything leaves this Mac. Someone may have changed it on GitHub since.
+    const open = await this.readers.open()
+    if (open === null) throw new Error(OFFLINE)
+    if (open && !this.readers.chosen()) throw new Error(PUBLIC)
     const { name, email } = this.who()
     const me = ['-c', `user.name=${name}`, '-c', `user.email=${email}`]
     if ((await git('status', '--porcelain')).trim() || (await git('rev-parse', 'HEAD')).trim() === p.base) {
@@ -81,10 +85,11 @@ export class Approvals {
   }
 }
 
+const PUBLIC = 'Anyone on the internet can read this Knowledge Base, and nobody here has chosen that. Nothing was sent. Choose who can read it in Settings, under Knowledge Base, then approve again.'
 const OFFLINE = 'No connection to GitHub. Your draft is safe, and it will be sent when you are back online.'
 function plain(e: unknown): string {
   const text = e instanceof CommandError ? e.output : (e as Error).message
-  if (/could not resolve host|network|timed out|unable to access/i.test(text)) return OFFLINE
+  if (/could not resolve host|network|timed out|unable to access(?!.*returned error: 40)/i.test(text)) return OFFLINE
   if (/permission|403|not found/i.test(text) && e instanceof CommandError) return 'GitHub says this account cannot save here. Ask an admin for access.'
   return (e as Error).message
 }

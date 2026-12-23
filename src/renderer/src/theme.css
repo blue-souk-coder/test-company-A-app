@@ -411,3 +411,7 @@ button svg { flex:none }
 /* Charts and files made in a chat */
 .chart.chart { --chart-ground:var(--raised) } :root:not([data-theme=light]) .chart.chart { --hue-1:#338CED; --hue-2:#E76624; --hue-3:#00A888; --hue-4:#D28E05; --hue-5:#E24D8B; --hue-6:#0AAC23 } .chart.chart.coming { min-height:120px; display:grid; place-items:center; color:var(--muted) } .talk .arriving .chart { animation:fade .5s both } .phone .chart.chart { padding:16px 14px 12px }
 .made-file { display:flex; align-items:center; gap:14px; padding:14px 16px } .made-file .quiet,.made-file .secondary { flex:none; min-height:38px } .made-file strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .made-file .quiet { padding:0 8px }
+
+/* Who can read it */
+.rows .notice.readers { margin:4px 14px 14px; padding:14px 16px } .notice.readers p { margin:6px 0 12px } .notice.readers .actions { margin-top:14px }
+.notice.exposed { display:flex; align-items:center; justify-content:space-between; gap:16px }

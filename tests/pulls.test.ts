@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Backend } from '../src/main/backend'
 import { plainPlan, toPlan } from '../src/main/advise'
 import { newPull, pullDue, pullsAt } from '../src/main/pulls'
@@ -12,10 +14,10 @@ async function start(script: Script) {
   claude = await fakeClaude(script); store = new Map([['claude-key', 'test-key-for-the-stand-in']])
   const web = (async () => new Response(JSON.stringify({ accounts: [{ name: 'Checking', currentBalance: 1200 }] }), { status: 200 })) as typeof fetch
   b = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: claude.url, web, every: 1e9, emit: () => {}, openExternal: () => {}, secrets: { has: (n) => store.has(n), get: (n) => store.get(n) ?? null, set: (n, v) => void store.set(n, v), remove: (n) => void store.delete(n) } })
-  Object.assign(b.settings.value, { folder: w.clone(), repo: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: false, about: { company: 'Four people selling rugs.', work: 'I run money and client calls.' } })
+  Object.assign(b.settings.value, { folder: w.clone(), repo: 'test/kb', publicFor: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: false, about: { company: 'Four people selling rugs.', work: 'I run money and client calls.' } })
 }
 const call = <T,>(m: string, p?: unknown) => b.handle(m as never, p, 'mac') as Promise<T>, state = () => call<AppState>('state')
-beforeEach(() => { w = makeWorld() })
+beforeEach(() => { w = makeWorld(); writeFileSync(join(w.dir, 'public'), '') })
 afterEach(() => { b?.stop(); claude?.close(); w.done() })
 
 it('starts the pulls ahead of the brief, once a day, and the first one at once', () => {

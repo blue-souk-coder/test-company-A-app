@@ -58,6 +58,7 @@ app.whenReady().then(async () => {
       if (!testing) { const r = await dialog.showSaveDialog(win!, { defaultPath: to, buttonLabel: 'Save' }); if (r.canceled || !r.filePath) return null; to = r.filePath }
       copyFileSync(path, to); return basename(dirname(to))
     },
+    starter: app.isPackaged ? join(process.resourcesPath, 'starter.tar.gz') : join(import.meta.dirname, '../../resources/starter.tar.gz'),
     emit: tell, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {

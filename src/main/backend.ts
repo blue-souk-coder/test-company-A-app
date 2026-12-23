@@ -30,13 +30,13 @@ import { run } from './exec'
 import { isDue } from './schedule'
 import type { Secrets } from './secrets'
 import { Earlier, type Kept } from './earlier'
-import { Setup } from './setup'
+import { Setup, useSignIn } from './setup'
 import { JsonFile } from './store'
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
 const PULLED = 'What is new'
-const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'ocean', finish: 'frosted', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'midnight', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
+const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, publicFor: '', guardFor: '', about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'ocean', finish: 'frosted', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'midnight', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const look = z.string().trim().max(1000)
@@ -59,6 +59,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   describe: z.object({ name: z.string().max(80), purpose: z.string().max(400), about: z.string().max(2000), tools: z.array(z.string().max(80)).max(20), items: z.array(z.string().max(200)).max(20), watch: z.array(z.string().max(200)).max(20) }),
   suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000) }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
+  visibility: z.object({ isPublic: z.boolean(), sure: z.boolean() }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional(), owner: z.enum(['company', 'own']).optional() }),
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
@@ -91,7 +92,7 @@ export class Backend {
   private ran = new Set<string>()
   private brought = new Map<string, Brought>()
 
-  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string) => void; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
+  constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string) => void; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
@@ -102,13 +103,13 @@ export class Backend {
     this.idea = new JsonFile(join(o.dataDir, 'idea.json'), { at: '', fresh: null as Fresh | null })
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed, () => this.settings.value.repo)
-    this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh())
+    this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh(), { open: async () => { const was = this.isPublic, now = await this.open_(); if (now !== was) this.emit({ type: 'state' }); return now }, chosen: () => this.settings.value.publicFor === this.settings.value.repo })
     const token = async () => (await run('gh', ['auth', 'token'])).trim()
     this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web)
     this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
     this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
     this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
-    this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p))
+    this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter)
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
   private emit(e: AppEvent) { this.o.emit(e); this.phone?.broadcast(e) }
@@ -127,18 +128,35 @@ export class Backend {
 
   async start() {
     if (this.devices.value.on) await this.phone.on().catch(() => {})
-    if (this.settings.value.folder) { void this.rhythm(new Date(), true); void this.open_().then(() => this.emit({ type: 'state' })) }
+    if (this.settings.value.folder) { await useSignIn(this.settings.value.folder).catch(() => {}); void this.rhythm(new Date(), true); void this.open_().then(() => this.emit({ type: 'state' })) }
     this.team.pace(false)
     this.timers = [setInterval(() => void this.check(), this.o.every ?? 30_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
   }
   private card() { const s = this.settings.value; return { name: s.name, ...(s.card.title && s.title ? { title: s.title } : {}), ...(s.card.company && s.team ? { company: s.team } : {}) } }
   /** Whether strangers can read this Knowledge Base. Asked again each time it matters. */
   private async open_() { this.isPublic = await run('gh', ['repo', 'view', this.settings.value.repo, '--json', 'isPrivate']).then((t) => (JSON.parse(t) as { isPrivate?: boolean }).isPrivate !== true, () => null); return this.isPublic }
+  private async show(isPublic: boolean, sure: boolean) {
+    const { repo } = this.settings.value
+    if (!repo) throw new Error('Set up your Knowledge Base first')
+    if (isPublic && !sure) throw new Error('Confirm that anyone on the internet may read it')
+    if (this.proposals.raw().some((p) => p.status === 'saving' || (p.status === 'checking' && !p.note))) throw new Error('A commit is on its way to GitHub. Wait until it is done, then try again.')
+    await exclusive(async () => {
+      const now = await this.open_()
+      if (now === null) throw new Error('No connection to GitHub. Nothing was changed. Try again when you are online.')
+      // Going private counts from this moment, even if GitHub is slow to answer
+      if (!isPublic) this.set({ publicFor: '' })
+      if (now !== isPublic) await this.setup.show(repo, isPublic)
+      if ((await this.open_()) !== isPublic) throw new Error('GitHub did not change it. Try again in a minute.')
+      if (isPublic) this.set({ publicFor: repo })
+    }).finally(() => this.emit({ type: 'state' }))
+    await this.refresh()
+  }
   stop() { this.team.stop(); this.timers.forEach(clearInterval); this.phone.off() }
 
   async refresh(): Promise<SyncState> {
     if (!this.settings.value.folder) return this.sync
     const last = this.sync.at
+    void this.open_().then(() => this.emit({ type: 'state' }))
     try { this.sync = await exclusive(() => syncNow(this.root())) } catch (e) { this.sync = { ...this.sync, ok: false, message: (e as Error).message } }
     if (!this.sync.ok) this.sync.at = last
     this.emit({ type: 'state' })
@@ -523,6 +541,7 @@ export class Backend {
       githubSignIn: async () => ({ login: await this.setup.signIn() }),
       checkRepo: (x) => this.setup.checkRepo(x!.link),
       connect: async (x) => { await this.connect(x!.repo); await this.refresh() },
+      visibility: (x) => this.show(x!.isPublic, x!.sure),
       createCompany: async (x) => { await this.connect(() => this.setup.create(x!)); await this.refresh() },
       setKey: async (x) => {
         const space = x!.space || null

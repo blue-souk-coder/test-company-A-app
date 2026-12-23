@@ -3,7 +3,7 @@ productName: Knowledge Base
 artifactName: Knowledge-Base-${version}-${arch}.${ext}
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
-extraResources: [{ from: native/bin/listen, to: listen }]
+extraResources: [{ from: native/bin/listen, to: listen }, { from: resources/starter.tar.gz, to: starter.tar.gz }]
 electronLanguages: [en]
 mac:
   category: public.app-category.productivity

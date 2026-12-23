@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Backend } from '../src/main/backend'
 import { readClient } from '../src/main/google'
@@ -24,9 +24,9 @@ async function start(script: Script, answer: Answer) {
   b = make(web)
 }
 let web_: typeof fetch, folder = ''
-const make = (web: typeof fetch) => { web_ = web; const x = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: claude.url, web, emit: () => {}, openExternal: visit, secrets: { has: (n) => store.has(n), get: (n) => store.get(n) ?? null, set: (n, v) => void store.set(n, v), remove: (n) => void store.delete(n) } }); Object.assign(x.settings.value, { folder: folder ||= w.clone(), repo: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: true, team: 'Acme' }); return x }
+const make = (web: typeof fetch) => { web_ = web; const x = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: claude.url, web, emit: () => {}, openExternal: visit, secrets: { has: (n) => store.has(n), get: (n) => store.get(n) ?? null, set: (n, v) => void store.set(n, v), remove: (n) => void store.delete(n) } }); Object.assign(x.settings.value, { folder: folder ||= w.clone(), repo: 'test/kb', publicFor: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: true, team: 'Acme' }); return x }
 const call = <T,>(m: string, p?: unknown) => b.handle(m as never, p, 'mac') as Promise<T>, state = () => call<AppState>('state')
-beforeEach(() => { w = makeWorld(); folder = '' })
+beforeEach(() => { w = makeWorld(); writeFileSync(join(w.dir, 'public'), ''); folder = '' })
 afterEach(() => { b?.stop(); claude?.close(); w.done() })
 const SCOPE = 'https://www.googleapis.com/auth/'
 const google = (allow: string[], more: Answer = () => undefined): Answer => (url, method, body, auth) => url.host === 'oauth2.googleapis.com' ? { data: url.pathname === '/revoke' ? {} : { access_token: 'short', refresh_token: 'lasting-google-token', expires_in: 3600, scope: allow.map((s) => SCOPE + s).join(' ') } } : more(url, method, body, auth) ?? (url.host.endsWith('googleapis.com') ? { data: { items: [], files: [], emailAddress: 'x' } } : undefined)

@@ -69,7 +69,7 @@ export function Shell() {
         </div>
       </nav>
       <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? 'Chief of Staff' : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} /><button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button></div></header>
-        {s.problem && <div className="notice top">{s.problem}</div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
+        {s.problem && <div className="notice top">{s.problem}</div>}{s.isPublic === true && set.publicFor !== set.repo && !s.problem && <div className="notice top exposed"><span>Anyone on the internet can read this Knowledge Base. Nothing is saved until you choose who can.</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'kb' })}>Choose</button></div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
         <Chat /><Gathered /><Composer draft={draft} setDraft={setDraft} /></main>
       {talk ? <TeamChat team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && set.bubbles.float && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}
       <Panels />
