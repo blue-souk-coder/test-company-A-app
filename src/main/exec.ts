@@ -25,7 +25,7 @@ export function say(e: unknown): string {
   if (!(e instanceof CommandError)) return (e as Error).message
   console.error(`${e.command}: ${e.output}`)
   const t = e.output
-  if (/resolve host|error connecting|network|timed out|unable to access|connection (refused|reset)|offline/i.test(t)) return 'The internet dropped out. Check your connection, then try again.'
+  if (/resolve host|error connecting|network|timed out|unable to access(?!.*returned error: 40)|connection (refused|reset)|offline/i.test(t)) return 'The internet dropped out. Check your connection, then try again.'
   if (/no space left/i.test(t)) return 'This Mac is out of storage. Free up some space, then try again.'
   if (/auth(entication|orization)|not logged|401|bad credentials|could not read username/i.test(t)) return 'GitHub needs you to sign in again. Go back a step and sign in, then try again.'
   if (/permission|403|404|not found|denied/i.test(t)) return 'Your GitHub account cannot open this. Ask whoever set up your Knowledge Base to invite you.'

@@ -1,12 +1,21 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
 import { CommandError, run, say, watch } from './exec'
 import { loadChief, loadWorkspaces } from './kb/repo'
 import { companyName, type Owner } from './company'
 
-export const TEMPLATE = 'blue-souk-coder/test-company-A-KB'
+/** The starter files travel inside the app, so a new company never depends on anyone else's repository. */
+const STARTER = resolve('resources/starter.tar.gz')
+/** Git on this Mac may hold an older sign-in that cannot open a private repository. In this one folder, it uses the sign-in the app uses. */
+export async function useSignIn(folder: string): Promise<void> {
+  const key = 'credential.https://github.com.helper', gh = (await run('/usr/bin/which', ['gh']).catch(() => '')).trim() || 'gh', want = `!'${gh}' auth git-credential`
+  if ((await run('git', ['config', '--local', '--get-all', key], { cwd: folder }).catch(() => '')) === `\n${want}\n`) return
+  await run('git', ['config', '--local', '--replace-all', key, ''], { cwd: folder }); await run('git', ['config', '--local', '--add', key, want], { cwd: folder })
+}
+const RULES = { required_status_checks: { strict: true, contexts: ['frontmatter', 'markdownlint', 'links'] }, enforce_admins: true,
+  required_pull_request_reviews: { required_approving_review_count: 0 }, restrictions: null, allow_force_pushes: false, allow_deletions: false }
 export const kbHome = () => process.env.TCA_TEST_HOME ?? join(homedir(), 'kb')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -16,7 +25,7 @@ export function parseRepo(link: string): string | null {
 }
 
 export class Setup {
-  constructor(private emit: (e: AppEvent) => void, private settings: () => Settings, private update: (p: Partial<Settings>) => void) {}
+  constructor(private emit: (e: AppEvent) => void, private settings: () => Settings, private update: (p: Partial<Settings>) => void, private starter = STARTER) {}
   private line(id: string, label: string, state: StepLine['state'], detail?: string) { this.emit({ type: 'step', line: { id, label, state, detail } }) }
   private async step<T>(id: string, label: string, job: () => Promise<T>): Promise<T> {
     this.line(id, label, 'working')
@@ -96,6 +105,7 @@ export class Setup {
         if ((await run('git', ['status', '--porcelain'], { cwd: folder })).trim()) throw new Error(`Your folder has unfinished work on "${branch}". Save it first, then try again.`)
         await run('git', ['switch', 'main'], { cwd: folder })
       }
+      await useSignIn(folder)
       await run('git', ['pull', '--ff-only', '--quiet'], { cwd: folder, timeout: 120_000 })
       loadChief(folder)
     })
@@ -124,15 +134,13 @@ export class Setup {
     const git = (...a: string[]) => run('git', a, { cwd: folder, timeout: 180_000 })
     const gh = (...a: string[]) => run('gh', a, { cwd: folder, timeout: 60_000 })
 
-    await this.step('repo', 'Creating it on GitHub', async () => {
-      await run('gh', ['repo', 'create', repo, '--template', TEMPLATE, p.isPublic ? '--public' : '--private'], { timeout: 60_000 })
-      for (let i = 0; ; i++) {
-        if (await run('gh', ['api', `repos/${repo}/contents/AGENTS.md`, '--jq', '.name']).then(() => true, () => false)) break
-        if (i > 15) throw new Error('GitHub made the repository, but the starter files did not arrive. The template may not be finished yet.')
-        await wait(2000)
-      }
+    await this.step('repo', 'Creating it on GitHub', () => run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
+    const me = ['-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`]
+    await this.step('folder', 'Creating your folder', async () => {
+      mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 }); await useSignIn(folder)
+      await git('symbolic-ref', 'HEAD', 'refs/heads/main'); await run('/usr/bin/tar', ['-xzf', this.starter, '-C', folder]); await git('add', '-A', '-f')
+      await git(...me, 'commit', '--quiet', '--allow-empty', '-m', 'Starter files'); await git('push', '--quiet', '-u', 'origin', 'main')
     })
-    await this.step('folder', 'Creating your folder', async () => { mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 }) })
     await this.step('name', `Making it yours`, async () => {
       await git('switch', '-c', 'kb/setup/company')
       await run('python3', ['docs/scripts/init_company.py', '--name', p.company, '--repo', repo, '--github', login, '--founder', p.founder, ...(p.second ? ['--second', p.second] : [])], { cwd: folder })
@@ -141,14 +149,12 @@ export class Setup {
     let guarded = true
     await this.step('save', 'Saving the first version', async () => {
       await git('add', '-A')
-      await git('-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`, 'commit', '--quiet', '-m', `Set up the ${p.company} Knowledge Base`, '-m', 'Why: first version, made from the template in the desktop app. Source: setup. Downstream: none.')
+      await git(...me, 'commit', '--quiet', '-m', `Set up the ${p.company} Knowledge Base`, '-m', 'Why: first version, made from the template in the desktop app. Source: setup. Downstream: none.')
       await git('push', '--quiet', '-u', 'origin', 'HEAD')
       const url = (await gh('pr', 'create', '--base', 'main', '--head', 'kb/setup/company', '--title', `Set up the ${p.company} Knowledge Base`, '--body', `First version, made during setup by ${p.founder}.`)).trim().split('\n').pop()!
-      const rules = { required_status_checks: { strict: true, contexts: ['frontmatter', 'markdownlint', 'links'] }, enforce_admins: true,
-        required_pull_request_reviews: { required_approving_review_count: 0 }, restrictions: null, allow_force_pushes: false, allow_deletions: false }
       try {
         await gh('repo', 'edit', repo, '--enable-auto-merge', '--enable-squash-merge', '--delete-branch-on-merge')
-        await this.protect(repo, rules)
+        await this.protect(repo)
       } catch { guarded = false }
       for (let i = 0; i < 20; i++) { // the checks need a moment to appear
         if (await gh('pr', 'checks', url, '--json', 'name', '--jq', 'length').then((n) => Number(n) >= 3, () => false)) break
@@ -163,11 +169,24 @@ export class Setup {
       }
     })
     await this.connect(repo)
+    this.update({ publicFor: p.isPublic ? repo : '' })
   }
-  private async protect(repo: string, rules: object) {
+
+  /** Changes who can read it, at a person's click. GitHub drops its own protection from a private one on a free plan, so the app remembers it and puts it back. */
+  async show(repo: string, isPublic: boolean): Promise<void> {
+    const guarded = () => run('gh', ['api', `repos/${repo}/branches/main/protection`, '--jq', '.required_status_checks.contexts | sort | join(",")'], { timeout: 20_000 }).then((t) => t.trim() === [...RULES.required_status_checks.contexts].sort().join(','), () => false)
+    const before = !isPublic && await guarded()
+    try { await run('gh', ['repo', 'edit', repo, '--visibility', isPublic ? 'public' : 'private', '--accept-visibility-change-consequences'], { timeout: 60_000 }) } catch (e) {
+      if (/403|404|not found|admin|permission|not allowed|disabled|must have/i.test((e as Error).message)) throw new Error('Only an owner or admin of the Knowledge Base on GitHub can change who reads it. Ask them to do it in their app.')
+      throw e
+    }
+    if (before && !(await guarded())) this.update({ guardFor: repo })
+    if (isPublic && this.settings().guardFor === repo) { await this.protect(repo).then(() => run('gh', ['repo', 'edit', repo, '--enable-auto-merge'])).catch(() => {}); this.update({ guardFor: '' }) }
+  }
+  private async protect(repo: string) {
     const { writeFileSync, rmSync } = await import('node:fs')
     const file = join(kbHome(), `.protection-${process.pid}.json`)
-    writeFileSync(file, JSON.stringify(rules))
+    writeFileSync(file, JSON.stringify(RULES))
     try { await run('gh', ['api', '-X', 'PUT', `repos/${repo}/branches/main/protection`, '--input', file]) } finally { rmSync(file, { force: true }) }
   }
 }

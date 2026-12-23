@@ -26,10 +26,12 @@ else if (x === 'api' && y === 'user/orgs') console.log('[{"login":"acmegoods"}]'
 else if (x === 'api' && y.startsWith('users/')) console.log(JSON.stringify({ login: y.slice(6), name: null, type: 'Organization' }))
 else if (x === 'api' && y.endsWith('/readme')) console.log('# Test Company A: Knowledge Base\\n\\nThe home of Acme Goods.')
 else if (x === 'api' && a.includes('.allow_auto_merge')) console.log(String(!fs.existsSync(W + '/checks.json')))
+else if (x === 'api' && y.endsWith('/protection') && a.includes('--jq')) { if (fs.existsSync(W + '/public') || fs.existsSync(W + '/paid')) console.log('frontmatter,links,markdownlint'); else { console.error('HTTP 403: Upgrade to GitHub Pro'); process.exit(1) } }
 else if (x === 'api' && y.includes('/branches/main')) console.log('true')
 else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
 else if (x === 'pr' && y === 'checks') console.log(3)
-else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN' })) }
+else if (x === 'repo' && y === 'edit' && a.includes('--visibility')) { if (fs.existsSync(W + '/not-admin')) { console.error('HTTP 403: Must have admin rights to Repository.'); process.exit(1) } if (at('--visibility') === 'public') fs.writeFileSync(W + '/public', ''); else fs.rmSync(W + '/public', { force: true }) }
+else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN', isPrivate: !fs.existsSync(W + '/public') })) }
 else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet', O, a[3]])
 else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
 else if (x === 'pr' && y === 'merge' && a.includes('--auto') && fs.existsSync(W + '/checks.json')) { console.error('GraphQL: Auto merge is not allowed for this repository'); process.exit(1) }

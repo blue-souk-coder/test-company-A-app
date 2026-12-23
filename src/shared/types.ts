@@ -100,6 +100,10 @@ export type Settings = {
   /** What the person told us about their company and their own work. */
   about: { company: string; work: string }
   /** Times of day, on this Mac's clock. */
+  /** The repository a person chose to let anyone read. Any other public one is not saved to. */
+  publicFor: string
+  /** The repository whose protection on GitHub went away when it became private. */
+  guardFor: string
   syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
   lastSync: string; lastBrief: string; briefChat: string | null
   /** Job title, the company name as shown to teammates, and which of the two to show. */
@@ -241,6 +245,8 @@ export type Api = {
   githubSignIn(): Promise<{ login: string }>
   checkRepo(p: { link: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>
+  /** Who can read the Knowledge Base on GitHub. Only from a person's click, on the Mac. */
+  visibility(p: { isPublic: boolean; sure: boolean }): Promise<void>
   createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void>
   setKey(p: { key: string; space?: string; owner?: Settings['keyOwner'] }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>

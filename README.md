@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-One Chief of Staff for your company, on your Mac and your iPhone. It reads the [Knowledge Base](https://github.com/blue-souk-coder/test-company-A-KB), answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
+One Chief of Staff for your company, on your Mac and your iPhone. It reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -39,6 +39,14 @@ Google wants to know an app before people can sign in with it. One person does t
 Ask for a graph and the Chief of Staff gives plain figures, which the app draws itself: columns, bars, lines, parts of a whole, headline figures and steps. Point at a chart to read a value, or open **See the figures** under it.
 
 Ask for a PDF, a Word document, a spreadsheet or slides and the finished file appears in the chat, with **Open** and **Save a copy**. It is made on the Mac, by the app, and stays there until you save it. Making a file never adds anything to the Knowledge Base. Spreadsheets hold real numbers, dates and sums, and only formulas that stay inside the file. On the iPhone you see that a file is ready, and open it on the Mac. A chat begun before this version can draw charts but not make files: start a new one for that.
+
+## Private or public
+
+A Knowledge Base is private unless someone chooses otherwise. **Settings, Knowledge Base, Who can read it** switches it either way, and everything else in the app works the same. Making it public asks first, because every file, every draft sent to GitHub and everything saved before becomes readable too.
+
+The app checks with GitHub before each commit. If the repository is public and nobody using this Mac has chosen that, nothing is sent and the app says why. Only an owner or admin on GitHub can change it.
+
+New companies start from files inside the app (`resources/starter.tar.gz`), so they do not depend on any other repository.
 
 ## Bringing in your history
 
