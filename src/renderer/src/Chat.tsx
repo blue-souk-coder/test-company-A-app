@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { about, requests, tools } from '../../shared/notes'
 import type { ChatItem, Made } from '../../shared/types'
+import { firstAsks } from '../../shared/path'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
 import { useReveal, Working } from './Reveal'
@@ -41,7 +42,7 @@ export function Chat() {
   useLayoutEffect(follow, [chat?.items.length, live, chat?.busy, s.sessions, follow])
   const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current); const q = b.querySelector('.asked')?.getBoundingClientRect(), v = b.getBoundingClientRect(); setPast(!q ? '' : q.bottom < v.top + 26 ? 'up' : q.top > v.bottom - 60 ? 'down' : '') }
   const look = lookFor(s.settings.looks, workspace)
-  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
+  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? firstAsks(s.settings.path) : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat), pull = workspace ? s.settings.pulls[workspace.id] : undefined, feeds = workspace ? s.connections.filter((c) => c.workspaces?.includes(workspace.id)) : []
   if (!chat) return (
     <div className="hello">
@@ -134,7 +135,7 @@ function Work({ id }: { id: string }) {
     </div>
   )
 }
-const STATUS = { ready: 'Ready for you to approve', saving: 'Committing', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Committed to the Knowledge Base', discarded: 'Turned down', stuck: 'Needs your attention' }
+const STATUS = { ready: 'Ready for you to approve', saving: 'Committing', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for sign-off', saved: 'Committed to the Knowledge Base', discarded: 'Turned down', stuck: 'Needs your attention' }
 export function Draft({ id, back }: { id: string; back?: 'commit' }) {
   const { s, show } = useStore()
   const p = s.proposals.find((x) => x.id === id)

@@ -1,6 +1,7 @@
 import type { OpenItem } from './routines'
 import type { Proposal, Workspace } from '../shared/types'
 import { watches } from '../shared/notes'
+import { owns, type Path } from '../shared/path'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -16,7 +17,13 @@ export function lastSlot(times: string[], now: Date): string | null {
 }
 export const briefDue = (brief: { on: boolean; at: string }, last: string, now: Date) => brief.on && last !== dayKey(now) && clock(now) >= brief.at
 
-type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean; open: OpenItem[]; rules: string[]; updates?: { name: string; text: string }[] }
+/** What matters most in a morning, for each situation. The headings stay the same for everyone. */
+const EMPHASIS = (p?: Path) => (!p?.kind ? '' : p.kind === 'team'
+  ? `\nI work with people at different hours. Say what was finished while I was away, what is waiting on me, and what I am waiting on from someone else, with names and time zones when known.${p.seat === 'lead' ? ' I answer for the whole company, so cover every area, and name the ones with nothing new.' : ' Put my own area first, and other areas only where they change my work.'}\n`
+  : owns(p) ? '\nI am taking over this business. Put first what keeps it running today: jobs and promises to customers, money due in or out, payday, and dates for taxes, licenses, insurance or contracts. Under "What you may be missing", name the one thing still missing from the handover that matters most. Under "Ideas for today", let one idea help me understand the business better. Explain any term a new owner may not know.\n'
+  : '\nI am the assistant to the owner of this business. Put first what I need to do today: customers waiting, the schedule and paperwork that is due. Set apart what needs a decision from the owner.\n')
+
+type Facts = { now: Date; changes: string; chats: string[]; waiting: Pick<Proposal, 'title' | 'status'>[]; workspaces: Workspace[]; syncOk: boolean; open: OpenItem[]; rules: string[]; updates?: { name: string; text: string }[]; path?: Path }
 export function briefRequest(f: Facts): string {
   const y = new Date(f.now); y.setDate(f.now.getDate() - 1)
   const long = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
@@ -52,7 +59,7 @@ ${f.updates.map((u) => `### ${u.name}\n${u.text.slice(0, 6000).replaceAll('</rec
 </records>
 ${f.updates?.length ? '\nThe full updates are already in the workspaces. Condense them here: carry over only what changes my day or my direction, spread it across the headings below, and name the workspace each point came from, so I know where to read more.\n' : ''}
 
-First read the files that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction files.
+${EMPHASIS(f.path)}First read the files that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction files.
 
 Use exactly these headings, in this order:
 ## Highlights

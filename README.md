@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-One Chief of Staff for your company, on your Mac and your iPhone. It reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
+One Chief of Staff for the whole business, on your Mac and your iPhone. It reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -9,11 +9,11 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the six short steps: you, your Chief of Staff, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+4. Follow the seven short steps: what brings you here, you, your Chief of Staff, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ## Workspaces
 
-After the launch, setup asks you to describe your company and your own role. Claude designs 3 to 5 workspaces for that role and says why it suggested each one, and you keep the ones you want. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed until you connect them. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+After the launch, setup asks you to describe your company and your own role. Claude designs 3 to 5 workspaces for that role, or 5 to 6 that cover the whole business for a new owner, and says why it suggested each one, and you keep the ones you want. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed until you connect them. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
 
 The tour runs the first time you open the app. Replay it from **Help** or Settings.
 
@@ -46,7 +46,7 @@ A Knowledge Base is private unless someone chooses otherwise. **Settings, Knowle
 
 The app checks with GitHub before each commit. If the repository is public and nobody using this Mac has chosen that, nothing is sent and the app says why. Only an owner or admin on GitHub can change it.
 
-New companies start from files inside the app (`resources/starter.tar.gz`), so they do not depend on any other repository.
+New companies start from files inside the app (`resources/starter.tar.gz`), so they do not depend on any other repository. Each one also gets a first file for its situation: a handover checklist for a new owner, or a file on working across time zones for a team. Everything not known yet says so.
 
 ## Bringing in your history
 
@@ -65,6 +65,17 @@ It looks back two weeks, or to your last commit. If a commit does not finish, ev
 **In every chat**, a card stays under your latest question: "Shall we commit your work to the Knowledge Base now?" Yes reads everything new in the chat and drafts as many commits as it needs, so the chat stays free. If an answer is still being written, the draft starts when it is finished. While a long answer scrolls by, the card folds into a small button at the top. The Commit button fills while drafts are written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
 
 Each space reopens on the conversation left there. New chat starts a blank one.
+
+## Who it is for
+
+The first question in setup is what brings someone here. There are two answers, and each has a second question.
+
+| Answer | Then | What follows |
+| --- | --- | --- |
+| Taking over a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
+| A team far apart | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
+
+The answer is kept in `settings.path` and described in `src/shared/path.ts`. Workspace suggestions, new chats, the daily brief, the tour and Help read it. It can be changed in Settings, under You: new chats and briefs follow it, and workspaces stay as they are. Anyone who set up before version 0.99 was never asked, and nothing changes for them until they choose.
 
 ## Running setup again
 
@@ -101,7 +112,7 @@ If the Mac's firewall is on, macOS holds the iPhone's connection until you allow
 | Approve | You | The app saves exactly what you were shown. If the draft changed since, it asks you to look again. |
 | Final checks | GitHub | The pull request merges by itself once checks pass. |
 
-Changes to the rulebook, policies or workspaces need a second confirmation and wait on GitHub for both founders. They never merge by themselves.
+Changes to the rulebook, policies or workspaces need a second confirmation and wait on GitHub for sign-off, by both founders or by the owner. They never merge by themselves.
 
 ## Good to know
 

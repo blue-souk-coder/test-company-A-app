@@ -104,6 +104,6 @@ export function Arrive({ chief, spaces, name, company, onDone }: { chief: Look; 
   return <div className={home ? 'story launch arrive home' : 'story launch arrive'}><canvas ref={el} aria-hidden="true" />
     <div className="flying" style={{ ...chiefAt, scale: String(chiefAt.scale) }}><Seal look={chief} size={104} /></div>
     {spaces.map((w, i) => { const a = -Math.PI / 2 + (i + 0.5) / spaces.length * Math.PI * 2, r = u * 0.42; return <div key={w.id} className={here ? 'flying' : 'flying hidden'} style={{ left: home ? 43 : cx + Math.cos(a) * r * 1.25, top: home ? 161 + i * 54 : cy + Math.sin(a) * r, scale: home ? String(38 / 64) : '1', transitionDelay: `${home ? i * 0.06 : 0.1 + i * 0.12}s` }}><Seal look={w.look} size={64} /></div> })}
-    {at === 0 && words(0, spaces.length ? 'Shaped around you.' : 'Everything in its place.', spaces.length ? `${spaces.length === 1 ? 'One workspace' : `${['', '', 'Two', 'Three', 'Four', 'Five'][spaces.length] ?? spaces.length} workspaces`}, made for the way you work.` : undefined)}
+    {at === 0 && words(0, spaces.length ? 'Shaped around you.' : 'Everything in its place.', spaces.length ? `${spaces.length === 1 ? 'One workspace' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][spaces.length] ?? spaces.length} workspaces`}, made for the way you work.` : undefined)}
     {at >= 1 && words(1, title, more)}</div>
 }

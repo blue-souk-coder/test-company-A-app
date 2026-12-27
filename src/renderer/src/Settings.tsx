@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FINISHES, FORMS, GRAINS, GROUNDS, HUED, SANDS, SHAPES, STONES, TINTS, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
 import { Connections } from './Connections'
+import { CREW, CREWS, SEAT, SEATS, type Path } from '../../shared/path'
 import { Icon, type IconName } from './Icon'
 import { Orb } from './Orb'
 import { Sheet } from './Panels'
@@ -110,6 +111,13 @@ function Readers() {
   return <Rows title="Who can read it"><Line title="Private or public" note={note}><div className="seg" role="group" aria-label="Who can read it"><button aria-pressed={open === false} disabled={busy || open === null} onClick={() => { setAsking(false); if (open) choose(false) }}>Private</button><button aria-pressed={chosen} disabled={busy || open === null} onClick={() => { if (!chosen) setAsking(true) }}>Public</button></div></Line>
     {asking && !busy && <div className="notice readers"><strong>{open ? 'Keep it public?' : 'Make it public?'}</strong><p>Everything in it becomes readable by anyone: every file, every draft sent to GitHub, and everything saved in the past. You can make it private again, but not take back copies people have made.</p><label className="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>I want anyone on the internet to be able to read it.</span></label><div className="actions"><button className="quiet" onClick={() => { setAsking(false); setSure(false) }}>Cancel</button><button className="primary" disabled={!sure} onClick={() => choose(true)}>{open ? 'Keep it public' : 'Make it public'}</button></div></div>}</Rows>
 }
+/** What setup asked first, for anyone whose situation has changed. */
+function Situation() {
+  const { s, api, act } = useStore(), p = s.settings.path, change = (x: Partial<Path>) => void act(() => api.update({ path: { ...p, ...x } }))
+  return <Rows title="What brings you here"><Line title="My situation" note="New chats and briefs follow this. Your workspaces stay as they are."><div className="seg" role="group" aria-label="My situation"><button aria-pressed={p.kind === 'owner'} onClick={() => change({ kind: 'owner' })}>Taking over a business</button><button aria-pressed={p.kind === 'team'} onClick={() => change({ kind: 'team' })}>A team far apart</button></div></Line>
+    {p.kind === 'owner' && <Line title="Who uses it"><select className="field" aria-label="Who uses it" value={p.crew} onChange={(e) => change({ crew: e.target.value as Path['crew'] })}>{CREWS.map((k) => <option key={k} value={k}>{CREW[k]}</option>)}</select></Line>}
+    {p.kind === 'team' && <Line title="What I look after"><select className="field" aria-label="What I look after" value={p.seat} onChange={(e) => change({ seat: e.target.value as Path['seat'] })}>{SEATS.map((k) => <option key={k} value={k}>{SEAT[k]}</option>)}</select></Line>}</Rows>
+}
 export function Settings({ at }: { at?: SettingsPart }) {
   const { s, api, act, show, open, setTour } = useStore(), set = s.settings, change = (x: Parameters<typeof api.update>[0]) => void act(() => api.update(x))
   const [part, setPart] = useState<SettingsPart>(at ?? 'you'), [pick, setPick] = useState('chief'), [name, setName] = useState(set.name), [initials, setInitials] = useState(set.initials), [title, setTitle] = useState(set.title), [team, setTeam] = useState(set.team), [limit, setLimit] = useState(String(set.monthlyLimit)), body = useRef<HTMLDivElement>(null)
@@ -119,6 +127,7 @@ export function Settings({ at }: { at?: SettingsPart }) {
   return <Sheet title="Settings" wide className="settings"><div className="parts" role="tablist" aria-orientation="vertical" aria-label="Settings" onKeyDown={arrow}>{PARTS.map(([k, label, icon]) => <button key={k} role="tab" aria-selected={part === k} tabIndex={part === k ? 0 : -1} onClick={() => setPart(k)}><Icon name={icon} size={18} />{label}</button>)}</div>
     <div className="part" key={part} role="tabpanel" aria-label={heading} ref={body}><header><h3>{heading}</h3><p>{line}</p></header>
       {part === 'you' && <form className="stack" onSubmit={(e) => { e.preventDefault(); change({ name, initials, title, team }) }}><div className="pair"><label className="grow">Name<input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" /></label><label className="narrow">Initials<input className="field" value={initials} maxLength={4} onChange={(e) => setInitials(e.target.value)} aria-label="Your initials" /></label></div><CardFields name={name} title={title} team={team} card={set.card} onTitle={setTitle} onTeam={setTeam} onCard={(card) => change({ card })} /><button className="primary" disabled={name === set.name && initials === set.initials && title === set.title && team === set.team}>Save</button></form>}
+      {part === 'you' && <Situation />}
       {part === 'looks' && <><Rows><Line title="Theme"><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => change({ theme: t })}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></Line>
           <Line title="App color" note={`${GROUND[set.ground]}. Your bubbles and chat icons keep their own color.`}><div className="hues many grounds">{GROUNDS.map((x) => <button key={x} data-swatch={x} aria-label={`${GROUND[x]} app color`} title={GROUND[x]} aria-pressed={set.ground === x} onClick={() => change({ ground: x })} />)}</div></Line></Rows>
         <ChatLook look={set.bubbles} change={(bubbles) => change({ bubbles })} />

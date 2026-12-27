@@ -1,3 +1,4 @@
+import type { Path } from './path'
 import type { SignName } from './signs'
 import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
@@ -99,6 +100,8 @@ export type Settings = {
   name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
   /** What the person told us about their company and their own work. */
   about: { company: string; work: string }
+  /** Taking over a business, or keeping a far-apart team in step. */
+  path: Path
   /** Times of day, on this Mac's clock. */
   /** The repository a person chose to let anyone read. Any other public one is not saved to. */
   publicFor: string
@@ -152,7 +155,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>
@@ -160,7 +163,7 @@ export type Api = {
   commitBuild(p: { chat: string | null; sources: string[]; publicOk: boolean }): Promise<CommitView>
   /** Drafts commits from everything new in one chat, once its answer is finished. Each draft still waits for a person's approval. */
   commitSession(p: { chat: string }): Promise<void>
-  suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
+  suggest(p: { company: string; work: string; /** Adding to workspaces that are already there, so only what was asked for. */ adding?: boolean }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
   /** Starts or stops listening. What is heard arrives as `heard` events. Resolves once the microphone is on. */
   dictate(p: { on: boolean }): Promise<void>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { alone, others } from '../../shared/path'
 import type { Recurring, SavePrompts, Workspace } from '../../shared/types'
 import { about, produces, putPart, tools, watches } from '../../shared/notes'
 import { AboutFields, names, rows } from './About'
@@ -24,7 +25,7 @@ export function SpaceEditor({ id }: { id: string | null }) {
   const made = () => ({ ...w, always: lines(always), never: lines(never), members: members.split(',').map((m) => m.trim()).filter(Boolean) })
   const keep = () => { setBusy(true); void act(async () => { await api.saveMine({ id: id!, workspace: made() }); show({ kind: 'settings', at: 'spaces' }) }).finally(() => setBusy(false)) }
   const save = () => { setBusy(true); void act(async () => { const p = await api.saveWorkspace({ id: mine ? null : id, workspace: made() }); show({ kind: 'review', id: p.id }) }).finally(() => setBusy(false)) }
-  return <Sheet wide title={id ? 'Workspace settings' : 'New workspace'} foot={<><button className="quiet" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Cancel</button>{mine && <><button className="quiet" disabled={busy} onClick={() => (sure ? void act(async () => { await api.removeMine({ id: id! }); show({ kind: 'settings', at: 'spaces' }) }) : setSure(true))}>{sure ? 'Delete for good' : 'Delete'}</button><button className="secondary" disabled={busy} onClick={save}>Share with team</button></>}<button className="primary" disabled={!w.name.trim() || !w.purpose.trim() || !w.reads.length || busy} onClick={mine ? keep : save}>{busy ? 'Preparing' : mine ? 'Save' : 'Look it over'}</button></>}>
+  return <Sheet wide title={id ? 'Workspace settings' : 'New workspace'} foot={<><button className="quiet" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Cancel</button>{mine && <><button className="quiet" disabled={busy} onClick={() => (sure ? void act(async () => { await api.removeMine({ id: id! }); show({ kind: 'settings', at: 'spaces' }) }) : setSure(true))}>{sure ? 'Delete for good' : 'Delete'}</button>{!alone(s.settings.path) && <button className="secondary" disabled={busy} onClick={save}>Share with {s.settings.path.kind === 'owner' ? others(s.settings.path) : 'team'}</button>}</>}<button className="primary" disabled={!w.name.trim() || !w.purpose.trim() || !w.reads.length || busy} onClick={mine ? keep : save}>{busy ? 'Preparing' : mine ? 'Save' : 'Look it over'}</button></>}>
     <div className="space-top"><Seal look={w} size={76} /><div><h1>{w.name || 'New workspace'}</h1><p>{w.purpose || 'One area of work, set up for the whole team.'}</p></div></div>
     <div className="tabs" role="tablist">{Object.entries(TABS).map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => { setTold(read(w.notes)); setTab(k as typeof tab) }}>{t}</button>)}</div>
     <div className="stack" role="tabpanel">

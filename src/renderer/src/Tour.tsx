@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { alone, firstAsks } from '../../shared/path'
 import { Icon, type IconName } from './Icon'
 import { Sheet } from './Panels'
 import { lookFor, Seal } from './Seal'
@@ -11,8 +12,8 @@ const STEPS: Step[] = [
   { at: 'chief', title: 'Start here', body: 'Your Chief of Staff knows your whole company. Ask anything, any time. Your daily brief waits here too.' },
   { at: 'spaces', title: 'Your workspaces', body: 'One for each kind of work, already set up for you. Step into one when you know what you are working on.' },
   { at: 'composer', title: 'Say it in your own words', body: 'Write the way you would to a colleague. Answers link to the files they came from, so you can check anything important.', show: <div className="says" aria-hidden="true"><span>What did we decide about pricing?</span><span>Write a one-page summary for the team.</span></div> },
-  { at: 'waiting', title: 'Nothing is saved without you', body: 'Drafts wait here for your yes. Read one, then approve, edit or reject it. Only then does your team see it.', show: <Sample icon="edit" title="November cost report" note="Ready for you to approve" /> },
-  { at: 'commit', title: 'Commit: from chat to company', body: 'When something is finished, say yes and it travels up here. The button fills while the commit is drafted, then turns green and counts what is ready.', show: <div className="ways" aria-hidden="true"><div><Icon name="down" size={17} /><span><strong>Want the newest?</strong><small>Get the latest brings in what your team has committed.</small></span></div><div className="up"><Icon name="down" size={17} /><span><strong>Ready to share?</strong><small>Commit all at once, or open each draft to approve, edit or reject it.</small></span></div></div>, mac: true },
+  { at: 'waiting', title: 'Nothing is saved without you', body: 'Drafts wait here for your yes. Read one, then approve, edit or reject it. Only then is it saved.', show: <Sample icon="edit" title="November cost report" note="Ready for you to approve" /> },
+  { at: 'commit', title: 'Commit: from chat to company', body: 'When something is finished, say yes and it travels up here. The button fills while the commit is drafted, then turns green and counts what is ready.', show: <div className="ways" aria-hidden="true"><div><Icon name="down" size={17} /><span><strong>Want the newest?</strong><small>Get the latest brings in everything that has been committed.</small></span></div><div className="up"><Icon name="down" size={17} /><span><strong>Ready to share?</strong><small>Commit all at once, or open each draft to approve, edit or reject it.</small></span></div></div>, mac: true },
   { at: 'team', title: 'Your team is one click away', body: 'Your latest chats rest in this corner. Open all chats to reach everyone.', mac: true },
   { title: 'On your iPhone too', body: 'Use your Mac and your iPhone at the same time. What you do on one shows up on the other. You can connect it now, or later in Settings, under iPhone.', mac: true, pair: true },
   { title: 'That is all you need', body: 'Settings makes it yours, and Help answers the rest. Try your first question.' }
@@ -24,9 +25,12 @@ const ring = (r: DOMRect) => { const left = Math.max(3, r.left - 7), top = Math.
 /** The phone keeps both behind one button at the top. */
 const PHONE: Record<string, Partial<Step>> = { spaces: { at: 'chief', body: 'Tap here to switch to a workspace. There is one for each kind of work, already set up for you.' } }
 
+/** The person at the other end, for an owner and an assistant. */
+const NEAR: Record<string, Partial<Step>> = { assistant: { title: 'Your assistant is one click away' }, helper: { title: 'The owner is one click away' } }
+
 /** Points at the real screen, one thing at a time. */
 export function Tour({ onDone, offer, onStop }: { onDone: () => void; offer?: boolean; onStop?: (at: string) => void }) {
-  const { phone, send, s, go, show } = useStore(), steps = phone ? STEPS.filter((x) => !x.mac).map((x) => ({ ...x, ...PHONE[x.at ?? ''] })) : STEPS
+  const { phone, send, s, go, show } = useStore(), steps = phone ? STEPS.filter((x) => !x.mac).map((x) => ({ ...x, ...PHONE[x.at ?? ''] })) : STEPS.filter((x) => x.at !== 'team' || !alone(s.settings.path)).map((x) => (x.at === 'team' && s.settings.path.kind === 'owner' ? { ...x, ...NEAR[s.settings.path.crew] } : x))
   const [n, setN] = useState(offer ? -1 : 0), asking = n < 0, [hole, setHole] = useState<DOMRect | null>(null), card = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 380, h: 260 })
   const step = steps[Math.max(0, n)]!, last = n === steps.length - 1
   useEffect(() => { show(null); go(null) }, [])
@@ -53,11 +57,11 @@ export function Tour({ onDone, offer, onStop }: { onDone: () => void; offer?: bo
     else { left = fit(hole.left + hole.width / 2 - size.w / 2, W - size.w); top = hole.top > H / 2 ? hole.top - size.h - gap : hole.bottom + gap }
   }
   if (asking) return <div className="tour asking" role="dialog" aria-modal="true" aria-label="Tour"><div className="spot none" />
-    <div ref={card} tabIndex={-1} className="tour-card offer-tour"><Seal look={lookFor(s.settings.looks, null)} size={84} /><h2>Shall I show you around?</h2><p>{phone ? 'Five' : 'Eight'} quick stops, about a minute. Or start now, and find the tour in Help whenever you like.</p><div className="actions"><button className="secondary" onClick={onDone}>Start working</button><button className="primary" onClick={() => setN(0)}>Show me around</button></div></div></div>
+    <div ref={card} tabIndex={-1} className="tour-card offer-tour"><Seal look={lookFor(s.settings.looks, null)} size={84} /><h2>Shall I show you around?</h2><p>{['', '', '', '', '', 'Five', 'Six', 'Seven', 'Eight'][steps.length]} quick stops, about a minute. Or start now, and find the tour in Help whenever you like.</p><div className="actions"><button className="secondary" onClick={onDone}>Start working</button><button className="primary" onClick={() => setN(0)}>Show me around</button></div></div></div>
   return <div className="tour" role="dialog" aria-modal="true" aria-label="Tour">
     <div className={hole ? 'spot' : 'spot none'} style={hole ? ring(hole) : undefined} />
     <div ref={card} tabIndex={-1} className={step.pair ? 'tour-card wider' : 'tour-card'} style={{ left, top }}><div key={n} className="tour-in"><p className="meta" aria-live="polite">{n + 1} of {steps.length}</p><h2>{step.title}</h2><p>{step.body}</p>{step.show}{step.pair && <div className="stack pair-here"><PhonePair /></div>}
-      {last && (s.hasKey ? <div className="ideas left">{['What is in our Knowledge Base?', 'What can you help me with?', 'Help me write down a decision'].map((q) => <button key={q} onClick={() => { onDone(); void send(q) }}>{q}</button>)}</div> : <p className="help">Connect Claude in Settings on your Mac first. Then you can ask your first question.</p>)}</div>
+      {last && (s.hasKey ? <div className="ideas left">{(s.settings.path.kind ? firstAsks(s.settings.path) : ['What is in our Knowledge Base?', 'What can you help me with?', 'Help me write down a decision']).map((q) => <button key={q} onClick={() => { onDone(); void send(q) }}>{q}</button>)}</div> : <p className="help">Connect Claude in Settings on your Mac first. Then you can ask your first question.</p>)}</div>
       <div className="stops" aria-hidden="true">{steps.map((x, i) => <i key={x.title} className={i <= n ? 'on' : ''} />)}</div>
       <div className="actions">{n > 0 && <button className="quiet" onClick={() => setN(n - 1)}>Back</button>}{!last && <button className="quiet" onClick={onDone}>Skip</button>}<span className="grow" /><button className="primary" onClick={() => (last ? onDone() : setN(n + 1))}>{last ? 'Finish' : 'Next'}</button></div></div>
   </div>
@@ -80,11 +84,18 @@ const TOPICS: [string, string][] = [
   ['How do I use it on my iPhone?', 'Open Settings, then iPhone, and choose Connect an iPhone. Join the same Wi-Fi as your Mac, point the iPhone camera at the code, and tap the link. Then tap Share and Add to Home Screen to keep it like an app. You can use both at the same time. Your Mac needs to be awake with this app open.'],
   ['Can it see my email or bank?', 'Only if you connect them in Settings, under Connections. It can read them and never send, change or pay for anything. You choose which workspaces can use each one.'],
   ['Who can read team chat?', 'Channels are read by everyone in the chat. A message to one person is locked, so only the two of you can read it.'],
+  ['Can I change what I said brings me here?', 'Yes. Open Settings, then You. New chats and briefs follow it from then on. Your workspaces and files stay as they are.'],
   ['Can I change a workspace later?', 'Yes, all of it. Open the workspace and choose Workspace settings. Change its name, description, documents and rules, or have the description written again.'],
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved files are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]
 const WORDS: [string, string][] = [['Knowledge Base', 'All the files your company has agreed to keep.'], ['Chief of Staff', 'The AI assistant you talk to. It reads the Knowledge Base before it answers.'], ['Workspace', 'A place for one kind of work, with its own rules.'], ['Draft', 'A file that has been written but not saved.'], ['Commit', 'A saved change to the Knowledge Base, with your name on it.'], ['Approve', 'Your yes. It saves the draft for everyone.'], ['GitHub', 'The service where the files are stored, with every earlier version.']]
+/** What each of the two asks first. */
+const START: Record<string, [string, string][]> = {
+  owner: [['I just took over. Where do I begin?', 'Ask "What should I ask the previous owner?" while that person can still answer. If this Knowledge Base was made during setup, it has a handover checklist under Operations. Fill in one row at a time, or say what you found and let your Chief of Staff draft the change.'], ['Can it tell me which taxes and licenses apply?', 'It can keep the list, the dates and your questions, and show what the records say. An accountant or a lawyer decides what applies to your business.']],
+  team: [['How do we work without more meetings?', 'Ask your Chief of Staff to write a handoff for what you did today, and commit it. A teammate elsewhere can ask what changed while they were away, and carry on from there.']]
+}
 export function Help({ onTour }: { onTour: () => void }) {
-  return <Sheet title="Help"><button className="secondary full" onClick={onTour}>Take the tour</button><h3>Common questions</h3><div className="faq">{TOPICS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div><h3>Words you will see</h3><dl>{WORDS.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl></Sheet>
+  const { s } = useStore()
+  return <Sheet title="Help"><button className="secondary full" onClick={onTour}>Take the tour</button><h3>Common questions</h3><div className="faq">{[...(START[s.settings.path.kind] ?? []), ...TOPICS].map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div><h3>Words you will see</h3><dl>{WORDS.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl></Sheet>
 }

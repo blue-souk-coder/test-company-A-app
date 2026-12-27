@@ -11,11 +11,12 @@ import type { Proposals } from './kb/proposals'
 import { loadChief } from './kb/repo'
 import { loadSpecialist, type SpecialistId } from './kb/specialists'
 import { run } from './exec'
-import { DESCRIBE, described, FORMAT, plain, SYSTEM, toDrafts, type Ask, type Describe, type Draft } from './suggest'
+import { DESCRIBE, described, designer, FORMAT, plain, toDrafts, type Ask, type Describe, type Draft } from './suggest'
 import { JsonFile } from './store'
 import { runTool, toolDefs } from './tools'
 import { EXTENSION, make, type Studio } from './make'
 import { HOW_TO_CHART } from '../shared/chart'
+import { manner, situation } from '../shared/path'
 
 export const MODEL = 'claude-sonnet-5-5'
 /** Fixed here so nothing in the Mac's environment can send the key elsewhere. */
@@ -128,7 +129,7 @@ export class Chats {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
       system: [
         { type: 'text', text: `The rulebook, AGENTS.md:\n\n${readFileSync(join(root, 'AGENTS.md'), 'utf8')}` },
-        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}`, cache_control: { type: 'ephemeral' } }
+        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}${manner(this.d.settings().path)}`, cache_control: { type: 'ephemeral' } }
       ],
       tools: [...chief.tools, 'ask_specialist', 'recent_changes', 'use_connection', 'make_file', ...(w ? [] : ['choose_workspace'])], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
     }
@@ -379,7 +380,7 @@ export class Chats {
     try {
       const m = await client.beta.messages.stream({
         model: MODEL, max_tokens: 4000, system: DESCRIBE, thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
-        messages: [{ role: 'user', content: `<company>\n${s.about.company}\n</company>\n\n<work>\n${s.about.work}\n</work>\n\n<workspace>\n${JSON.stringify(w, null, 1)}\n</workspace>\n\nWrite the description.` }],
+        messages: [{ role: 'user', content: `${situation(s.path) ? `<situation>${situation(s.path)}</situation>\n\n` : ''}<company>\n${s.about.company}\n</company>\n\n<work>\n${s.about.work}\n</work>\n\n<workspace>\n${JSON.stringify(w, null, 1)}\n</workspace>\n\nWrite the description.` }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
       } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 60_000 }).finalMessage()
       this.charge(m.usage)
@@ -426,20 +427,20 @@ export class Chats {
   /** Drafts workspaces from a few words about someone's work. Creates nothing. */
   async suggest(ask: Ask): Promise<{ drafts: Draft[]; ai: boolean; note?: string }> {
     const key = this.d.key(), s = this.d.settings()
-    if (!key) return { drafts: plain(), ai: false, note: 'Claude is not connected yet, and these are made by Claude from what you wrote.' }
-    if (this.spent() >= s.monthlyLimit) return { drafts: plain(), ai: false, note: 'This month\'s spending limit has been reached. You can raise it in Settings.' }
+    if (!key) return { drafts: plain(s.path), ai: false, note: 'Claude is not connected yet, and these are made by Claude from what you wrote.' }
+    if (this.spent() >= s.monthlyLimit) return { drafts: plain(s.path), ai: false, note: 'This month\'s spending limit has been reached. You can raise it in Settings.' }
     try {
       const client = connect(key, this.d.space(), this.d.baseURL)
       const m = await client.beta.messages.stream({
-        model: MODEL, max_tokens: 16_000, system: SYSTEM, thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: FORMAT },
-        messages: [{ role: 'user', content: `${s.title ? `<title>${s.title}</title>\n\n` : ''}${this.d.connections.list().length ? `<connected_services>${this.d.connections.list().map((c) => c.name).join(', ')}</connected_services>\n\n` : ''}${ask.company ? `<company>\n${ask.company}\n</company>\n\n` : ''}<role>\n${ask.work}\n</role>` }],
+        model: MODEL, max_tokens: 16_000, system: designer(s.path, ask.adding), thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: FORMAT },
+        messages: [{ role: 'user', content: `${situation(s.path) ? `<situation>${situation(s.path)}</situation>\n\n` : ''}${s.title ? `<title>${s.title}</title>\n\n` : ''}${this.d.connections.list().length ? `<connected_services>${this.d.connections.list().map((c) => c.name).join(', ')}</connected_services>\n\n` : ''}${ask.company ? `<company>\n${ask.company}\n</company>\n\n` : ''}<role>\n${ask.work}\n</role>` }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
       } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 150_000 }).finalMessage()
       this.charge(m.usage)
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
-      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), `${ask.company}\n${ask.work}`, ask.work), ai: true }
+      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), `${ask.company}\n${ask.work}`, ask.work, s.path, ask.adding), ai: true }
     } catch (e) {
-      return { drafts: plain(), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} What you wrote is saved.` }
+      return { drafts: plain(s.path), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} What you wrote is saved.` }
     }
   }
 }

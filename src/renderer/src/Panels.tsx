@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
+import { alone, others, signers } from '../../shared/path'
 import { IconButton } from './Icon'
 import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
@@ -96,10 +97,11 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
   useEffect(() => setSure(false), [p?.hash])
   useEffect(() => { if (stage !== 'sent') return; const t = setTimeout(() => show(back || (!phone && toApprove(s).length) ? { kind: 'commit' } : null), 2300); return () => clearTimeout(t) }, [stage])
   if (!p) return null
+  const solo = alone(s.settings.path), team = others(s.settings.path) || 'your team'
   const job = s.drafting.find((d) => d.chat === p.chatId), busy = stage !== 'look', open_ = ['ready', 'stuck'].includes(p.status), blocked = p.problems.length > 0 || (p.rules && !both) || busy || !!job, leave = () => show(back ? { kind: back } : null)
   const approve = async () => { if (phone && !sure) return setSure(true); setStage('sending'); const [done] = await Promise.all([act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })), new Promise((r) => setTimeout(r, 1500))]); setSure(false); setStage(done && done.status !== 'stuck' ? 'sent' : 'look') }
   const revise = () => { const text = edit!.trim(); if (text) void act(async () => { await api.revise({ id, text }); setEdit(null) }) }
-  if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules ? 'Both founders sign off on GitHub, then everyone has it.' : `${p.title}. Everyone has it once GitHub finishes its checks.`} /></Sheet>
+  if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules ? `${signers(s.settings.path).sign} on GitHub, then ${solo ? 'it is saved' : 'everyone has it'}.` : `${p.title}. ${solo ? 'It is saved' : 'Everyone has it'} once GitHub finishes its checks.`} /></Sheet>
   return (
     <Sheet wide title={open_ ? 'Review this commit' : p.title} foot={open_ && edit === null ? <>
       <button className="quiet" onClick={() => void act(async () => { await api.discard({ id }); leave() })}>Reject</button>
@@ -111,15 +113,15 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
       {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
       {p.note && <div className="notice">{p.note}</div>}
       {!!p.problems.length && <div className="notice"><strong>Not ready yet</strong><ul>{p.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}
-      {open_ && !p.problems.length && <p className="ok">All checks passed. Your team sees this once you approve.</p>}
+      {open_ && !p.problems.length && <p className="ok">All checks passed. {solo ? 'It is saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
       {p.files.map((f) => { const lines = f.isNew ? [] : changes(p.diff, f.path); return (
         <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'} in {place(f.path)}</p>
           {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}
         </article>) })}
-      {p.rules && open_ && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. Both founders have agreed to it.</span></label>}
+      {p.rules && open_ && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. {signers(s.settings.path).agreed}</span></label>}
       <details className="tech"><summary>Show technical details</summary><pre>{p.diff}</pre></details>
       {p.url && (phone ? <a className="source" href={p.url} target="_blank" rel="noreferrer noopener">See it on GitHub</a> : <button className="source" onClick={() => void act(() => api.openExternal({ url: p.url! }))}>See it on GitHub</button>)}
     </Sheet>
   )
 }
-const STATUS_LONG: Record<string, string> = { saving: 'Committing now.', checking: 'Approved. GitHub is running the final checks, then it is committed by itself.', 'needs-founders': 'Sent to GitHub, where both founders sign off.', saved: 'Committed. Everyone has it.' }
+const STATUS_LONG: Record<string, string> = { saving: 'Committing now.', checking: 'Approved. GitHub is running the final checks, then it is committed by itself.', 'needs-founders': 'Sent to GitHub, where a rules change is signed off.', saved: 'Committed. It is in your Knowledge Base.' }

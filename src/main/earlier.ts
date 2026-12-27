@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
+import type { Path } from '../shared/path'
 import type { Look, Workspace } from '../shared/types'
 import { JsonFile } from './store'
 
 /** A setup that was set aside. Nothing in it is ever deleted: `chats` are resting here, and `all` is every chat it had, wherever they are now. */
 export type Kept = {
-  id: string; at: string; repo: string; company: string; team: string; about: { company: string; work: string }
+  id: string; at: string; repo: string; company: string; team: string; about: { company: string; work: string }; /** Missing in setups archived before it was asked. */ path?: Path
   workspaces: Workspace[]; looks: Record<string, Look>; runHere: string[]; scopes: Record<string, string[] | null>; chats: string[]; all: string[]
 }
 export class Earlier {

@@ -13,6 +13,7 @@ import { McpSignIn } from './mcp'
 import { GOOGLE_KINDS } from '../shared/services'
 import { Past } from './past'
 import { crewHere } from './kb/specialists'
+import { CREWS, KINDS as PATHS, SEATS, situation, UNASKED } from '../shared/path'
 import { CHEERS, Team } from './team'
 import { Chats, testKey } from './chats'
 import type { Studio } from './make'
@@ -36,14 +37,14 @@ import { JsonFile } from './store'
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
 const PULLED = 'What is new'
-const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, publicFor: '', guardFor: '', about: { company: '', work: '' }, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'ocean', finish: 'frosted', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'midnight', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
+const FRESH: Settings = { setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, publicFor: '', guardFor: '', about: { company: '', work: '' }, path: UNASKED, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'ocean', finish: 'frosted', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'midnight', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const look = z.string().trim().max(1000)
 const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.enum(FACE.hair), skin: z.number().int().min(0).max(5), tone: z.number().int().min(0).max(5), beard: z.enum(FACE.beard), hat: z.enum(FACE.hat), wear: z.enum(FACE.wear), extras: z.array(z.enum(FACE.extras)).max(8) })
 const inputs: Partial<Record<Method, z.ZodType>> = {
   setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(BACKS), symbol: z.enum(SYMBOLS), face: face.optional() }) }),
-  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }), bubbles: z.object({ tint: z.enum(TINTS), finish: z.enum(FINISHES), shape: z.enum(SHAPES), float: z.boolean() }), orbs: z.object({ look: z.enum(GRAINS), form: z.enum(FORMS), tint: z.enum(['own', ...HUED]) }), ground: z.enum(GROUNDS), sand: z.enum(SANDS), keyOwner: z.enum(['company', 'own']) }).partial().strict(),
+  update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, path: z.object({ kind: z.enum(['', ...PATHS]), crew: z.enum(CREWS), seat: z.enum(SEATS) }), syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }), bubbles: z.object({ tint: z.enum(TINTS), finish: z.enum(FINISHES), shape: z.enum(SHAPES), float: z.boolean() }), orbs: z.object({ look: z.enum(GRAINS), form: z.enum(FORMS), tint: z.enum(['own', ...HUED]) }), ground: z.enum(GROUNDS), sand: z.enum(SANDS), keyOwner: z.enum(['company', 'own']) }).partial().strict(),
   commitCheck: z.object({ chat: id.nullable() }), commitSession: z.object({ chat: id }), commitBuild: z.object({ chat: id.nullable(), sources: z.array(z.string().min(1).max(100)).min(1).max(60), publicOk: z.boolean() }),
   setAside: z.object({ bring: z.boolean() }), setupJoin: z.object({ id }), setupReturn: z.object({ id }), workspaceReturn: z.object({ id, workspace: id }),
   chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }), madeOpen: z.object({ chat: id, id }), madeSave: z.object({ chat: id, id }),
@@ -57,7 +58,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   advise: z.object({ connection: id.optional() }), arrange: z.object({ places: z.array(z.object({ connection: id, workspaces: z.array(id).max(50) })).max(30), pulls: z.array(z.object({ workspace: id, look })).max(50), publicOk: z.boolean() }),
   grow: z.object({ workspace, connections: z.array(id).max(30), why: z.string().max(400), look, pull: z.boolean(), publicOk: z.boolean() }), pullSet: z.object({ workspace: id, on: z.boolean(), days: z.enum(['day', 'weekday', 'weekly']), look, publicOk: z.boolean() }), pullNow: z.object({ workspace: id }), teamPerson: z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,60}$/) }), teamPost: z.object({ channel: z.number().int().positive(), text: z.string().trim().min(1).max(8000) }), teamCheer: z.object({ id: z.number().int().positive(), kind: z.enum(CHEERS) }),
   describe: z.object({ name: z.string().max(80), purpose: z.string().max(400), about: z.string().max(2000), tools: z.array(z.string().max(80)).max(20), items: z.array(z.string().max(200)).max(20), watch: z.array(z.string().max(200)).max(20) }),
-  suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000) }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(5), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
+  suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000), adding: z.boolean().optional() }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(8), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   visibility: z.object({ isPublic: z.boolean(), sure: z.boolean() }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
@@ -108,7 +109,7 @@ export class Backend {
     this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web)
     this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
     this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
-    this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
+    this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [situation(v.path), v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter)
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
@@ -232,7 +233,7 @@ export class Backend {
   }
   private asked(only?: string): Asked {
     const s = this.settings.value, chats = this.chats.list(this.earlier.resting()).filter((c) => !c.workspace && !/^(Daily brief|Commit|Weekly check|Meeting notes)\b/.test(c.title) && Date.now() - Date.parse(c.updatedAt) < 30 * 86_400_000).slice(0, 30).map((c) => c.title)
-    return { company: s.about.company, work: s.about.work, title: s.title, workspaces: this.workspaces(), connections: this.connections.list().filter((c) => !only || c.id === only), chats, about: aboutIn, tools: toolsIn }
+    return { situation: situation(s.path), company: s.about.company, work: s.about.work, title: s.title, workspaces: this.workspaces(), connections: this.connections.list().filter((c) => !only || c.id === only), chats, about: aboutIn, tools: toolsIn }
   }
   /** Once a week, looks at whether recent chats with the Chief of Staff have outgrown the workspaces there are. */
   private async notice(now: Date) {
@@ -251,7 +252,7 @@ export class Backend {
     const waiting = this.proposals.list().filter((p) => !['saved', 'discarded'].includes(p.status))
     const rules = (await run('git', ['log', `--since=${from.toISOString()}`, '--format=%an: %s', '--', 'AGENTS.md', '.github/CODEOWNERS', 'governance/policies', 'docs/schema'], { cwd: root }).catch(() => '')).split('\n').filter(Boolean).slice(0, 10)
     const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules, updates: this.updates(now) }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
+    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules, updates: this.updates(now), path: this.settings.value.path }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
     this.set({ lastBrief: dayKey(now), briefChat: c.id })
     return c
   }
@@ -385,7 +386,7 @@ export class Backend {
   private setAside(was: NonNullable<Settings['before']>, rest: Set<string> | null, not: string[] = []) {
     const s = this.settings.value, list = this.mine.value.list, ids = list.map((w) => w.id), all = this.current().filter((c) => !not.includes(c)), looks = (keep: boolean) => Object.fromEntries(Object.entries(s.looks).filter(([k]) => ids.includes(k) === keep))
     if (list.length || all.length) {
-      this.earlier.add({ ...was, about: s.about, workspaces: list, looks: looks(true), runHere: s.runHere, scopes: Object.fromEntries(this.connections.list().map((c) => [c.id, c.workspaces])), chats: rest ? all.filter((c) => rest.has(c)) : [], all })
+      this.earlier.add({ ...was, about: s.about, path: s.path, workspaces: list, looks: looks(true), runHere: s.runHere, scopes: Object.fromEntries(this.connections.list().map((c) => [c.id, c.workspaces])), chats: rest ? all.filter((c) => rest.has(c)) : [], all })
       this.mine.value.list = []; this.mine.save(); for (const w of ids) this.connections.forget(w)
     }
     this.set({ before: null, looks: looks(false), runHere: s.runHere.filter((w) => !ids.includes(w)) })
@@ -431,7 +432,7 @@ export class Backend {
         const own = new Set(back.all); this.setAside(was, new Set(this.current().filter((c) => !own.has(c))), back.all)
         this.mine.value.list = back.workspaces; this.mine.save(); this.earlier.release(back.all); this.earlier.drop(back.id)
         for (const [id, only] of Object.entries(back.scopes)) if (this.connections.list().some((c) => c.id === id)) this.connections.assign(id, only)
-        this.set({ team: back.team, about: back.about, runHere: back.runHere, looks: { ...this.settings.value.looks, ...back.looks } }); await this.refresh()
+        this.set({ team: back.team, about: back.about, path: back.path ?? UNASKED, runHere: back.runHere, looks: { ...this.settings.value.looks, ...back.looks } }); await this.refresh()
       },
       workspaceReturn: (x) => {
         const w = this.earlier.takeWorkspace(x!.id, x!.workspace), k = this.earlier.get(x!.id), taken = this.workspaces().map((y) => y.id), its = this.summaries(k.all).filter((c) => c.workspace === w.id).map((c) => c.id)

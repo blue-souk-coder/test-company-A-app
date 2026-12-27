@@ -415,3 +415,12 @@ button svg { flex:none }
 /* Who can read it */
 .rows .notice.readers { margin:4px 14px 14px; padding:14px 16px } .notice.readers p { margin:6px 0 12px } .notice.readers .actions { margin-top:14px }
 .notice.exposed { display:flex; align-items:center; justify-content:space-between; gap:16px }
+
+/* The first question in setup: which of the two this person is, and then their part in it */
+.paths [aria-pressed=true] { border-color:rgba(235,203,160,.8); background:rgba(235,203,160,.09) } .paths [aria-pressed=true] svg { color:#EBCBA0 }
+.who-part { width:min(560px,calc(100vw - 56px)); margin:10px 0 6px 50%; transform:translateX(-50%); text-align:center; animation:fade .6s both } .who-part p { color:var(--soft); font-size:15px; margin-bottom:12px } .who-choices { display:flex; flex-wrap:wrap; justify-content:center; gap:9px } .who-choices button { min-height:42px; padding:0 17px; border-radius:999px; border:1px solid var(--line); color:var(--soft); font-size:14.5px; transition:border-color .2s,background .2s,color .2s } .who-choices button:hover { border-color:rgba(160,184,222,.45); color:var(--ink) } .who-choices [aria-pressed=true],.who-choices [aria-pressed=true]:hover { border-color:rgba(235,203,160,.8); background:rgba(235,203,160,.12); color:var(--ink) }
+.who-for .primary { margin-top:12px }
+@media (max-height:760px) { .setup-one.dense:has(.who-for) { padding-top:34px; padding-bottom:18px } .setup-one.dense:has(.who-for) .step { margin-top:28px } .setup .who-for .heading { margin-bottom:10px; gap:6px } .setup .who-for .heading .lead { max-width:none; font-size:15px } .who-for .paths button { padding:14px 18px; gap:4px } .who-for .paths svg { display:none } .who-part { margin-top:2px } .who-part p { margin-bottom:8px } .who-choices { gap:8px } .who-choices button { min-height:38px; padding:0 15px } .who-for .primary { margin-top:4px } }
+/* Six workspaces are taller than most windows, and the button for them stays in reach */
+.setup .builder .offers+.actions { position:sticky; bottom:20px; z-index:2 } .setup .builder .offers+.actions .primary { box-shadow:0 10px 34px 12px rgba(5,9,18,.72) }
+.setup .builder .offers+.actions .grow { display:none } .setup .builder .offers+.actions .primary { width:100% } .setup .offers:has(.offer:nth-child(6)) { gap:7px } .setup .offers:has(.offer:nth-child(6)) .offer { padding-block:7px }
