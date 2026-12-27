@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
 import type { ChatItem, Made } from '../../shared/types'
 import { firstAsks } from '../../shared/path'
@@ -25,7 +26,7 @@ function Recent({ id }: { id: string | null }) {
   const { s, open } = useStore(), here = s.chats.filter((c) => (id ? c.workspace === id || c.homes.includes(id) || c.work.some((d) => d.workspace === id) : c.id !== s.settings.briefChat && !s.workspaces.some((w) => w.id === c.workspace)))
   const work = !id ? [] : here.flatMap((c) => c.work.filter((d) => d.workspace === id).map((d) => ({ ...d, chat: c.id, at: c.updatedAt }))).slice(0, 4), chats = here.slice(0, id ? 3 : 2)
   if (!here.length) return null
-  return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id || !id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
+  return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}{c.workspace === id || !id ? '' : `, with ${CHIEF.name}`}</small></span></button>)}</div></section>
 }
 /** An area of work that keeps coming up, offered as a workspace of its own. */
 function Idea() {
@@ -51,7 +52,7 @@ export function Chat() {
       <p className={workspace ? 'about' : undefined}>{workspace ? about(workspace.notes) || workspace.purpose : 'How can I help?'}</p>
       {workspace && (feeds.length > 0 ? <p className="uses">Connected to {feeds.map((c) => c.name).join(', ')}</p> : tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>)}
       {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
-      {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
+      {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{CHIEF.name} has your morning brief</strong><small>Your day, what is urgent, and what is new</small></span><span className="hint">Open</span></button>}
       {workspace && pull?.on && pull.day === today && pull.chat && s.chats.some((c) => c.id === pull.chat) && <button className="brief" onClick={() => open(pull.chat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{s.pulling.includes(workspace.id) ? 'Bringing in what is new' : 'Your morning update is ready'}</strong><small>{feeds.length ? `From ${feeds.map((c) => c.name).join(', ')}` : 'From your connected services'}</small></span><span className="hint">Open</span></button>}
       {!workspace && <HistoryCard />}
       {!workspace && !phone && s.idea && !busy(s.past) && <Idea />}
@@ -99,7 +100,7 @@ export function Chat() {
   )
 }
 
-function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>Chief of Staff</span></div> }
+function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>{CHIEF.name}</span></div> }
 
 /** Chats where Not now was the answer, and how far along they were. */
 const later = new Map<string, number>()

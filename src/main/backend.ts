@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { readToday } from './today'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
 import nacl from 'tweetnacl'
@@ -252,7 +253,8 @@ export class Backend {
     const waiting = this.proposals.list().filter((p) => !['saved', 'discarded'].includes(p.status))
     const rules = (await run('git', ['log', `--since=${from.toISOString()}`, '--format=%an: %s', '--', 'AGENTS.md', '.github/CODEOWNERS', 'governance/policies', 'docs/schema'], { cwd: root }).catch(() => '')).split('\n').filter(Boolean).slice(0, 10)
     const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules, updates: this.updates(now), path: this.settings.value.path }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
+    const today = await readToday(this.connections.list(), async (connection, path) => (await this.connections.read(null, { connection, path })).text, now)
+    const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules, updates: this.updates(now), path: this.settings.value.path, today }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
     this.set({ lastBrief: dayKey(now), briefChat: c.id })
     return c
   }

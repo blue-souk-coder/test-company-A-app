@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { CHIEF } from '../../shared/chief'
 import type { Look } from '../../shared/types'
 import { contours, land, world, type Lines } from './atlas'
 import { DESKLAND, joins, MERGE, VALLEY, FIGURE, FOLDERS, LOGO, BESIDE, GILT, KNOTS, PLACES, TIES, WIDE, pulse, RANGE, swarm, warm, type Move } from './field'
@@ -8,25 +9,26 @@ import { Seal } from './Seal'
 
 /** After the welcome: the trouble with far-apart teams and with businesses handed down, what happens when it all comes home, and who looks after it. All of it on one map. */
 /** When each scene begins. Long enough to read, short enough to keep watching. */
-const WORLD = 1.3, HANDED = 6.8, GATHER = 12.4, SHELVES = 15.8, BRIEF = 19.8, COMMITS = 24, ONEHOME = 28.8, FULL = 32.4, TUNED = 40.8
+const WORLD = 1.3, HANDED = 6.8, GATHER = 12.4, SHELVES = 15.8, BRIEF = 19.8, COMMITS = 27, ONEHOME = 31.8, FULL = 35.4, TUNED = 43.8
+/** Two scenes with the same headline share it: it stays where it is, and only the line under it changes. */
 const SAY: [number, string, string][] = [
   [0.3, 'Small, asynchronous teams lose days to the chaos around the\u00a0work.', 'Waiting on replies. Chasing updates. Meeting just to catch up.'],
-  [HANDED, 'Inheriting a business from the previous generation consumes time, energy, and\u00a0capacity.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone\u2019s head.'],
-  [GATHER, 'The Knowledge Base gathers it all into one pattern.', 'Every file, message, record and meeting begins to find its place.'],
-  [SHELVES, 'Chaos, turned into meaning.', 'Behind the scenes, agents build, check and connect every file.'],
-  [BRIEF, 'Each morning, a brief is waiting.', 'What happened, what is due, and what needs you today.'],
-  [COMMITS, 'Commit your work once, and\u00a0everyone\u00a0has\u00a0it.', 'Your team across the world, or your assistant across the office.'],
-  [ONEHOME, 'And we gave it all\u00a0one\u00a0home: the\u00a0Knowledge\u00a0Base.', 'Everything the business knows, in one place that belongs to you.'],
-  [FULL, 'Every piece finds its place, everything connects, and all of it grows with you.', 'Agents keep it organized and up to date, on your Mac and your iPhone.'],
-  [TUNED, 'One Chief of Staff keeps it all in tune.', '']
+  [HANDED, 'Taking over a business takes more hours than the\u00a0week\u00a0has.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone\u2019s head.'],
+  [GATHER, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Every file, message and meeting begins to find its place.'],
+  [SHELVES, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Checked, connected and kept up to date for you.'],
+  [BRIEF, 'Every morning, a daily brief is\u00a0waiting.', 'Your schedule, your priority emails, and what\u2019s new in the Knowledge Base.'],
+  [COMMITS, 'Do your work on-the-fly, keeping your efforts synchronized in near\u00a0real-time.', ''],
+  [ONEHOME, 'Everything your business knows, in\u00a0one\u00a0home.', 'Organized, up to date, and yours.'],
+  [FULL, 'Every piece finds its place, everything connects, and your time comes back to you.', 'Looked after every day, on every screen you use.'],
+  [TUNED, 'And someone is looking after it\u00a0all.', '']
 ]
 const LAST = FULL + 3.2
 /** The last line writes itself while the sand finds its way: each part as more of the figure settles, and the line under it when the figure is whole. */
-const WRITTEN: [number, string][] = [[FULL + 0.5, 'Every piece finds its place,'], [FULL + 2.1, 'everything connects,'], [LAST + 0.6, 'and all of it grows with you.']], SEALED = LAST + 2.3
+const WRITTEN: [number, string][] = [[FULL + 0.5, 'Every piece finds its place,'], [FULL + 2.1, 'everything connects,'], [LAST + 0.6, 'and your time comes back to you.']], SEALED = LAST + 2.3
 /** When the lines are pulled into each next pattern. It starts as chaos, spreads a world apart, comes loose again in a business handed down, and from there the order only grows: a map, a home, and the finished figure. */
 const MOVES: Move[] = [{ at: 0, to: 'torn' }, { at: WORLD, to: 'world', quick: 1.2 }, { at: HANDED + 0.1, to: 'torn', quick: 1.2 }, { at: GATHER + 0.1, to: 'home' }, { at: BRIEF + 0.1, to: 'dawn', quick: 1.3 }, { at: COMMITS + 0.1, to: 'merge', quick: 1.4 }, { at: ONEHOME + 0.1, to: 'logo', quick: 1.25 }, { at: FULL, to: 'flow' }]
-const DOES = [['Ask anything', 'Answers come from your own work, with links to the source.'], ['Hand over the work', 'You get a finished draft. Nothing is saved until you approve it.'], ['Stay ahead', 'Each morning: what happened, what is due, what is next.'], ['Keep it together', 'Records, decisions and promises in one place, for one or for many.']] as const
-const ONE = 8, HOMECOMING = 6, MEET = 44.2
+const DOES = [['Bring any question', 'Answers come from your own work, with links to the source.'], ['Hand over the work', 'You get a finished draft. Nothing is saved until you approve it.'], ['Start the day ahead', 'Each morning: what happened, what is urgent, what is next.'], ['Keep it all in step', 'What you save is there for anyone you work with, in near real-time.']] as const
+const ONE = 8, HOMECOMING = 6, MEET = 47.2
 const MOON = '219,229,243', GOLD = '235,203,160', BLUE = '143,180,227'
 const SERIF = 'ui-serif,"New York",Georgia,serif', SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif'
 const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const t = clamp(x); return t * t * t * (t * (t * 6 - 15) + 10) }, out = (x: number) => 1 - (1 - clamp(x)) ** 3
@@ -111,16 +113,16 @@ export function library(n: Pen) {
 }
 
 // 5. Sunrise, and the daily brief writing itself. It is the app's own brief: the same headings, in the same order.
-const NEWS: [string, string][] = [['Highlights', 'Lisbon finished the new price list overnight.'], ['Urgent', 'Payroll is due on Friday.'], ['On the horizon', 'Eleven service contracts renew next month.']]
+const NEWS: [string, string][] = [['Today', '9:00 supplier call, 1:00 client visit, 4:30 team catch-up'], ['Emails that need you', 'Dana needs an answer on the revised quote.'], ['Urgent', 'Payroll is due by 5 PM.'], ['New in the Knowledge Base', 'The updated price list was approved last night.']]
 export function brief(from_: Pen) {
   const { c, p, s, tall } = from_, z = tall ? 1.62 : 1, gap = tall ? 0.16 : 0.118, n = { ...from_, u: from_.u * z }, up = ease(p / 3); glow(from_, 0, 0.5 - 0.42 * up, 1.35, '242,170,96', 0.22 * s * up); map(from_, VALLEY[tall ? 1 : 0].lines(), 0.3, p / 2.4)
   c.save(); c.translate(0, -0.12 + 0.05 * (1 - up)); c.scale(z, z); const at = (from: number, long = 0.7) => s * ease((p - from) / long)
   text(n, '7:00 AM', 0, tall ? -0.31 : -0.275, 0.026, GOLD, at(0.7), SANS, 500, 'center', 11); text(n, 'Good morning', 0, -0.185, 0.078, '242,245,250', at(0.8), SERIF, 400, 'center', 20)
-  NEWS.forEach(([title, line], i) => { const y = -0.075 + i * gap, from = 1.25 + i * 0.5, said = clamp((p - from - 0.15) / 0.7); text(n, title, 0, y, 0.025, GOLD, at(from, 0.5), SANS, 600, 'center', 11); text(n, line.slice(0, Math.ceil(line.length * said)), 0, y + (tall ? 0.062 : 0.045), 0.031, MOON, s * ease(said * 1.6) * 0.95, SANS, 400, 'center', 12) })
+  NEWS.forEach(([title, line], i) => { const y = -0.075 + i * gap, from = 1.25 + i * 0.75, said = clamp((p - from - 0.15) / 0.7); text(n, title, 0, y, 0.025, GOLD, at(from, 0.5), SANS, 600, 'center', 11); text(n, line.slice(0, Math.ceil(line.length * said)), 0, y + (tall ? 0.062 : 0.045), 0.031, MOON, s * ease(said * 1.6) * 0.95, SANS, 400, 'center', 12) })
   c.restore()
 }
 
-// 6. The people around one person, near or far, all in step. One commits, the work rises into the Knowledge Base, and it goes out from there to everyone else.
+// 6. The people around one person, near or far, all in step. One saves, the work rises into the Knowledge Base, and it goes out from there to everyone else.
 const DESKS = ['Your assistant', 'You', 'Your team'], FIRST = 1, SENT = 1.5, TRIP = 0.95, BACK = SENT + TRIP + 0.15, THERE = BACK + TRIP
 export function commits(n: Pen) {
   const { c, u, p, s, tall } = n, { desks, r, hub, core } = MERGE(tall), S = core * 1.5 / 1024, met = ease((p - SENT - TRIP + 0.1) / 0.4)
@@ -133,7 +135,7 @@ export function commits(n: Pen) {
     for (let q = 0; q < 3; q++) { const wide = [0.62, 0.44, 0.54][q]! * w * (q < 2 ? ease((p - 0.6 - q * 0.12) / 0.5) : mine ? ease((p - 0.95) / 0.45) : has); if (wide < 0.002) continue; c.strokeStyle = `rgba(${q === 2 ? GOLD : BLUE},${on * (q === 2 ? 1 : 0.6)})`; c.beginPath(); c.moveTo(x - w * 0.34, top + h * (0.28 + q * 0.23)); c.lineTo(x - w * 0.34 + wide, top + h * (0.28 + q * 0.23)); c.stroke() }
     text(n, DESKS[k]!, x, y + r * 0.34, r * 0.21, '242,245,250', on, SERIF, 400, 'center', 13)
     const say = (words: string, a: number, tint: string) => text(n, words, x, y + r * 0.34 + Math.max(r * 0.2, 15 / u), r * 0.13, tint, on * a, SANS, 500, 'center', 11), sent = ease((p - SENT) / 0.3)
-    if (!mine) say('In sync', has, GOLD); else if (p < SENT) say('Committing', 1, MOON); else say('Committed', sent, GOLD)
+    if (!mine) say('Up to date', has, GOLD); else if (p < SENT) say('Saving', 1, MOON); else say('Saved', sent, GOLD)
     // Up from the first desk, then out to all the others at the same moment
     const from = mine ? SENT : BACK, v = (p - from) / TRIP; if (v <= 0 || v >= 1.25) return
     const f = Math.min(1, ease(v)), a = s * Math.min(1, v * 6) * (1 - ease((v - 0.9) / 0.35)), spot = (d: number) => joins(tall, k, mine ? d : 1 - d); for (let q = 0; q < 8; q++) { c.beginPath(); for (let i = 0; i <= 10; i++) { const [X, Y] = spot(clamp(f - 0.4 * (1 - q / 8) * (1 - i / 10))); if (i) c.lineTo(X, Y); else c.moveTo(X, Y) } c.strokeStyle = `rgba(255,226,180,${a * 0.16})`; c.lineWidth = (1 + q * 0.2) / u; c.stroke() } const [X, Y] = spot(f); glow(n, X, Y, 0.06, '255,236,204', a)
@@ -225,10 +227,10 @@ export function Story({ onDone, look, setup, again }: { onDone: () => void; look
   return <div className="story"><canvas ref={el} aria-hidden="true" />
     {again && meet && <div className="the-end"><h1>The End</h1><button className="primary big" autoFocus onClick={onDone}>Return to the Knowledge Base</button></div>}
     {at === ONE && !again && <div className={next ? 'chief-in next' : 'chief-in'}><div ref={seat} className="seat"><Seal look={look} size={148} /></div>
-      {meet && !next && <div className={closing ? 'chief-says parting' : 'chief-says'}><h1>Meet your Chief of Staff</h1><p>One place to ask, and one assistant who knows the whole business.</p><ul>{DOES.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ul><button className="primary big" autoFocus onClick={start}>{setup ? 'Get started' : 'Continue'}</button></div>}
-      {next && <div className={closing ? 'chief-says next parting' : 'chief-says next'}><h1 role="status">Now, let's turn the chaos into order.</h1><p>Step by step. It only takes a few minutes.</p></div>}</div>}
+      {meet && !next && <div className={closing ? 'chief-says parting' : 'chief-says'}><h1>Meet your new {CHIEF.title}, {CHIEF.name}.</h1><p>The principal architect of winning back your time. {CHIEF.name} is an AI assistant who knows your whole business.</p><ul>{DOES.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ul><button className="primary big" autoFocus onClick={start}>{setup ? 'Get started' : 'Continue'}</button></div>}
+      {next && <div className={closing ? 'chief-says next parting' : 'chief-says next'}><h1 role="status">Now, let’s win back your time.</h1><p>Step by step. It only takes a few minutes.</p></div>}</div>}
     {!meet && <><div className={parting ? 'story-words parting' : 'story-words'} aria-live="polite">{again && at === ONE ? null : at === ONE - 1
       ? <div key={at} className="written"><h1 aria-label={title}>{[[0, 1], [2]].map((row) => <div key={row[0]}>{row.map((i) => <Fragment key={i}>{WRITTEN[i]![1].split(' ').map((word, k) => <Fragment key={k}><span className={penned > i ? 'on' : ''} style={{ transitionDelay: `${k * 0.13}s` }}>{word}</span>{' '}</Fragment>)}</Fragment>)}</div>)}</h1><p className={penned > WRITTEN.length ? 'on' : ''}>{more}</p></div>
-      : <div key={at}><h1>{title}</h1>{more && <p>{more}</p>}</div>}</div>
+      : <div key={SAY.findIndex(([, words]) => words === title)}><h1>{title}</h1>{more && <div className="under">{SAY.filter(([, words]) => words === title).map(([s, , line]) => <p key={s} className={line === more ? 'on' : ''} aria-hidden={line !== more}>{line}</p>)}</div>}</div>}</div>
       <div className={parting ? 'story-foot parting' : 'story-foot'}><div className="story-dots" aria-hidden="true">{SAY.slice(0, ONE).map(([s], i) => <button key={s} tabIndex={-1} className={i === at ? 'now' : i < at ? 'past' : ''} onClick={() => jump(s)} />)}</div>{!still && at > 0 && <button className="quiet before" onClick={() => jump(SAY[at - 1]![0])}><Icon name="back" size={14} />Back</button>}{!still && <button className="quiet onward" onClick={along}>Next<Icon name="back" size={14} /></button>}{again ? <button className="exit" onClick={onDone}>Exit</button> : <button className="quiet" onClick={() => jump(MEET)}>{still ? 'Continue' : 'Skip'}</button>}</div></>}</div>
 }

@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-One Chief of Staff for the whole business, on your Mac and your iPhone. It reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
+Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on your Mac and your iPhone. Sunday reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -9,7 +9,7 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the seven short steps: what brings you here, you, your Chief of Staff, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+4. Follow the seven short steps: what brings you here, you, how Sunday looks, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ## Workspaces
 
@@ -72,8 +72,8 @@ The first question in setup is what brings someone here. There are two answers, 
 
 | Answer | Then | What follows |
 | --- | --- | --- |
-| Taking over a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
-| A team far apart | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
+| I'm taking over a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
+| I'm part of an asynchronous start-up | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
 
 The answer is kept in `settings.path` and described in `src/shared/path.ts`. Workspace suggestions, new chats, the daily brief, the tour and Help read it. It can be changed in Settings, under You: new chats and briefs follow it, and workspaces stay as they are. Anyone who set up before version 0.99 was never asked, and nothing changes for them until they choose.
 
@@ -92,6 +92,10 @@ Each placed workspace then brings in what is new once a day, starting 45 minutes
 ## Team chat
 
 Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
+
+## Sunday
+
+The name lives in one line, in `src/shared/chief.ts`, and everything the app shows or tells Claude takes it from there. The Knowledge Base does not hold it, so a company set up long ago has it too. The title, Chief of Staff, stays in saved commit messages and in the Mac's question about the local network, because neither should depend on a name that may change. This section and the first line of this file are the only other places to edit.
 
 ## Make it yours
 
@@ -120,7 +124,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
-- The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
+- The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
 - Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
 

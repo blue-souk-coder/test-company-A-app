@@ -1,4 +1,5 @@
 import type { ChatView, TeamState, WorkSource } from '../shared/types'
+import { CHIEF } from '../shared/chief'
 
 /** How far each chat and channel had been committed. A place only moves on once a commit has finished. */
 export type Marks = { chats: Record<string, number>; team: Record<string, number> }
@@ -7,6 +8,8 @@ export type Found = WorkSource & { parts: Part[] }
 type Work = { chats: ChatView[]; current: string | null; spaces: { id: string; name: string }[]; team: TeamState | null; people: (login: string) => string; marks: Marks; skip: string[]; now: Date }
 
 const DAYS = 14, LONGEST = 12_000
+/** Marks the assistant's words, for Claude and for telling them from the person's. A label, not the name people see, so a new name never touches it. */
+const REPLY = 'Chief of Staff:'
 const cut = (t: string) => (t.length > LONGEST ? `${t.slice(0, LONGEST)}\n[The rest is in the chat]` : t)
 
 /** Everything said and finished since each place was last committed, or in the past two weeks. */
@@ -18,15 +21,15 @@ export function newWork(w: Work): Found[] {
     if (w.skip.includes(c.id) || c.busy || Date.parse(c.updatedAt) < since || !c.items.some((i) => i.type === 'user')) return []
     const from = w.marks.chats[c.id] ?? 0, found = c.items.flatMap((i, n): Part[] => {
       if (n < from) return []
-      const text = i.type === 'user' ? `The person: ${i.text}` : i.type === 'assistant' ? `Chief of Staff: ${i.text}` : i.type === 'deliverable' ? `Finished document "${i.deliverable.title}"${i.deliverable.state === 'kept' ? ' (already sent to be drafted)' : ''}:\n${i.deliverable.body}` : ''
+      const text = i.type === 'user' ? `The person: ${i.text}` : i.type === 'assistant' ? `${REPLY} ${i.text}` : i.type === 'deliverable' ? `Finished document "${i.deliverable.title}"${i.deliverable.state === 'kept' ? ' (already sent to be drafted)' : ''}:\n${i.deliverable.body}` : ''
       return text ? [{ kind: 'chats', key: c.id, upto: n + 1, from: `chat "${c.title}"`, text: cut(text) }] : []
     })
     // A file drafted from the last answer is not new work in itself.
-    return found.some((p) => !p.text.startsWith('Chief of Staff:')) ? found : []
+    return found.some((p) => !p.text.startsWith(REPLY)) ? found : []
   }
   const now = w.chats.find((c) => c.id === w.current); if (now) add('session', 'session', now.title, parts(now), 1)
   const rest = w.chats.filter((c) => c.id !== w.current)
-  for (const s of [{ id: null, name: 'Chief of Staff' }, ...w.spaces]) { const each = rest.filter((c) => c.workspace === s.id).map(parts).filter((p) => p.length); add(s.id ? `space:${s.id}` : 'chief', s.id ? 'space' : 'chief', s.name, each.flat(), each.length) }
+  for (const s of [{ id: null, name: `Chats with ${CHIEF.name}` }, ...w.spaces]) { const each = rest.filter((c) => c.workspace === s.id).map(parts).filter((p) => p.length); add(s.id ? `space:${s.id}` : 'chief', s.id ? 'space' : 'chief', s.name, each.flat(), each.length) }
   if (w.team?.status === 'ready') for (const priv of [false, true]) {
     const rooms = w.team.channels.filter((c) => !!c.with === priv), said = rooms.map((c) => w.team!.messages.filter((m) => m.channel === c.id && m.id > (w.marks.team[c.id] ?? 0) && Date.parse(m.at) >= since).sort((a, b) => a.id - b.id).map((m): Part => ({ kind: 'team', key: String(c.id), upto: m.id, from: priv ? `private chat with ${c.name}` : `team channel "${c.name}"`, text: cut(`${w.people(m.login)}: ${m.text}`) }))).filter((p) => p.length)
     add(priv ? 'private' : 'team', priv ? 'private' : 'team', priv ? 'Private chats' : 'Team chat', said.flat(), said.length)

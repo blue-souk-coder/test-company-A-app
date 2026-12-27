@@ -28,7 +28,7 @@ it('writes one brief a day, in order, and changes nothing', async () => {
   await b.rhythm(at(6, 30)); expect(b.settings.value).toMatchObject({ lastSync: '2026-12-22 06:00', briefChat: null })
   await b.rhythm(at(7, 1)); await expect.poll(() => claude.seen.length).toBe(1)
   await b.rhythm(at(7, 30)); await b.rhythm(at(12)); expect(claude.seen.length).toBe(1)
-  const asked = JSON.stringify(claude.seen[0]!.messages), order = ['## Highlights', '## Your open items', '## Urgent', '## On the horizon', '## What you may be missing', '## Ideas for today'].map((h) => asked.indexOf(h))
+  const asked = JSON.stringify(claude.seen[0]!.messages), order = ['## Urgent', '## New in the Knowledge Base', '## Your open items', '## On the horizon', '## What you may be missing', '## Ideas for today'].map((h) => asked.indexOf(h))
   expect(order.every((x, i) => x > (order[i - 1] ?? 0))).toBe(true); expect(claude.seen[0]!.system[1]!.text).toContain('Four people selling rugs')
   const view = await b.handle('chatOpen', { id: b.settings.value.briefChat }, 'phone') as ChatView
   expect(view.title).toBe('Daily brief, Tuesday, December 22'); expect(view.items.some((i) => i.type === 'user')).toBe(false)

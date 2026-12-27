@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CHIEF } from '../../shared/chief'
 import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
 import { alone, others, signers } from '../../shared/path'
@@ -53,7 +54,7 @@ export function Panels() {
 function Past() {
   const { s, open, fresh, show } = useStore()
   return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button><div className="list">{s.chats.map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
-    <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{w?.name ?? 'Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>) })}
+    <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, {w ? w.name : `with ${CHIEF.name}`}</small></span></button>) })}
     {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this Mac.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
 }
 /** One setup from the archive. Everything in it can be opened, and brought back piece by piece or whole. */
@@ -65,14 +66,14 @@ function Earlier({ id }: { id: string }) {
   return <Sheet wide title={`Setup until ${day(x.at)}`}><button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Back to workspaces</button>
     <p className="lead">{x.here ? 'Team chat and the Knowledge Base carried on, because the company is the same.' : `This was for ${x.company}. Its Knowledge Base and team chat are safe on GitHub, and come back when you switch to it.`}</p>
     {!!x.workspaces.length && <><h3>Workspaces</h3><div className="list">{x.workspaces.map((w) => <div key={w.id} className="row still"><Seal look={w} size={36} /><span className="grow"><strong>{w.name}</strong><small>{w.purpose}</small></span><button className="secondary" disabled={busy} aria-label={`Bring back ${w.name}`} onClick={() => work(() => api.workspaceReturn({ id, workspace: w.id }))}>Bring back</button></div>)}</div></>}
-    <h3>Chats</h3>{x.chats.length ? <><div className="list">{x.chats.map((c) => <button key={c.id} className="row" onClick={() => open(c.id)}><span className="grow"><strong>{c.title}</strong><small>{x.workspaces.find((w) => w.id === c.workspace)?.name ?? 'Chief of Staff'}, {day(c.updatedAt)}</small></span><span className="hint">Open</span></button>)}</div><button className="secondary left" disabled={busy} onClick={() => work(() => api.setupJoin({ id }))}>Bring {x.chats.length === 1 ? 'this chat' : `all ${x.chats.length} chats`} into my setup</button></> : <p className="empty">{x.came ? 'Its chats are with you, under Past chats.' : 'It had no chats.'}</p>}
+    <h3>Chats</h3>{x.chats.length ? <><div className="list">{x.chats.map((c) => <button key={c.id} className="row" onClick={() => open(c.id)}><span className="grow"><strong>{c.title}</strong><small>{day(c.updatedAt)}, {x.workspaces.find((w) => w.id === c.workspace)?.name ?? `with ${CHIEF.name}`}</small></span><span className="hint">Open</span></button>)}</div><button className="secondary left" disabled={busy} onClick={() => work(() => api.setupJoin({ id }))}>Bring {x.chats.length === 1 ? 'this chat' : `all ${x.chats.length} chats`} into my setup</button></> : <p className="empty">{x.came ? 'Its chats are with you, under Past chats.' : 'It had no chats.'}</p>}
     <section className="swap"><h3>Go back to this setup</h3><p>Everything here becomes your setup again. The one you have now takes its place in the archive.</p>{sure ? <div className="actions"><button className="quiet" disabled={busy} onClick={() => setSure(false)}>Cancel</button><button className="primary" disabled={busy} onClick={() => work(() => api.setupReturn({ id }), () => location.reload())}>{busy ? 'Switching' : 'Yes, switch'}</button></div> : <button className="secondary left" onClick={() => setSure(true)}>Switch back</button>}</section>
   </Sheet>
 }
 function Search() {
   const { api, show } = useStore(), [text, setText] = useState(''), [hits, setHits] = useState<PageHit[] | null>(null)
   useEffect(() => { let live = true; const t = setTimeout(() => { if (text.trim()) api.search({ text }).then((h) => live && setHits(h), () => live && setHits([])); else setHits(null) }, 180); return () => { live = false; clearTimeout(t) } }, [text, api])
-  return <Sheet title="Search"><input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a file" aria-label="Find a file" /><div className="list">{hits?.map((h) => <button key={h.path} className="row" onClick={() => show({ kind: 'page', path: h.path })}><span className="grow"><strong>{h.title}</strong><small>{h.excerpt}</small></span><span className="hint">{place(h.path)}</span></button>)}{hits && !hits.length && <p className="empty">Nothing found. Try fewer words, or ask the Chief of Staff.</p>}</div></Sheet>
+  return <Sheet title="Search"><input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a file" aria-label="Find a file" /><div className="list">{hits?.map((h) => <button key={h.path} className="row" onClick={() => show({ kind: 'page', path: h.path })}><span className="grow"><strong>{h.title}</strong><small>{h.excerpt}</small></span><span className="hint">{place(h.path)}</span></button>)}{hits && !hits.length && <p className="empty">Nothing found. Try fewer words, or bring the question to {CHIEF.name}.</p>}</div></Sheet>
 }
 function Waiting() {
   const { s } = useStore()

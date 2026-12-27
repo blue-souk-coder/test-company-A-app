@@ -1,4 +1,6 @@
 import { SIGNS, signTitle, type SignName } from '../shared/signs'
+import { identity, KNOWN } from './identity'
+import { zone } from './today'
 import Anthropic from '@anthropic-ai/sdk'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -129,7 +131,7 @@ export class Chats {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
       system: [
         { type: 'text', text: `The rulebook, AGENTS.md:\n\n${readFileSync(join(root, 'AGENTS.md'), 'utf8')}` },
-        { type: 'text', text: `${chief.prompt}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}${manner(this.d.settings().path)}`, cache_control: { type: 'ephemeral' } }
+        { type: 'text', text: `${chief.prompt}\n\n${identity()}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}${manner(this.d.settings().path)}`, cache_control: { type: 'ephemeral' } }
       ],
       tools: [...chief.tools, 'ask_specialist', 'recent_changes', 'use_connection', 'make_file', ...(w ? [] : ['choose_workspace'])], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
     }
@@ -153,7 +155,7 @@ export class Chats {
     // A chat's instructions never change once it has begun, so one from before the app could draw is told here, once.
     const late = !c.tools.includes('make_file') && !JSON.stringify(c.messages).includes('# Charts and pictures')
     c.messages.push({ role: 'user', content: [
-      { type: 'text', text: `<facts>Today is ${today}. The person is ${s.name || 'not named'}. ${sync.ok ? 'The Knowledge Base is up to date.' : 'The last refresh failed, so say the information may be out of date.'}${c.tools.includes('use_connection') ? this.d.connections.facts(c.workspace) : ''}${c.workspace ? '' : ` Workspaces: ${this.d.workspaces().map((w) => `${w.name} (id ${w.id}): ${w.purpose}`).join(' | ') || 'none yet'}.`}${late ? `\n\n${HOW_TO_CHART}\n\nPDFs, documents, spreadsheets and slides can be made in any new chat. This one began before the app could make them, so if asked for one, say to start a new chat for it.` : ''}</facts>` },
+      { type: 'text', text: `<facts>${JSON.stringify([c.system, c.messages]).includes(KNOWN()) ? '' : `${identity()}\n\n`}Today is ${today}, a ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}. The time zone is ${zone()}. The person is ${s.name || 'not named'}. ${sync.ok ? 'The Knowledge Base is up to date.' : 'The last refresh failed, so say the information may be out of date.'}${c.tools.includes('use_connection') ? this.d.connections.facts(c.workspace) : ''}${c.workspace ? '' : ` Workspaces: ${this.d.workspaces().map((w) => `${w.name} (id ${w.id}): ${w.purpose}`).join(' | ') || 'none yet'}.`}${late ? `\n\n${HOW_TO_CHART}\n\nPDFs, documents, spreadsheets and slides can be made in any new chat. This one began before the app could make them, so if asked for one, say to start a new chat for it.` : ''}</facts>` },
       ...files.map((f) => ({ type: 'text' as const, text: material(f) })),
       { type: 'text', text: clean }
     ] })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHIEF } from '../shared/chief'
 import { SIGNS } from '../shared/signs'
 import { writeNotes } from '../shared/notes'
 import { SYMBOLS, type Connection, type ConnectionKind, type Plan, type StoneName, type SymbolName, type Workspace } from '../shared/types'
@@ -19,7 +20,7 @@ export const PLAN = { type: 'json_schema' as const, schema: { type: 'object', ad
   fresh: list({ name: str, purpose: str, why: str, about: str, symbol: { type: 'string', enum: ['compass', ...SIGNS] }, folders: { type: 'array', items: { type: 'string', enum: [...FOLDERS] } }, connections: { type: 'array', items: str }, look: str }),
   missing: list({ workspace: str, service: str, why: str })
 } } }
-export const GUIDE = `You are the guide inside a small company's Knowledge Base app. The company has a Chief of Staff, who can always read every connected service and every workspace, and workspaces, each covering one area of work. A workspace reads only the services placed in it. Each morning, before the daily brief, every workspace pulls what is new from its services and prepares files for the person to review. Nothing is saved without their approval.
+export const GUIDE = `You are the guide inside a small company's Knowledge Base app. The company has a Chief of Staff, named ${CHIEF.name}, who can always read every connected service and every workspace, and workspaces, each covering one area of work. A workspace reads only the services placed in it. Each morning, before the daily brief, every workspace pulls what is new from its services and prepares files for the person to review. Nothing is saved without their approval.
 
 You are given the person's company and role, their workspaces, their connected services, and sometimes the titles of recent chats. Recommend:
 

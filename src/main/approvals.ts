@@ -1,4 +1,5 @@
 import type { Proposal } from '../shared/types'
+import { CHIEF } from '../shared/chief'
 import { CommandError, run } from './exec'
 import type { Proposals, Stored } from './kb/proposals'
 import { exclusive } from './kb/repo'
@@ -45,7 +46,7 @@ export class Approvals {
     await git('fetch', '--quiet', 'origin')
     try { await git(...me, 'rebase', '--quiet', 'origin/main') } catch {
       await git('rebase', '--abort').catch(() => {})
-      throw new Error('Someone else changed the same file. Ask the Chief of Staff to draft this again from the latest version.')
+      throw new Error(`Someone else changed the same file. Have ${CHIEF.name} draft this again from the latest version.`)
     }
     this.proposals.update(p, { base: (await git('rev-parse', 'origin/main')).trim() })
     this.proposals.update(p, await this.proposals.snapshot(p))

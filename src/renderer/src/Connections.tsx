@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { CHIEF, named } from '../../shared/chief'
 import { GOOGLE_KINDS, isGoogle, SIGN_IN, signsIn, type GoogleKind, type SignInKind } from '../../shared/services'
 import type { Connection, ConnectionKind } from '../../shared/types'
 import { Icon, type IconName } from './Icon'
@@ -28,7 +29,7 @@ export const SERVICES: Record<ConnectionKind, Kind> = {
 const EVERYDAY: ConnectionKind[] = [...GOOGLE_KINDS, 'notion', 'mercury', 'github'], MORE: ConnectionKind[] = ['granola', 'fireflies', 'airtable', 'attio', 'klaviyo', 'calendly', 'linear', 'clickup', 'todoist'], TECHNICAL: ConnectionKind[] = ['supabase', 'mcp', 'api']
 export function WhereTo({ value, onChange }: { value: string[] | null; onChange: (w: string[] | null) => void }) {
   const { s, show } = useStore()
-  return <fieldset><legend>Which workspaces can use it</legend><div className="chips"><button type="button" aria-pressed={value === null} onClick={() => onChange(null)}>All of them</button>{s.workspaces.map((w) => { const on = value?.includes(w.id) ?? false; return <button key={w.id} type="button" aria-pressed={on} onClick={() => onChange(on ? value!.filter((x) => x !== w.id) : [...(value ?? []), w.id])}>{w.name}</button> })}{s.settings.setupDone && <button type="button" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={14} />New workspace</button>}</div><p className="help">Your Chief of Staff can always use it.</p></fieldset>
+  return <fieldset><legend>Which workspaces can use it</legend><div className="chips"><button type="button" aria-pressed={value === null} onClick={() => onChange(null)}>All of them</button>{s.workspaces.map((w) => { const on = value?.includes(w.id) ?? false; return <button key={w.id} type="button" aria-pressed={on} onClick={() => onChange(on ? value!.filter((x) => x !== w.id) : [...(value ?? []), w.id])}>{w.name}</button> })}{s.settings.setupDone && <button type="button" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={14} />New workspace</button>}</div><p className="help">{CHIEF.name} can always use it.</p></fieldset>
 }
 
 /** Google, in one sign-in. The part someone tapped is ticked, and the rest can come along. */
@@ -74,7 +75,7 @@ function Request({ onDone }: { onDone: () => void }) {
 export function Connections({ setup }: { setup?: boolean }) {
   const { s, api, act } = useStore(), [adding, setAdding] = useState<ConnectionKind | 'request' | null>(null), [open, setOpen] = useState<string | null>(null), [placing, setPlacing] = useState<string | null>(null)
   const left = (k: ConnectionKind) => ['api', 'mcp'].includes(k) || !s.connections.some((c) => c.kind === k), offer = (k: ConnectionKind) => <button key={k} type="button" onClick={() => setAdding(k)}><Icon name={SERVICES[k].icon} /><span><strong>{SERVICES[k].name}</strong><small>{SERVICES[k].line}</small></span></button>
-  const names = (c: Connection) => (c.workspaces === null ? 'All workspaces' : s.workspaces.filter((w) => c.workspaces!.includes(w.id)).map((w) => w.name).join(', ') || 'Chief of Staff only')
+  const names = (c: Connection) => (c.workspaces === null ? 'All workspaces' : s.workspaces.filter((w) => c.workspaces!.includes(w.id)).map((w) => w.name).join(', ') || `Only ${named()}`)
   const added = (made?: string) => { setAdding(null); if (made && !setup && s.settings.setupDone && (s.workspaces.length || s.hasKey)) setPlacing(made) }
   if (placing) return <Places {...(placing === 'all' ? {} : { only: placing })} onDone={() => setPlacing(null)} />
   return <div className="stack connections">

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell, screen } from 'electron'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -14,6 +14,9 @@ import { studio } from './studio'
 if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE']) delete process.env[k]
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
+// Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
+if (testing) app.setActivationPolicy('accessory')
+const aside = () => { const main = screen.getPrimaryDisplay(), other = testing ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
 if (!app.requestSingleInstanceLock()) app.quit()
 
 let win: BrowserWindow | null = null
@@ -26,7 +29,7 @@ function open() {
   const dark = backend.settings.value.theme === 'dark'
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
-    width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
+    ...aside(), width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
     backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })

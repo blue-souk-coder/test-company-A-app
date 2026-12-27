@@ -92,6 +92,10 @@ nav { padding:0 0 12px 10px; width:90px; position:relative; z-index:2; overflow:
 .composer { flex-wrap:wrap } .attached { flex-basis:100%; display:flex; flex-wrap:wrap; gap:6px; padding:8px 8px 2px } .attached span { display:inline-flex; align-items:center; gap:7px; padding:5px 10px; border-radius:12px; background:var(--mine); font-size:13px } .attached button { display:grid; place-items:center; color:var(--muted) } .composer .clip { flex:none } .composer textarea { flex:1 1 0; min-width:0 }
 .group h4 { margin:14px 0 0; font-size:15px; font-weight:600 }
 
+/* The name under the large portrait, where someone is being shaped */
+.called { font-family:var(--serif); font-size:21px; letter-spacing:-.01em; line-height:1.2; text-align:center; margin-top:10px }
+/* The lines under a headline that two scenes share. They keep one place, so the headline never moves when one gives way to the other */
+.under { display:grid } .under p { grid-area:1/1; opacity:0; transition:opacity .7s var(--ease) } .under p.on { opacity:1; transition-delay:.25s }
 /* The Chief of Staff arrives inside the second scene */
 .intro.telling>canvas { opacity:0 } .story { background:linear-gradient(#04060B 0%,#081020 28%,#10203D 60%,#081020 84%,#04060B 100%) }
 .chief-in { position:absolute; inset:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; text-align:center; padding:max(11vh,58px) 28px 32px } .chief-says.next { margin-top:clamp(72px,17vh,190px) } .chief-says.next p { margin-top:20px } .seat { flex:none; width:148px; height:148px; animation:arrive-one 1.8s .5s var(--ease) both } @keyframes arrive-one { from { opacity:0; transform:scale(.7); filter:blur(12px) } }
@@ -424,3 +428,10 @@ button svg { flex:none }
 /* Six workspaces are taller than most windows, and the button for them stays in reach */
 .setup .builder .offers+.actions { position:sticky; bottom:20px; z-index:2 } .setup .builder .offers+.actions .primary { box-shadow:0 10px 34px 12px rgba(5,9,18,.72) }
 .setup .builder .offers+.actions .grow { display:none } .setup .builder .offers+.actions .primary { width:100% } .setup .offers:has(.offer:nth-child(6)) { gap:7px } .setup .offers:has(.offer:nth-child(6)) .offer { padding-block:7px }
+/* Both titles on one line each, and in a small window the meeting is seen whole: portrait, words and the way on in one view */
+.who-for .paths { width:min(700px,calc(100vw - 56px)) }
+@media (max-height:700px) and (max-width:900px) { .chief-in { padding-top:36px; padding-bottom:22px } .seat,.seat .seal { width:104px; height:104px } .chief-says { margin-top:40px } .chief-says ul { margin:26px 0 28px; gap:18px 32px } .chief-says li { padding-top:14px } }
+.paths small { text-wrap:balance }
+@media (max-height:700px) { .setup-one.dense .called { margin-top:4px; font-size:19px } .setup-one.dense .called~.step,.setup-one.dense .called+* .step { margin-top:24px } }
+/* On an iPhone the dots, Back, Next and Skip share one row without touching the edges */
+@media (max-width:480px) { .story-foot { gap:2px } .story-foot .quiet { padding-inline:9px } .story-dots button { padding:12px 3px } }

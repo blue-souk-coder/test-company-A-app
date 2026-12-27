@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { CHIEF } from '../../shared/chief'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -48,7 +49,7 @@ export class Proposals {
       if (old && (old.chatId !== chatId || !['ready', 'stuck'].includes(old.status))) throw new Error('That draft can no longer be changed. Start a new one')
       for (const f of input.files) {
         const { rel, full } = writablePath(root, f.path)
-        if (existsSync(full) && !inScope(rel, reads)) throw new Error(`${rel} is outside this workspace. Suggest asking from the Chief of Staff instead`)
+        if (existsSync(full) && !inScope(rel, reads)) throw new Error(`${rel} is outside this workspace. Suggest choosing ${CHIEF.name} in the side menu and asking there`)
       }
       let p = old
       if (!p) {
