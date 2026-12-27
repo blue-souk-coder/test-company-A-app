@@ -98,6 +98,9 @@ export const GRAINS = ['both', 'glass', 'sand'] as const, FORMS = ['round', 'peb
 export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | (typeof HUED)[number] }
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
+/** The line drawings that can sit behind the app. The hills are the one it starts with. */
+export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'plate', 'mandala', 'ripples', 'symbol', 'strands', 'sparks', 'mountains', 'ocean', 'garden', 'sky', 'none'] as const
+export type Backdrop = (typeof BACKDROPS)[number]
 /** A setup that was set aside when setup was run again. */
 export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: (Pick<Workspace, 'id' | 'name' | 'purpose'> & Look)[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
 export type Settings = {
@@ -119,7 +122,7 @@ export type Settings = {
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
   bubbles: Bubbles; orbs: Orbs; /** Whose Claude account pays for this person's use. */
-  keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]
+  keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]; backdrop: Backdrop
   /** The last message read in each team chat. */
   chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
@@ -162,7 +165,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>

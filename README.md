@@ -105,7 +105,7 @@ The name lives in one line, in `src/shared/chief.ts`, and everything the app sho
 
 ## Make it yours
 
-Under Settings, Appearance, choose dark or light, one of fourteen app colors, a metal for the sand, and how chat bubbles and icons look. Each is its own choice, so a new app color does not change your bubbles. Under Settings, Claude, you can change or delete the Claude key, and say whether it is yours or the company's.
+Under Settings, Appearance, choose dark or light, one of fourteen app colors, one of fourteen line drawings for the background (topography, cymatics, the Claude symbol or a landscape) or none, a metal for the sand, and how chat bubbles and icons look. Each is its own choice, so a new app color does not change your bubbles. Under Settings, Claude, you can change or delete the Claude key, and say whether it is yours or the company's.
 
 ## On your iPhone
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CHIEF, named } from '../../shared/chief'
-import { FINISHES, FORMS, GRAINS, GROUNDS, HUED, SANDS, SHAPES, STONES, TINTS, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
+import { FINISHES, FORMS, GRAINS, GROUNDS, HUED, SANDS, SHAPES, STONES, TINTS, type Backdrop, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
 import { Connections } from './Connections'
 import { CREW, CREWS, SEAT, SEATS, type Path } from '../../shared/path'
 import { Icon, type IconName } from './Icon'
@@ -9,6 +9,7 @@ import { Sheet } from './Panels'
 import { Plate } from './Pulse'
 import { COLORS, lookFor, nameOf, EVERY, Seal, SHARED } from './Seal'
 import { PersonPicker } from './Person'
+import { sketch } from './sketches'
 import { useStore, type SettingsPart } from './store'
 import { soft } from './Team'
 
@@ -88,6 +89,21 @@ function ChatLook({ look, change }: { look: Bubbles; change: (b: Bubbles) => voi
     <Line title="Color"><div className="hues">{TINTS.map((t) => <button key={t} data-tint={t} aria-label={HUES[t]} title={HUES[t]} aria-pressed={look.tint === t} onClick={() => change({ ...look, tint: t })} />)}</div></Line>
     <Line title="Finish"><Choice k="finish" all={FINISHES} /></Line><Line title="Corners"><Choice k="shape" all={SHAPES} /></Line></Rows>
 }
+const SCENES: [string, [Backdrop, string][]][] = [
+  ['Topography', [['hills', 'Hills'], ['ridges', 'Ridges'], ['river', 'River valley'], ['islands', 'Islands']]], ['Cymatics', [['plate', 'Sand plate'], ['mandala', 'Rosette'], ['ripples', 'Overtones']]],
+  ['Claude', [['symbol', 'Echo'], ['strands', 'Fine lines'], ['sparks', 'Scattered']]], ['Landscapes', [['mountains', 'Mountains'], ['ocean', 'Ocean'], ['garden', 'Garden'], ['sky', 'Night sky']]]
+]
+/** One drawing, small. They are drawn one after another, so opening Settings never waits for all of them. */
+function Scene({ name, turn }: { name: Backdrop; turn: number }) {
+  const [d, setD] = useState('')
+  useEffect(() => { const t = setTimeout(() => setD(sketch(name)), 60 + turn * 45); return () => clearTimeout(t) }, [name, turn])
+  return <svg viewBox="0 800 1040 780" aria-hidden="true">{d && (name === 'hills' ? [1, 1.27, 1.58, 1.94, 2.38] : [0]).map((k) => <path key={k} d={d} transform={k ? `translate(60 1300) scale(${k}) translate(-60 -600)` : undefined} vectorEffect="non-scaling-stroke" />)}</svg>
+}
+function Backdrops({ at, change }: { at: Backdrop; change: (b: Backdrop) => void }) {
+  let turn = 0; const called = SCENES.flatMap(([, all]) => all).find(([k]) => k === at)?.[1]
+  return <Rows title="Background"><Line title="Drawing" note={called ? `${called}. It starts at the left and fades into the page.` : 'None. The background is plain.'}><button className="quiet" aria-pressed={at === 'none'} onClick={() => change('none')}>No drawing</button></Line>
+    <div className="scenes">{SCENES.map(([group, all]) => <div key={group} role="group" aria-label={group}><h5>{group}</h5><div>{all.map(([k, label]) => <button key={k} aria-label={`${label} drawing`} aria-pressed={at === k} onClick={() => change(k)}><Scene name={k} turn={turn++} /><span>{label}</span></button>)}</div></div>)}</div></Rows>
+}
 const GROUND: Record<Kept['ground'], string> = { midnight: 'Midnight navy', ocean: 'Ocean', teal: 'Teal', forest: 'Forest', sage: 'Sage', indigo: 'Indigo', violet: 'Violet', plum: 'Plum', rose: 'Rose', burgundy: 'Burgundy', black: 'Midnight black', charcoal: 'Charcoal gray', slate: 'Slate gray', silver: 'Light gray' }
 const SAND: Record<Kept['sand'], string> = { gold: 'Golden Sand', platinum: 'Platinum-Silver', white: 'Moonstone White', bronze: 'Burnished Bronze' }
 const GRAIN: Record<Orbs['look'], string> = { both: 'Glass and sand', glass: 'Glass', sand: 'Sand' }, FORM: Record<Orbs['form'], string> = { round: 'Round', pebble: 'Pebble' }
@@ -131,6 +147,7 @@ export function Settings({ at }: { at?: SettingsPart }) {
       {part === 'you' && <Situation />}
       {part === 'looks' && <><Rows><Line title="Theme"><div className="seg">{(['dark', 'light'] as const).map((t) => <button key={t} aria-pressed={set.theme === t} onClick={() => change({ theme: t })}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></Line>
           <Line title="App color" note={`${GROUND[set.ground]}. Your bubbles and chat icons keep their own color.`}><div className="hues many grounds">{GROUNDS.map((x) => <button key={x} data-swatch={x} aria-label={`${GROUND[x]} app color`} title={GROUND[x]} aria-pressed={set.ground === x} onClick={() => change({ ground: x })} />)}</div></Line></Rows>
+        <Backdrops at={set.backdrop} change={(backdrop) => change({ backdrop })} />
         <ChatLook look={set.bubbles} change={(bubbles) => change({ bubbles })} />
         <OrbLook look={set.orbs} float={set.bubbles.float} change={(orbs) => change({ orbs })} onFloat={(float) => change({ bubbles: { ...set.bubbles, float } })} />
         <Rows title="Sand"><div className="sand-look"><Plate size={116} grains={1700} /></div><Line title="Metal" note={`${SAND[set.sand]}. It carries your work into Commit, and edges the chat icons.`}><div className="hues metals">{SANDS.map((x) => <button key={x} data-grain={x} aria-label={SAND[x]} title={SAND[x]} aria-pressed={set.sand === x} onClick={() => change({ sand: x })} />)}</div></Line></Rows>
