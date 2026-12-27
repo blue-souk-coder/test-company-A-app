@@ -82,6 +82,7 @@ export function makeWorld({ shared = true } = {}) {
   const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
   for (const d of [bin, home, data]) mkdirSync(d)
   execFileSync('git', ['clone', '--quiet', '--bare', '--single-branch', '--branch', 'main', KB, origin])
+  for (const k of ['receive.autogc', 'maintenance.auto']) git(origin, 'config', k, 'false') // Git tidies up in the background after a push, and a copy made at that moment can miss a file
   const tip = git(KB, 'rev-parse', process.env.KB_REF ?? TEMPLATE_ONLY)
   git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
