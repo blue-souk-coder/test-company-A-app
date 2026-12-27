@@ -19,6 +19,12 @@ The tour runs the first time you open the app. Replay it from **Help** or Settin
 
 ## Connections
 
+`src/shared/catalog.ts` lists more than 300 services in 14 kinds: the ones that can sign in, and the ones that bring a file, each with its steps. Suggestions come from what the person said about the business.
+
+Spreadsheets (.xlsx, .xlsm, .csv, .tsv) and bank files (.ofx, .qfx, .qbo, .qif, .iif) are read on the Mac by `src/main/tables.ts`. It works out what the file holds, offers projects, and adds up exactly through the `read_table` tool. Card, account and Social Security numbers are shortened to their last four digits before anything is sent to Claude. The original is never changed.
+
+The sign-ins added in 0.99.3 were checked against each service's published details, not with real accounts.
+
 Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** opens a public GitHub page with your request filled in.
 
 The app only reads. It cannot send, change or pay for anything, and it asks each service only for permission to read where the service offers that. With an MCP service it uses only the tools that service marks as read-only. Keys stay in the Mac's Keychain.

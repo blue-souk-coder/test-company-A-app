@@ -15,6 +15,7 @@ import { loadSpecialist, type SpecialistId } from './kb/specialists'
 import { run } from './exec'
 import { DESCRIBE, described, designer, FORMAT, plain, toDrafts, type Ask, type Describe, type Draft } from './suggest'
 import { JsonFile } from './store'
+import { query, type Query, type Table } from './tables'
 import { runTool, toolDefs } from './tools'
 import { EXTENSION, make, type Studio } from './make'
 import { HOW_TO_CHART } from '../shared/chart'
@@ -44,6 +45,8 @@ type Saved = ChatView & {
   messages: Anthropic.Beta.BetaMessageParam[]; prompts: SavePrompts
   /** Drafts these finished pieces of another chat, out of the way. It never shows among the chats. */
   aside?: { chat: string; pieces: string[] }
+  /** Spreadsheets added to this chat. Their rows are kept beside it. */
+  tables?: { id: string; name: string }[]
 }
 type Deps = {
   dir: string; root: () => string; settings: () => Settings; sync: () => SyncState; key: () => string | null; space: () => string | null
@@ -105,7 +108,7 @@ export class Chats {
   }
   revise(chat: string, title: string, proposal: string, text: string) { this.revising.add(chat); try { this.send(chat, null, `In the draft "${title}" (proposal_id ${proposal}), please change this: ${text}`) } catch (e) { this.revising.delete(chat); throw e } }
   private show(c: Saved): ChatView {
-    const { system: _s, tools: _t, messages: _m, effort: _e, prompts: _p, aside: _a, ...view } = c
+    const { system: _s, tools: _t, messages: _m, effort: _e, prompts: _p, aside: _a, tables: _r, ...view } = c
     return structuredClone(view)
   }
   private push(c: Saved, item: ChatItem) { c.items.push(item); this.d.emit({ type: 'chat', chat: this.show(c) }); if (item.type === 'activity' && (c.aside || this.revising.has(c.id))) this.d.emit({ type: 'state' }) }
@@ -159,7 +162,7 @@ export class Chats {
       ...files.map((f) => ({ type: 'text' as const, text: material(f) })),
       { type: 'text', text: clean }
     ] })
-    for (const f of files) c.items.push({ type: 'activity', text: `Added ${f.name}` })
+    for (const f of files) { c.items.push({ type: 'activity', text: `Added ${f.name}` }); if (f.table) this.keepTable(c, f.name, f.table) }
     if (shown) { c.title = shown.title; c.items.push({ type: 'activity', text: shown.note }) } else c.items.push({ type: 'user', text: clean })
     c.busy = true
     this.save(c)
@@ -268,6 +271,7 @@ export class Chats {
         if (!c.items.some((i) => i.type === 'proposal' && i.proposalId === p.id)) this.push(c, { type: 'proposal', proposalId: p.id })
         return p
       },
+      table: (file: string, q: Query) => query(this.table(c, file), q),
       connect: (ask: Parameters<Connections['read']>[1]) => this.d.connections.read(c.workspace, ask),
       home: (id: string) => {
         const w = this.d.workspaces().find((x) => x.id === id)
@@ -301,6 +305,16 @@ export class Chats {
     if (c.prompts === 'end-of-chat') return 'waiting'
     for (const o of others) if (o.state === 'asking') o.state = 'quiet'
     return 'asking'
+  }
+  /** The rows of a spreadsheet stay on this Mac beside the chat they were added to, so the assistant can look into them again. */
+  private keepTable(c: Saved, name: string, table: Table) {
+    mkdirSync(join(this.d.dir, 'tables'), { recursive: true }); const id = randomBytes(6).toString('hex'); writeFileSync(join(this.d.dir, 'tables', `${id}.json`), JSON.stringify(table), { mode: 0o600 })
+    c.tables = [...(c.tables ?? []).filter((t) => t.name !== name), { id, name }]; if (!c.tools.includes('read_table')) c.tools.push('read_table')
+  }
+  private table(c: Saved, name: string): Table {
+    const all = c.tables ?? [], t = all.find((x) => x.name.toLowerCase() === name.trim().toLowerCase()), path = t && join(this.d.dir, 'tables', `${t.id}.json`)
+    if (!path || !existsSync(path)) throw new Error(all.length ? `The spreadsheets in this chat are: ${all.map((x) => x.name).join(', ')}` : 'There is no spreadsheet in this chat')
+    return JSON.parse(readFileSync(path, 'utf8')) as Table
   }
   /** Where a file made in a chat waits. Only what that chat made can be asked for. */
   made(chat: string, id: string) {

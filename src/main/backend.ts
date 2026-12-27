@@ -22,6 +22,7 @@ import { readPage, searchPages } from './kb/pages'
 import { Proposals } from './kb/proposals'
 import { exclusive, latest, loadChief, loadWorkspaces, syncNow, WorkspaceSchema } from './kb/repo'
 import { Phone, type Device } from './phone'
+import { about as aboutFile, Books } from './books'
 import { readFileWords, type Brought } from './bring'
 import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
 import { about as aboutIn, tools as toolsIn } from '../shared/notes'
@@ -48,7 +49,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, path: z.object({ kind: z.enum(['', ...PATHS]), crew: z.enum(CREWS), seat: z.enum(SEATS) }), syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }), bubbles: z.object({ tint: z.enum(TINTS), finish: z.enum(FINISHES), shape: z.enum(SHAPES), float: z.boolean() }), orbs: z.object({ look: z.enum(GRAINS), form: z.enum(FORMS), tint: z.enum(['own', ...HUED]) }), ground: z.enum(GROUNDS), sand: z.enum(SANDS), keyOwner: z.enum(['company', 'own']) }).partial().strict(),
   commitCheck: z.object({ chat: id.nullable() }), commitSession: z.object({ chat: id }), commitBuild: z.object({ chat: id.nullable(), sources: z.array(z.string().min(1).max(100)).min(1).max(60), publicOk: z.boolean() }),
   setAside: z.object({ bring: z.boolean() }), setupJoin: z.object({ id }), setupReturn: z.object({ id }), workspaceReturn: z.object({ id, workspace: id }),
-  chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }), madeOpen: z.object({ chat: id, id }), madeSave: z.object({ chat: id, id }),
+  chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), bookAdd: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), bookPick: z.object({ id, offer: z.number().int().min(0).max(9).nullable() }), bookStart: z.object({ id, offer: z.number().int().min(0).max(9) }), bookRemove: z.object({ id }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }), madeOpen: z.object({ chat: id, id }), madeSave: z.object({ chat: id, id }),
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }), revise: z.object({ id, text: z.string().trim().min(2).max(6000) }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
@@ -93,6 +94,7 @@ export class Backend {
   private timers: NodeJS.Timeout[] = []
   private ran = new Set<string>()
   private brought = new Map<string, Brought>()
+  private books: Books
 
   constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string) => void; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
@@ -100,7 +102,7 @@ export class Backend {
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
     this.devices = new JsonFile(join(o.dataDir, 'phones.json'), { on: false, list: [] as Device[] })
     this.mine = new JsonFile(join(o.dataDir, 'workspaces.json'), { list: [] as Workspace[] })
-    this.earlier = new Earlier(o.dataDir)
+    this.earlier = new Earlier(o.dataDir); this.books = new Books(o.dataDir, () => this.emit({ type: 'state' }))
     this.commits = new JsonFile(join(o.dataDir, 'commits.json'), { marks: { chats: {}, team: {} } as Marks, runs: [] as { chat: string; left: number; failed: boolean; quiet?: true }[] })
     this.idea = new JsonFile(join(o.dataDir, 'idea.json'), { at: '', fresh: null as Fresh | null })
     const changed = () => this.emit({ type: 'state' })
@@ -378,7 +380,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -496,7 +498,9 @@ export class Backend {
         for (const f of files) this.brought.delete(f.id)
         return c
       },
-      attach: async (x) => { const b = await readFileWords(x!.name, x!.data); this.brought.set(b.id, b); if (this.brought.size > 20) this.brought.delete(this.brought.keys().next().value!); return { id: b.id, name: b.name } },
+      attach: async (x) => { const b = await readFileWords(x!.name, x!.data); this.brought.set(b.id, b); if (this.brought.size > 20) this.brought.delete(this.brought.keys().next().value!); return { id: b.id, name: b.name, ...aboutFile(b) } },
+      bookAdd: (x) => this.books.add(x!.name, x!.data), bookPick: (x) => this.books.pick(x!.id, x!.offer), bookRemove: (x) => this.books.remove(x!.id),
+      bookStart: (x) => { const { ask, file } = this.books.open(x!.id, x!.offer), c = this.chats.send(null, null, ask, undefined, [file]); this.books.remove(x!.id); return c },
       routine: (x) => { const all = this.settings.value.routines; this.set({ routines: { ...all, [x!.id]: { ...all[x!.id], on: x!.on } } }); return x!.now ? this.runRoutine(x!.id, new Date()) : null },
       chatStop: (x) => { if (this.building?.chat === x!.id) this.stopped.add(x!.id); this.chats.stop(x!.id) },
       madeOpen: (x) => this.o.openFile?.(this.chats.made(x!.chat, x!.id).path),

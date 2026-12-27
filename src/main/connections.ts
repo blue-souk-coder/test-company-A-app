@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fenced, zone } from './today'
 import { join } from 'node:path'
 import type { Connection, ConnectionKind } from '../shared/types'
-import { GOOGLE as PARTS, isGoogle, MERCURY, SIGN_IN, signsIn, type GoogleKind } from '../shared/services'
+import { GOOGLE as PARTS, isGoogle, MERCURY, pageOf, SIGN_IN, signsIn, type GoogleKind } from '../shared/services'
 import type { Google } from './google'
 import { events, letter, line, words } from './google-words'
 import { askMcp, type McpAsk, type McpSignIn } from './mcp'
@@ -90,7 +90,7 @@ export class Connections {
     if (n.header && !/^[A-Za-z][A-Za-z0-9-]{0,60}$/.test(n.header)) throw new Error('That is not a header name')
     const c: Saved = { id, kind: n.kind, name: n.name.trim(), workspaces: n.workspaces, url, header: n.header, ...(page ? { page } : {}), ok: true, checkedAt: new Date().toISOString() }
     try {
-      if (page) await this.pages.signIn(this.secret(id), c.name, url!, scope)
+      if (page) await this.pages.signIn(this.secret(id), c.name, url!, scope, signsIn(n.kind) ? pageOf(n.kind).secret : undefined)
       else if (key) this.vault.set(this.secret(id), key)
       await this.check(c)
     } catch (e) { this.vault.remove(this.secret(id)); throw e }

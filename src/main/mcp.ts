@@ -30,7 +30,7 @@ export type McpAsk = { tool?: string; arguments?: Record<string, unknown> }
 const job = (a: McpAsk) => (a.tool ? call(a.tool, a.arguments ?? {}) : list)
 export const askMcp = (url: string, key: string | null, a: McpAsk, web: typeof fetch = fetch) => visit(url, key, web, job(a))
 
-type Kept = { client?: OAuthClientInformationMixed; tokens?: OAuthTokens; found?: OAuthDiscoveryState; until?: number; back: string; scope?: string }
+type Kept = { client?: OAuthClientInformationMixed; tokens?: OAuthTokens; found?: OAuthDiscoveryState; until?: number; back: string; scope?: string; /** This service gives every app a password of its own. It is kept in the Keychain with the rest. */ secret?: true }
 /** Signs in to a service on its own page, and keeps that sign-in fresh. Nobody registers an app or pastes a key. */
 export class McpSignIn {
   private turning = new Map<string, Promise<string>>()
@@ -42,7 +42,7 @@ export class McpSignIn {
     const save = (p: Partial<Kept>) => { Object.assign(k, p); this.vault.set(name, JSON.stringify(k)) }; let verifier = ''
     return {
       redirectUrl: k.back,
-      clientMetadata: { client_name: 'Knowledge Base', redirect_uris: [k.back], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', ...(k.scope ? { scope: k.scope } : {}) },
+      clientMetadata: { client_name: 'Knowledge Base', redirect_uris: [k.back], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: k.secret ? 'client_secret_post' : 'none', ...(k.scope ? { scope: k.scope } : {}) },
       ...(state ? { state: () => state } : {}),
       clientInformation: () => k.client, saveClientInformation: (client) => save({ client }),
       tokens: () => k.tokens, saveTokens: (tokens) => save({ tokens, until: tokens.expires_in ? Date.now() + (tokens.expires_in - 60) * 1000 : undefined }),
@@ -51,9 +51,9 @@ export class McpSignIn {
       redirectToAuthorization: (u) => { if (!go) throw new Refused('Sign in again'); go(u) }
     }
   }
-  async signIn(name: string, label: string, serverUrl: string, scope?: string) {
+  async signIn(name: string, label: string, serverUrl: string, scope?: string, secret?: true) {
     await byBrowser(label, this.open, async ({ back, state, visit }) => {
-      const k: Kept = { back, scope }; let page: URL | null = null; const p = this.provider(name, k, state, (u) => { page = u })
+      const k: Kept = { back, scope, ...(secret ? { secret } : {}) }; let page: URL | null = null; const p = this.provider(name, k, state, (u) => { page = u })
       try { await auth(p, { serverUrl, scope, fetchFn: this.safe }) } catch (e) { throw new Error(/register|registration/i.test((e as Error).message) ? `${label} does not let other apps sign in by themselves` : `${label} could not be reached, or does not offer a sign-in page`) }
       if (!page) throw new Error(`${label} did not offer a sign-in page`)
       const authorizationCode = await visit(page)

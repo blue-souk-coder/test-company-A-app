@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
-import type { ChatItem, Made } from '../../shared/types'
+import type { Offer, ChatItem, Made } from '../../shared/types'
+import { ACCEPT, asData, HomeBooks } from './Books'
 import { firstAsks } from '../../shared/path'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
@@ -55,6 +56,7 @@ export function Chat() {
       {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{CHIEF.name} has your morning brief</strong><small>Your day, what is urgent, and what is new</small></span><span className="hint">Open</span></button>}
       {workspace && pull?.on && pull.day === today && pull.chat && s.chats.some((c) => c.id === pull.chat) && <button className="brief" onClick={() => open(pull.chat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{s.pulling.includes(workspace.id) ? 'Bringing in what is new' : 'Your morning update is ready'}</strong><small>{feeds.length ? `From ${feeds.map((c) => c.name).join(', ')}` : 'From your connected services'}</small></span><span className="hint">Open</span></button>}
       {!workspace && <HistoryCard />}
+      {!workspace && <HomeBooks />}
       {!workspace && !phone && s.idea && !busy(s.past) && <Idea />}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
@@ -151,8 +153,8 @@ export function Draft({ id, back }: { id: string; back?: 'commit' }) {
 
 export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: string) => void }) {
   const { chat, send, api, act, s, phone, workspace } = useStore()
-  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
-  const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => { if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is too large. The limit is 10 MB.`); const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(new Error(`${f.name} could not be read`)); r.readAsDataURL(f) }); return api.attach({ name: f.name, data }) }); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
+  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string; about: string; offers: Offer[] }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
+  const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => api.attach({ name: f.name, data: await asData(f) })); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return
@@ -162,7 +164,8 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   return (
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
       {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}
-      {!phone && <><input ref={pick} type="file" hidden multiple accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.csv,.html,.vtt,.srt" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
+      {files.length === 1 && !draft.trim() && !reading && !chat?.busy && <div className="could" aria-label="What this could become"><p className="help">{files[0]!.about} What would help?</p><div className="chips">{files[0]!.offers.map((o) => <button key={o.title} type="button" title={o.why} disabled={sending} onClick={() => { setSending(true); void send(o.ask, [files[0]!.id]).then((ok) => { if (ok) setFiles([]); setSending(false) }) }}>{o.title}</button>)}</div></div>}
+      {!phone && <><input ref={pick} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} value={draft} onChange={setDraft} />

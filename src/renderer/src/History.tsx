@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ConnectionKind, PastView } from '../../shared/types'
+import { SIGN_IN, type Group, type SignInKind } from '../../shared/services'
 import { SERVICES } from './Connections'
 import { Icon } from './Icon'
 import { place, Sheet } from './Panels'
@@ -12,10 +13,12 @@ export type Months = 0 | 6 | 12 | 24
 export const SPANS = [[6, '6 months'], [12, '12 months'], [24, '24 months'], [0, 'All time']] as const, MOST: Record<Months, number> = { 6: 4, 12: 6, 24: 9, 0: 12 }
 /** What each service adds to a company's first files, said plainly. */
 const DOCS = 'The plans, prices and processes you wrote down', TALK = 'What was decided, and who said they would do it'
+const MONEY = 'What you earn, and what you pay for', WORK = 'What is under way, and what is stuck', BUILD = 'What you are building, and where it stands'
+const BY_GROUP: Record<Group, string> = { books: 'What you earn, what you owe, and who owes you', banks: MONEY, spending: 'What you pay for, and to whom', paid: 'Who paid you, and when', selling: 'What sells, and who buys it', shipping: 'What you ship, and what is in stock', people: 'Your team, and your paydays', jobs: 'Your jobs, quotes and customers', customers: 'Your customers, and what they need', files: DOCS, projects: WORK, marketing: 'What your campaigns did', legal: 'What you signed, and what is due', startup: 'How your product is doing' }
 export const GIVES: Record<ConnectionKind, string> = {
-  gmail: 'Who you work with, and what you agreed', calendar: 'Your rhythm, and what is coming up', meet: TALK, granola: TALK, fireflies: TALK, drive: DOCS, notion: DOCS, google: 'Email, meetings and documents', mercury: 'What you earn, and what you pay for every month',
-  github: 'What you are building, and where it stands', linear: 'What you are building, and where it stands', clickup: 'What is under way, and what is stuck', todoist: 'What is under way, and what is stuck', airtable: 'What your tables say about the business', attio: 'Your customers and open deals',
-  klaviyo: 'What your campaigns did', calendly: 'Who has booked time with you', supabase: 'What your data says about the business', api: 'What this service knows about the business', mcp: 'What this service knows about the business'
+  ...(Object.fromEntries(Object.entries(SIGN_IN).map(([k, v]) => [k, BY_GROUP[v.group]])) as Record<SignInKind, string>),
+  gmail: 'Who you work with, and what you agreed', calendar: 'Your rhythm, and what is coming up', meet: TALK, granola: TALK, fireflies: TALK, otter: TALK, fathom: TALK, drive: DOCS, notion: DOCS, coda: DOCS, google: 'Email, meetings and documents', mercury: 'What you earn, and what you pay for every month',
+  github: BUILD, linear: BUILD, airtable: 'What your tables say about the business', attio: 'Your customers and open deals', calendly: 'Who has booked time with you', cal: 'Who has booked time with you', supabase: 'What your data says about the business', api: 'What this service knows about the business', mcp: 'What this service knows about the business'
 }
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 export const busy = (p: PastView | null) => !!p && ['reading', 'sorting', 'writing', 'checking'].includes(p.stage)

@@ -58,6 +58,11 @@ export type ChatView = { id: string; workspace: string | null; title: string; it
 export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state']; draft?: string }
 export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'> & { homes: string[]; work: Finished[] }
 
+/** Something worth making from a file. `ask` is what the assistant is told when the person picks it. */
+export type Offer = { title: string; why: string; ask: string }
+/** A file someone added in setup or Settings, kept on this Mac until they start on it or let it go. */
+export type Book = { id: string; name: string; about: string; offers: Offer[]; /** The offer they chose, by its place in the list. */ picked: number | null }
+
 /** `google` is the older connection that held all of Google in one. */
 export const KINDS = [...GOOGLE_KINDS, 'mercury', 'google', 'supabase', 'github', 'api', 'mcp', ...(Object.keys(SIGN_IN) as SignInKind[])] as const
 export type ConnectionKind = (typeof KINDS)[number]
@@ -127,6 +132,8 @@ export type AppState = {
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
   /** The company's past, being brought in or ready to look over. */
   past: PastView | null
+  /** Files waiting to be worked on. */
+  books: Book[]
   connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
   /** Setups that were set aside, on this Mac. */
   earlier: number
@@ -184,7 +191,12 @@ export type Api = {
   chatOpen(p: { id: string }): Promise<ChatView>
   chatSend(p: { id: string | null; workspace: string | null; text: string; files?: string[] }): Promise<ChatView>
   /** Reads a file's words so it can go with the next message. */
-  attach(p: { name: string; data: string }): Promise<{ id: string; name: string }>
+  attach(p: { name: string; data: string }): Promise<{ id: string; name: string; about: string; offers: Offer[] }>
+  bookAdd(p: { name: string; data: string }): Promise<Book>
+  bookPick(p: { id: string; offer: number | null }): Promise<void>
+  /** Begins the chosen work in a chat of its own. */
+  bookStart(p: { id: string; offer: number }): Promise<ChatView>
+  bookRemove(p: { id: string }): Promise<void>
   routine(p: { id: 'meetings' | 'sweep'; on: boolean; now?: boolean }): Promise<ChatView | null>
   chatStop(p: { id: string }): Promise<void>
   /** Opens a file made in a chat, in whichever app the Mac uses for it. */

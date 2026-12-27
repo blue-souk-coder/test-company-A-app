@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path'
 import { stringify } from 'yaml'
 import { z } from 'zod'
 import type { ConnectionKind, PastFile, PastSource, PastStage, PastView, Proposal } from '../shared/types'
+import { SIGN_IN, type Group, type SignInKind } from '../shared/services'
 import type { Chats } from './chats'
 import type { Connections } from './connections'
 import { listPages, split } from './kb/pages'
@@ -13,11 +14,12 @@ import { loadHelper, loadSpecialist, type HelperId } from './kb/specialists'
 import { JsonFile } from './store'
 
 /** Each service goes to the reader who knows its kind best. */
-const READER: Record<ConnectionKind, HelperId> = {
-  gmail: 'kb-mail-reader', google: 'kb-mail-reader', calendar: 'kb-calendar-reader', calendly: 'kb-calendar-reader', meet: 'kb-meetings-reader', granola: 'kb-meetings-reader', fireflies: 'kb-meetings-reader',
-  drive: 'kb-documents-reader', notion: 'kb-documents-reader', mercury: 'kb-money-reader',
-  github: 'kb-projects-reader', linear: 'kb-projects-reader', clickup: 'kb-projects-reader', todoist: 'kb-projects-reader', airtable: 'kb-projects-reader', attio: 'kb-projects-reader', klaviyo: 'kb-projects-reader', supabase: 'kb-projects-reader', api: 'kb-projects-reader', mcp: 'kb-projects-reader'
-}
+const BY_GROUP: Record<Group, HelperId> = { books: 'kb-money-reader', banks: 'kb-money-reader', spending: 'kb-money-reader', paid: 'kb-money-reader', files: 'kb-documents-reader', legal: 'kb-documents-reader', selling: 'kb-projects-reader', shipping: 'kb-projects-reader', people: 'kb-projects-reader', jobs: 'kb-projects-reader', customers: 'kb-projects-reader', projects: 'kb-projects-reader', marketing: 'kb-projects-reader', startup: 'kb-projects-reader' }
+const READER = {
+  ...(Object.fromEntries(Object.entries(SIGN_IN).map(([k, v]) => [k, BY_GROUP[v.group]])) as Record<SignInKind, HelperId>),
+  calendly: 'kb-calendar-reader', cal: 'kb-calendar-reader', granola: 'kb-meetings-reader', fireflies: 'kb-meetings-reader', otter: 'kb-meetings-reader', fathom: 'kb-meetings-reader', notion: 'kb-documents-reader', coda: 'kb-documents-reader',
+  gmail: 'kb-mail-reader', google: 'kb-mail-reader', calendar: 'kb-calendar-reader', meet: 'kb-meetings-reader', drive: 'kb-documents-reader', mercury: 'kb-money-reader', github: 'kb-projects-reader', supabase: 'kb-projects-reader', api: 'kb-projects-reader', mcp: 'kb-projects-reader'
+} satisfies Record<ConnectionKind, HelperId>
 /** The most one import may cost, in dollars. It stops there and says how far it got. */
 export const MOST: Record<number, number> = { 6: 4, 12: 6, 24: 9, 0: 12 }
 const FOR_READING = 0.6, STEPS = 45, READ = 24_000, HOLDS = 1_400_000, FILES = 18
