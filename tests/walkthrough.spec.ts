@@ -21,10 +21,10 @@ const DRAFTS = JSON.stringify({ workspaces: [
 const WHOLE = JSON.stringify({ workspaces: ([['Business Handover', 'folder', 'operations', []], ['Service Calls', 'people', 'market', ['I know repairs']], ['Crew Schedule', 'calendar', 'operations', []], ['Money & Invoices', 'chart', 'finance', ['payroll']], ['Payroll', 'bank', 'people', ['payroll']], ['Taxes & Permits', 'scales', 'legal', ['taxes']]] as const).map(([name, symbol, folder, from]) => ({ ...space(name, `Keep ${name.toLowerCase()} in order.`, symbol, [folder], ['Weekly list'], ['Help me start'], `Everything about ${name.toLowerCase()}, in one place, with what is still missing.`), why: 'Part of running the business, and new to you.', from })) })
 /** The opening, scene by scene: the headline and the line under it. */
 const SCENES = [
-  ['Small, asynchronous teams lose days to the chaos around the work.', 'Meeting just to catch up.'], ['Taking over a business takes more hours than the week has.', 'Some on paper, some only in someone\u2019s head.'],
+  ['Small, asynchronous teams lose days to the chaos around the work.', 'Meeting just to catch up.'], ['Taking over a business takes more hours than there are in a week.', 'Some on paper, some only in someone\u2019s head.'],
   ['The Knowledge Base organizes the chaos into an efficient, operational business.', 'begins to find its place.'], ['The Knowledge Base organizes the chaos into an efficient, operational business.', 'Checked, connected and kept up to date for you.'],
-  ['Every morning, a daily brief is waiting.', 'Your schedule, your priority emails'], ['Do your work on-the-fly, keeping your efforts synchronized in near real-time.', ''], ['Everything your business knows, in one home.', 'Organized, up to date, and yours.'],
-  ['Every piece finds its place, everything connects, and your time comes back to you.', 'Looked after every day'], ['And someone is looking after it all.', '']
+  ['Every morning, a daily brief is waiting for you.', 'Your schedule, your priority emails'], ['Do your work on-the-fly, keeping your efforts synchronized in near real-time.', ''], ['Everything is organized into one home: the Knowledge Base.', 'Organized, up to date, and yours.'],
+  ['Every piece finds its place, everything connects, and your time comes back to you.', 'Looked after every day'], ['And your new personal assistant is looking after it all for you.', 'win back your Sundays.']
 ] as const
 /** Every word of the eighth headline, and the line under it. */
 const WRITTEN = SCENES[7][0].split(' ').length + 1
@@ -99,13 +99,13 @@ async function firstOpen(letter: string, run: (stage: Stage) => Promise<void>, s
 test('first open: the opening, watched to the end', () => firstOpen('a', async ({ mac, shot }) => {
   // The opening scene, as it plays
   await shot(mac, 'mac-opening-a', 1300); await shot(mac, 'mac-opening-b', 2300)
-  await expect(mac.getByText('Let\u2019s win back your Sundays.')).toBeVisible({ timeout: 12_000 }); await shot(mac, 'mac-opening-welcome', 2000)
+  await expect(mac.getByText('Welcome to the Knowledge Base.')).toBeVisible({ timeout: 12_000 }); await shot(mac, 'mac-opening-welcome', 2000)
   await mac.waitForTimeout(2500); await shot(mac, 'mac-opening-settled'); await centered(mac); expect(await mac.evaluate(() => { const h = document.querySelector('.intro-words h1')!; return h.clientHeight / parseFloat(getComputedStyle(h).lineHeight) }), 'the title stays on one line').toBeLessThan(1.5); await mac.getByRole('button', { name: 'Continue' }).click()
   // The second scene: the problem, then the answer, each on its own beat, then on by itself
   for (const [i, [words, under]] of SCENES.entries()) {
     await expect(mac.getByRole('heading', { name: words })).toBeVisible({ timeout: 11000 }); if (under && i !== 7) await expect(mac.locator('.story-words p', { hasText: under })).toHaveCSS('opacity', '1', { timeout: 11000 })
     if (i === 3) expect(await mac.evaluate(() => { const h = document.querySelector('.story-words h1')!, was = window as unknown as { held: Element; heldAt: number }; return h === was.held && Math.abs(h.getBoundingClientRect().top - was.heldAt) < 0.5 }), 'the headline does not leave or move').toBe(true)
-    await shot(mac, `mac-story-${i + 1}`, [4300, 4300, 2200, 2500, 5400, 3900, 2500, 6900, 1200][i]); if (i === 7) await expect(mac.locator('.written .on')).toHaveCount(WRITTEN)
+    await shot(mac, `mac-story-${i + 1}`, [4300, 4300, 2200, 2500, 5400, 3900, 2500, 6900, 2600][i]); if (i === 7) await expect(mac.locator('.written .on')).toHaveCount(WRITTEN)
     // The third and fourth pictures share a headline. Once it has settled it stays exactly where it is, while the line under it changes
     if (i === 2) await mac.evaluate(() => { const h = document.querySelector('.story-words h1')!; Object.assign(window, { held: h, heldAt: h.getBoundingClientRect().top }) })
   }
@@ -113,6 +113,8 @@ test('first open: the opening, watched to the end', () => firstOpen('a', async (
   await shot(mac, 'mac-meet', 2200)
   await mac.getByRole('button', { name: 'Get started' }).click(); await expect(mac.getByText('Now, let\u2019s win back your time.')).toBeVisible(); await shot(mac, 'mac-lead-in', 1300)
   await expect(mac.getByText('Step 1 of 7')).toBeVisible()
+  // How a new setup looks until the person chooses otherwise: black, with white bubbles
+  for (const [k, v] of [['theme', 'dark'], ['ground', 'black'], ['tint', 'white'], ['finish', 'solid']] as const) await expect(mac.locator('html')).toHaveAttribute(`data-${k}`, v)
 }))
 
 test('first open: setup, the launch and the tour', () => firstOpen('s', async ({ mac, w, claude, shot }) => {

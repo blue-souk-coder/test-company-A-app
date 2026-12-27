@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { PEOPLE, Portrait } from './Portrait'
+import { FORMER, PEOPLE, Portrait } from './Portrait'
 import { SIGNS, signTitle, type SignName } from '../../shared/signs'
 import { SYMBOLS, type BackName, type Look, type SymbolName, type Workspace } from '../../shared/types'
 import { DRAWN } from './Sign'
@@ -54,5 +54,5 @@ export const FIRST_LOOK: Look = { stone: 'pearl', symbol: 'contour', face: PEOPL
 /** The first, simple faces were retired. Anyone who had chosen one gets a portrait in the same color. */
 export const lookFor = (looks: Record<string, Look>, w: Workspace | null | undefined): Look => {
   const look = looks[w?.id ?? 'chief'] ?? (w ? { stone: w.stone, symbol: w.symbol } : FIRST_LOOK)
-  return look.symbol.startsWith('face-') ? { ...look, symbol: w && !w.symbol.startsWith('face-') ? w.symbol : 'contour', ...(w ? {} : { face: PEOPLE[0] }) } : look
+  return look.symbol.startsWith('face-') ? { ...look, symbol: w && !w.symbol.startsWith('face-') ? w.symbol : 'contour', ...(w ? {} : { face: FORMER }) } : look
 }

@@ -9,7 +9,7 @@ import { Landing, landing } from './Launch'
 import { Panels } from './Panels'
 import { lift } from './Pulse'
 import { Setup } from './Setup'
-import { anyone } from './Portrait'
+import { FORMER } from './Portrait'
 import { FIRST_LOOK, lookFor, Seal } from './Seal'
 import { useStore } from './store'
 import { TeamChat, useTeam } from './Team'
@@ -55,9 +55,9 @@ export function Shell() {
     const keys = (e: KeyboardEvent) => { if (!e.metaKey || e.shiftKey || e.altKey) return; if (e.key === 'k') { e.preventDefault(); show({ kind: 'search' }) } else if (e.key === 'n') { e.preventDefault(); fresh() } else if (e.key === ',') { e.preventDefault(); show({ kind: 'settings' }) } else if (/^[1-9]$/.test(e.key)) { const w = Number(e.key) === 1 ? null : s.workspaces[Number(e.key) - 2]; if (w !== undefined) { e.preventDefault(); go(w?.id ?? null) } } }
     addEventListener('keydown', keys); return () => removeEventListener('keydown', keys)
   }, [s.workspaces, show, fresh, go])
-  // The first face is not always the same one. It is chosen once, before anyone has met it, and kept, so it is the same everywhere.
-  const unmet = !set.setupDone && !set.before && !set.looks.chief
-  useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, face: anyone() } })) }, [unmet])
+  // The first face is kept from the start, so it is the same everywhere. Someone already set up who never chose one keeps the face they know.
+  const unmet = !set.looks.chief
+  useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, ...(set.setupDone || set.before ? { face: FORMER } : {}) } })) }, [unmet])
   if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <Setup />
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }

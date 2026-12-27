@@ -12,7 +12,8 @@ import { fenced, NOTHING, readToday, type Today } from '../src/main/today'
 import { CHIEF, named } from '../src/shared/chief'
 import type { Path } from '../src/shared/path'
 import type { AppState, ChatView, Connection, Settings } from '../src/shared/types'
-import { inWords, PEOPLE, surprise } from '../src/renderer/src/Portrait'
+import { FORMER, inWords, PEOPLE, surprise } from '../src/renderer/src/Portrait'
+import { FIRST_LOOK } from '../src/renderer/src/Seal'
 import { fakeClaude, git, makeWorld } from './world'
 
 const store = vi.hoisted(() => ({ now: {} as Record<string, unknown> }))
@@ -141,6 +142,7 @@ describe('both kinds of customer', () => {
 })
 
 describe('any kind of person', () => {
+  it('is first met with brown hair, fair skin and glasses, and still offers the face people met before', () => { expect(inWords(FIRST_LOOK.face!)).toBe(inWords(PEOPLE[0]!)); expect(inWords(PEOPLE[0]!)).toMatch(/brown hair, porcelain skin, glasses/i); expect(inWords(FORMER)).toMatch(/^Pinned up, black hair/) })
   it('describes every face in words, each one different', () => { const all = PEOPLE.map(inWords); expect(new Set(all).size).toBe(PEOPLE.length); expect(all.join()).not.toMatch(/person \d|undefined/i); expect(all[4]).toBe('Headscarf, honey skin, jacket') })
   it('can surprise with anything there is, and never wears two pairs of glasses', () => {
     const many = Array.from({ length: 4000 }, surprise), has = (f: (x: (typeof many)[number]) => unknown) => new Set(many.map(f)).size

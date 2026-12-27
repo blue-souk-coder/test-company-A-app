@@ -13,14 +13,14 @@ const WORLD = 1.3, HANDED = 6.8, GATHER = 12.4, SHELVES = 15.8, BRIEF = 19.8, CO
 /** Two scenes with the same headline share it: it stays where it is, and only the line under it changes. */
 const SAY: [number, string, string][] = [
   [0.3, 'Small, asynchronous teams lose days to the chaos around the\u00a0work.', 'Waiting on replies. Chasing updates. Meeting just to catch up.'],
-  [HANDED, 'Taking over a business takes more hours than the\u00a0week\u00a0has.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone\u2019s head.'],
+  [HANDED, 'Taking over a business takes more hours than there are in\u00a0a\u00a0week.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone\u2019s head.'],
   [GATHER, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Every file, message and meeting begins to find its place.'],
   [SHELVES, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Checked, connected and kept up to date for you.'],
-  [BRIEF, 'Every morning, a daily brief is\u00a0waiting.', 'Your schedule, your priority emails, and what\u2019s new in the Knowledge Base.'],
+  [BRIEF, 'Every morning, a daily brief is waiting for\u00a0you.', 'Your schedule, your priority emails, and what\u2019s new in the Knowledge Base.'],
   [COMMITS, 'Do your work on-the-fly, keeping your efforts synchronized in near\u00a0real-time.', ''],
-  [ONEHOME, 'Everything your business knows, in\u00a0one\u00a0home.', 'Organized, up to date, and yours.'],
+  [ONEHOME, 'Everything is organized into one home: the Knowledge\u00a0Base.', 'Organized, up to date, and yours.'],
   [FULL, 'Every piece finds its place, everything connects, and your time comes back to you.', 'Looked after every day, on every screen you use.'],
-  [TUNED, 'And someone is looking after it\u00a0all.', '']
+  [TUNED, 'And your new personal assistant is looking after it all for\u00a0you.', 'Let\u2019s win back your Sundays.']
 ]
 const LAST = FULL + 3.2
 /** The last line writes itself while the sand finds its way: each part as more of the figure settles, and the line under it when the figure is whole. */
@@ -28,7 +28,7 @@ const WRITTEN: [number, string][] = [[FULL + 0.5, 'Every piece finds its place,'
 /** When the lines are pulled into each next pattern. It starts as chaos, spreads a world apart, comes loose again in a business handed down, and from there the order only grows: a map, a home, and the finished figure. */
 const MOVES: Move[] = [{ at: 0, to: 'torn' }, { at: WORLD, to: 'world', quick: 1.2 }, { at: HANDED + 0.1, to: 'torn', quick: 1.2 }, { at: GATHER + 0.1, to: 'home' }, { at: BRIEF + 0.1, to: 'dawn', quick: 1.3 }, { at: COMMITS + 0.1, to: 'merge', quick: 1.4 }, { at: ONEHOME + 0.1, to: 'logo', quick: 1.25 }, { at: FULL, to: 'flow' }]
 const DOES = [['Bring any question', 'Answers come from your own work, with links to the source.'], ['Hand over the work', 'You get a finished draft. Nothing is saved until you approve it.'], ['Start the day ahead', 'Each morning: what happened, what is urgent, what is next.'], ['Keep it all in step', 'What you save is there for anyone you work with, in near real-time.']] as const
-const ONE = 8, HOMECOMING = 6, MEET = 47.2
+const ONE = 8, HOMECOMING = 6, MEET = 49.4
 const MOON = '219,229,243', GOLD = '235,203,160', BLUE = '143,180,227'
 const SERIF = 'ui-serif,"New York",Georgia,serif', SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif'
 const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const t = clamp(x); return t * t * t * (t * (t * 6 - 15) + 10) }, out = (x: number) => 1 - (1 - clamp(x)) ** 3

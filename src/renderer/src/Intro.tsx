@@ -4,7 +4,7 @@ import { home, sky as night } from './night'
 import { Story } from './Story'
 import { coast } from './terrain'
 
-const LINES = ['Everything a business knows.', 'Always at your fingertips.', 'Let\u2019s win back your Sundays.']
+const LINES = ['Everything a business knows.', 'Always at your fingertips.', 'Welcome to the Knowledge\u00a0Base.']
 /** Three lines of words, and last the way on, once the stars have found their places. */
 const CUES = [1, 4, 7, 11.5], WARM = [0.8, 3, 5, 6.8, 7.7, 8.6, 9.8, 14]
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3)
