@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { split } from './pages'
+import { agentFile, BROUGHT } from './agents'
 
 /** The six specialists from the setup guide. The Chief of Staff hands them work; people never have to pick one. */
 export const CREW = {
@@ -21,19 +21,18 @@ const HERE = `You are working inside the desktop app for the Chief of Staff, who
 
 /** The history crew: one reader for each kind of service, then the librarian and the writer. */
 export type HelperId = 'kb-mail-reader' | 'kb-calendar-reader' | 'kb-meetings-reader' | 'kb-documents-reader' | 'kb-money-reader' | 'kb-projects-reader' | 'kb-librarian' | 'kb-history-writer'
-const BROUGHT = import.meta.glob<string>('./crew/*.md', { query: '?raw', import: 'default', eager: true })
 /** The company's own version comes first. A Knowledge Base made before this crew existed uses the one that ships with the app. */
 export function loadHelper(root: string, id: HelperId): string {
-  const file = join(root, '.claude/agents', `${id}.md`), text = existsSync(file) ? readFileSync(file, 'utf8') : BROUGHT[`./crew/${id}.md`]
+  const file = agentFile(root, id), text = file ? readFileSync(file, 'utf8') : BROUGHT[`./crew/${id}.md`]
   if (!text) throw new Error('That helper is missing from the app')
   return split(text).body.trim()
 }
 
 export function loadSpecialist(root: string, id: SpecialistId): Specialist {
-  const file = join(root, '.claude/agents', `${id}.md`)
-  if (!existsSync(file)) throw new Error('That specialist is not in this Knowledge Base')
+  const file = agentFile(root, id)
+  if (!file) throw new Error('That specialist is not in this Knowledge Base')
   const { meta, body } = split(readFileSync(file, 'utf8'))
   const tools = new Set(String(meta.tools ?? '').split(',').map((t) => LOOK[t.trim()]).filter((t): t is string => !!t))
   return { id, job: CREW[id], prompt: `${body.trim()}\n\n# Working in the app\n\n${HERE}`, tools }
 }
-export const crewHere = (root: string) => CREW_IDS.map((id) => ({ id, job: CREW[id], ready: existsSync(join(root, '.claude/agents', `${id}.md`)) }))
+export const crewHere = (root: string) => CREW_IDS.map((id) => ({ id, job: CREW[id], ready: !!agentFile(root, id) }))

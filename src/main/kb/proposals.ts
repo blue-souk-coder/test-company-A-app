@@ -8,7 +8,7 @@ import { CommandError, run } from '../exec'
 import { JsonFile } from '../store'
 import { split, titleOf } from './pages'
 import { inScope, isRules, writablePath } from './paths'
-import { exclusive } from './repo'
+import { checkFolder, exclusive } from './repo'
 
 export const LINT = 'markdownlint-cli2@0.18.1'
 export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string }
@@ -98,12 +98,11 @@ export class Proposals {
   /** Runs the checker that is already on main, never one from the draft. */
   private async check(p: Stored, paths: string[], diff: string): Promise<string[]> {
     const root = this.root()
-    const python = [join(root, '.venv/bin/python')].find(existsSync) ?? 'python3'
     const out: string[] = []
     const lines = (e: unknown) => (e instanceof CommandError ? e.output : String(e)).split('\n').map((l) => l.trim()).filter(Boolean)
     const pages = paths.filter((f) => f.endsWith('.md') && existsSync(join(p.dir, f)))
     await Promise.all([
-      run(python, [join(root, 'docs/scripts/validate_frontmatter.py'), p.dir]).catch((e) => out.push(...lines(e).slice(0, 12))),
+      checkFolder(root, p.dir).catch((e) => out.push(...lines(e).slice(0, 12))),
       run('npx', ['--yes', LINT, ...pages.map((f) => `:${f}`)], { cwd: p.dir, timeout: 90_000 }).catch((e) => out.push(...lines(e).filter((l) => /MD\d{3}/.test(l) || !(e instanceof CommandError)).slice(0, 12), ...(lines(e).some((l) => /MD\d{3}/.test(l)) ? [] : ['The formatting check could not run'])))
     ])
     for (const f of pages) {

@@ -7,10 +7,10 @@ export const proper = (name: string) => name.trim().split(/[\s_-]+/).filter(Bool
 export type Owner = { login: string; name?: string | null; type?: string }
 /** `known` are other places the name may be written properly: the README, or what the person typed. */
 export function companyName(owner: Owner, readme = '', typed = ''): string {
-  const title = /^# (.+?): Knowledge Base\s*$/m.exec(readme)?.[1] ?? '', shown = owner.name?.trim() ?? ''
+  const title = /^# (.+?):? Knowledge Base\s*$/m.exec(readme)?.[1] ?? '', shown = owner.name?.trim() ?? ''
   if (owner.type !== 'Organization') return proper(title || typed)
   if (shown && /\s/.test(shown)) return proper(shown)
-  // "papercamel" says nothing about where one word ends. The same letters written out somewhere else do.
+  // "tallpine" says nothing about where one word ends. The same letters written out somewhere else do.
   const spelled = [title, typed, ...(readme.match(/\b[A-Z][\w']*(?: [A-Z][\w']*)+\b/g) ?? [])].find((x) => /\s/.test(x) && flat(x) === flat(owner.login))
   return proper(spelled || shown || owner.login)
 }

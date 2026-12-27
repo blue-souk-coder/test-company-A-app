@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { STONES, SYMBOLS, type SyncState, type Workspace } from '../../shared/types'
+import { STONES, SYMBOLS, type Workspace } from '../../shared/types'
 import { run } from '../exec'
+import { agentFile, BROUGHT } from './agents'
 import { split } from './pages'
 
 const text = z.string().trim().min(1)
@@ -21,9 +22,9 @@ export type Chief = { prompt: string; tools: Set<string>; effort: 'low' | 'mediu
 const TOOL_MAP: Record<string, string> = { Read: 'read_file', Grep: 'search', Glob: 'list_files', Write: 'propose_change', Edit: 'propose_change' }
 
 export function loadChief(root: string): Chief {
-  const file = join(root, '.claude/agents/kb-chief-of-staff.md')
-  if (!existsSync(file) || !existsSync(join(root, 'AGENTS.md'))) throw new Error('This Knowledge Base is not finished yet. Ask whoever set it up to merge the first pull request on GitHub.')
-  const { meta, body } = split(readFileSync(file, 'utf8'))
+  if (!existsSync(join(root, 'AGENTS.md'))) throw new Error('This is not a Knowledge Base yet. It has no AGENTS.md, the file that holds its rules. If someone is still setting it up, ask them to merge the first pull request on GitHub.')
+  // A Knowledge Base made by hand has its rulebook, and may have no Chief of Staff yet. The one in the app reads that rulebook and follows it.
+  const file = agentFile(root, 'kb-chief-of-staff'), { meta, body } = split(file ? readFileSync(file, 'utf8') : BROUGHT['./crew/kb-chief-of-staff.md']!)
   const tools = new Set(String(meta.tools ?? '').split(',').map((t) => TOOL_MAP[t.trim()]).filter((t): t is string => !!t))
   tools.add('finish_deliverable')
   const effort = meta.effort === 'low' || meta.effort === 'high' ? meta.effort : 'medium'
@@ -59,11 +60,13 @@ export async function latest(root: string): Promise<{ remote: string; head: stri
   return { remote: sha, head: head.trim() }
 }
 
-export async function syncNow(root: string): Promise<SyncState> {
-  let ok = true, message: string
-  try { message = (await run('/bin/bash', [join(root, 'docs/scripts/kb-sync.sh')], { cwd: root, timeout: 45_000 })).trim() }
-  catch (e) { ok = false; message = (e as Error).message }
-  const head = await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: root }).then((s) => s.trim(), () => '')
-  const behind = await run('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd: root }).then((s) => Number(s.trim()) || 0, () => 0)
-  return { ok, at: ok ? new Date().toISOString() : null, head, behind, message }
+/** Next to the company's folder and never inside it, where its checker would read Python's own notes as if they were company files. */
+export const pythonBeside = (root: string) => join(dirname(root), '.checker')
+
+export const CHECKER = 'docs/scripts/validate_frontmatter.py'
+/** Runs the checker saved on main over another folder. Some take the folder as an argument. One that only looks beside itself is told it is in that folder. */
+export async function checkFolder(root: string, dir: string): Promise<void> {
+  const file = join(root, CHECKER); if (!existsSync(file)) return
+  const python = [join(root, '.venv/bin/python'), join(pythonBeside(root), 'bin/python')].find(existsSync) ?? 'python3', takes = /\bargv\b|argparse/.test(readFileSync(file, 'utf8'))
+  await run(python, takes ? [file, dir] : ['-c', 'import sys; code, at = sys.argv[1:3]; sys.argv = [at]; exec(compile(open(code, encoding="utf-8").read(), at, "exec"), {"__name__": "__main__", "__file__": at})', file, join(dir, CHECKER)])
 }

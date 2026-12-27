@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
 import { CommandError, run, say, watch } from './exec'
 import { loadChief, loadWorkspaces } from './kb/repo'
+import { prepare } from './kb/refresh'
 import { companyName, type Owner } from './company'
 import { owns } from '../shared/path'
 import { starterFile } from './starters'
@@ -111,11 +112,11 @@ export class Setup {
       await run('git', ['pull', '--ff-only', '--quiet'], { cwd: folder, timeout: 120_000 })
       loadChief(folder)
     })
-    await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', [join(folder, 'docs/scripts/bootstrap.sh')], { cwd: folder, timeout: 240_000 }))
+    await this.step('checks', 'Turning on the safety checks', () => prepare(folder))
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
     const readme = await run('git', ['show', 'HEAD:README.md'], { cwd: folder }).catch(() => '')
-    this.update({ repo, folder, company: /^# (.+?)(?:: Knowledge Base)?$/m.exec(readme)?.[1] ?? repo.split('/')[1]! })
+    this.update({ repo, folder, company: /^# (.+?)(?::? Knowledge Base)?\s*$/m.exec(readme)?.[1] ?? repo.split('/')[1]! })
   }
 
   private async protection(repo: string) {
