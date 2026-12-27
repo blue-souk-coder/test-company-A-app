@@ -25,7 +25,7 @@ const HOME = memo(() => {
 })
 
 /** Where the three desks sit, and where their work meets. */
-export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number } => (tall ? { desks: [[-0.7, -0.42], [0, 0.2], [0.7, -0.42]], r: 0.34, hub: [0, -1.02], core: 0.19 } : { desks: [[-0.84, -0.1], [0, 0.13], [0.84, -0.1]], r: 0.175, hub: [0, -0.44], core: 0.11 })
+export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number; /** How far below its desk the middle of each cocoon is. */ mid: number[] } => (tall ? { desks: [[-0.7, -0.42], [0, 0.52], [0.7, -0.42]], r: 0.34, hub: [0, -1.02], core: 0.19, mid: [-0.03, 0.05, -0.03] } : { desks: [[-0.84, -0.1], [0, 0.13], [0.84, -0.1]], r: 0.175, hub: [0, -0.44], core: 0.11, mid: [-0.03, 0.068, -0.03] })
 /** A point on the line from one desk (0) to the middle (1). */
 export function joins(tall: boolean, k: number, f: number): readonly [number, number] {
   const { desks, r, hub, core } = MERGE(tall), [x, y] = desks[k]!, dx = hub[0] - x, dy = hub[1] - y, d = Math.hypot(dx, dy), v = (r * 1.2 + (d - r * 1.2 - core * 1.6) * f) / d, bow = Math.sin(v * Math.PI) * d * 0.16 * (k === 1 ? 0 : k ? -1 : 1)
@@ -56,8 +56,9 @@ export const VALLEY = [
   terrain([{ x: -1.12, y: -0.36, h: 0.95, r: 0.36 }, { x: -0.86, y: 0.3, h: 0.62, r: 0.27 }, { x: -1.6, y: 0.2, h: 0.7, r: 0.32 }, { x: 1.06, y: -0.3, h: 0.8, r: 0.31 }, { x: 0.94, y: 0.27, h: 0.72, r: 0.28 }, { x: 1.62, y: 0.02, h: 0.9, r: 0.36 }], 0.8, [-2.4, -0.9, 2.4, 0.62], [[0, -0.14, 0.58, 0.5]]),
   terrain([{ x: -0.62, y: -1.12, h: 0.9, r: 0.38 }, { x: 0.56, y: -1.2, h: 0.7, r: 0.34 }, { x: 0.05, y: 0.86, h: 0.62, r: 0.3 }, { x: -0.78, y: 0.92, h: 0.8, r: 0.32 }, { x: 0.82, y: 0.84, h: 0.75, r: 0.32 }], 0.8, [-1.5, -1.9, 1.5, 1.24], [[0, -0.12, 1.1, 0.7]])
 ] as const
-/** One landscape with a rise for each desk, and one in the middle where their work meets. */
-export const DESKLAND = [false, true].map((tall) => { const { desks, r, hub, core } = MERGE(tall); return terrain([...desks.map(([x, y], k): Peak => ({ x, y, h: 0.92 - k * 0.05, r: r * 1.75 })), { x: hub[0], y: hub[1], h: 0.8, r: core * 2.5 }], 0.7, tall ? [-1.5, -1.9, 1.5, 1.2] : [-2.4, -0.95, 2.4, 0.6], [...desks.map(([x, y]): Clear => [x, y, r * 0.98, r * 0.98]), [hub[0], hub[1], core * 1.25, core * 1.25]]) })
+/** One landscape with a cocoon around each desk, and one in the middle where their work meets. Neighbours pull a rise to one side, so each is set off by a little, measured, until its rings close evenly around what is inside. */
+const NUDGE = [[[-0.005, -0.03], [0.009, 0.08], [0.033, -0.037]], [[-0.061, -0.032], [-0.021, 0.092], [0.012, -0.021]]] as const
+export const DESKLAND = [false, true].map((tall) => { const { desks, hub, core, mid } = MERGE(tall); return terrain([...desks.map(([x, y], k): Peak => ({ x: x + NUDGE[tall ? 1 : 0]![k]![0], y: y + NUDGE[tall ? 1 : 0]![k]![1], h: 0.92, r: tall ? (k === 1 ? 0.5 : 0.44) : 0.33 })), { x: hub[0], y: hub[1], h: 0.8, r: core * 2.5 }], 0.45, tall ? [-1.5, -1.9, 1.5, 1.2] : [-2.4, -0.95, 2.4, 0.6], [...desks.map(([x, y], k): Clear => [x, y + mid[k]!, k === 1 ? (tall ? 0.5 : 0.34) : tall ? 0.42 : 0.3, k === 1 ? (tall ? 0.36 : 0.22) : tall ? 0.4 : 0.29]), [hub[0], hub[1], core * 1.25, core * 1.25]]) })
 
 /** The finished figure, after a real plate: four rings, a diamond that opens toward the edges, a small mark in the middle, and nothing else. Each run is one line of sand. */
 const SIZE = 0.78, KNOT = 0.72 - 0.265 * Math.SQRT1_2, ARM = [[0.215, -1.04], [0.185, -0.85], [0.115, -0.68], [0.095, -0.565], [0.155, -0.44], [0.292, -0.292], [0.44, -0.155], [0.565, -0.095], [0.68, -0.115], [0.85, -0.185], [1.04, -0.215]]
