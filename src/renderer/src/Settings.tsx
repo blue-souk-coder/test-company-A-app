@@ -91,7 +91,8 @@ function ChatLook({ look, change }: { look: Bubbles; change: (b: Bubbles) => voi
 }
 const SCENES: [string, [Backdrop, string][]][] = [
   ['Topography', [['hills', 'Hills'], ['ridges', 'Ridges'], ['river', 'River valley'], ['islands', 'Islands']]], ['Cymatics', [['plate', 'Sand plate'], ['mandala', 'Rosette'], ['ripples', 'Overtones']]],
-  ['Claude', [['symbol', 'Echo'], ['strands', 'Fine lines'], ['sparks', 'Scattered']]], ['Landscapes', [['mountains', 'Mountains'], ['ocean', 'Ocean'], ['garden', 'Garden'], ['sky', 'Night sky']]]
+  ['Claude', [['symbol', 'Echo'], ['strands', 'Fine lines'], ['sparks', 'Scattered']]], ['Landscapes', [['mountains', 'Mountains'], ['ocean', 'Ocean'], ['garden', 'Garden'], ['sky', 'Night sky']]],
+  ['National parks', [['zion', 'Zion'], ['yosemite', 'Yosemite'], ['arches', 'Arches'], ['canyon', 'Grand Canyon']]], ['Cottage and wildlife', [['cottage', 'Cottage'], ['deer', 'Deer'], ['eagle', 'Eagle'], ['cardinal', 'Cardinal']]]
 ]
 /** One drawing, small. They are drawn one after another, so opening Settings never waits for all of them. */
 function Scene({ name, turn }: { name: Backdrop; turn: number }) {

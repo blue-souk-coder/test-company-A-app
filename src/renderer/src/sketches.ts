@@ -1,24 +1,14 @@
 import type { Backdrop } from '../../shared/types'
 import { contours, land } from './atlas'
+import { cardinal, deer, eagle } from './creatures'
+import { TAU, circle, clamp, noise, rand, rows, smooth, span, type Runs } from './pen'
+import { arches, canyon, cottage, yosemite, zion } from './parks'
 
 /** The drawings behind the app. Each is line work on one large sheet that starts where the window starts, at the lower left, and thins out to the right. Drawn once, when it is first asked for. */
 export const SHEET = [1500, 1600] as const
-type Runs = number[][]
 type Box = [number, number, number, number]
-const TAU = Math.PI * 2, clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
-const rand = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
-const noise = (x: number, y = 0) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return (rand(i, j) * (1 - u) + rand(i + 1, j) * u) * (1 - v) + (rand(i, j + 1) * (1 - u) + rand(i + 1, j + 1) * u) * v }
-const span = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1))
 /** Lines of equal height through any field, in the sheet's own units. */
 const rings = (f: (x: number, y: number) => number, levels: number[], box: Box = [-40, 480, 1300, 1640], step = 9): Runs => contours(f, box, step, levels).flatMap((l) => l.runs)
-const circle = (x: number, y: number, r: number, n = 72): number[] => Array.from({ length: n + 1 }, (_, i) => [x + Math.cos(i / n * TAU) * r, y + Math.sin(i / n * TAU) * r]).flat()
-/** Rows of lines from the front to the back. Each hides what stands behind it. */
-function rows(n: number, line: (k: number, x: number) => number, x0 = -20, x1 = 1340, step = 7): Runs {
-  const wide = Math.ceil((x1 - x0) / step) + 1, sky = new Float32Array(wide).fill(1e9), out: Runs = []
-  for (let k = 0; k < n; k++) { let run: number[] = []; for (let i = 0; i < wide; i++) { const x = x0 + i * step, y = line(k, x); if (y < sky[i]!) { run.push(x, y); sky[i] = y } else { if (run.length > 5) out.push(run); run = [] } } if (run.length > 5) out.push(run) }
-  return out
-}
-
 // Topography
 const ridges = () => rings((x, y) => { const u = (x * 0.82 + (1600 - y) * 0.57) / 250, v = (-x * 0.57 + (1600 - y) * 0.82) / 640, w = u + 0.42 * Math.sin(v * 3.1 + 0.4) + 0.2 * Math.sin(v * 7 + u); return Math.cos(w * 1.9) ** 2 + 0.3 * noise(u * 1.3 + 4, v * 2.2) }, span(0.1, 1.18, 11))
 const river = () => {
@@ -87,7 +77,7 @@ const sky = () => {
   const bite = Array.from({ length: 41 }, (_, i) => { const a = -Math.PI / 2 + i / 40 * Math.PI; return [moon[0] - 34 * Math.cos(a), moon[1] + 80 * Math.sin(a)] }).flat(), limb = Array.from({ length: 41 }, (_, i) => { const a = Math.PI / 2 + i / 40 * Math.PI; return [moon[0] + 80 * Math.cos(a), moon[1] + 80 * Math.sin(a)] }).flat()
   return [bite, limb, circle(...moon, 98), circle(...moon, 120), circle(...moon, 148), ...stars, ...clouds.flatMap(([x, y, s]) => cloud(x, y, s))]
 }
-const DRAW: Record<Exclude<Backdrop, 'none' | 'hills'>, () => Runs> = { ridges, river, islands, plate, mandala, ripples, symbol, strands, sparks, mountains, ocean, garden, sky }
+const DRAW: Record<Exclude<Backdrop, 'none' | 'hills'>, () => Runs> = { ridges, river, islands, plate, mandala, ripples, symbol, strands, sparks, mountains, ocean, garden, sky, zion, yosemite, arches, canyon, cottage, deer, eagle, cardinal }
 
 /** Every point joined with a soft curve, written as small as it will go. */
 const write = (runs: Runs) => runs.map((r) => { const n = (v: number) => String(Math.round(v * 10) / 10), at = (i: number) => `${n(r[i * 2]!)} ${n(r[i * 2 + 1]!)}`, last = r.length / 2 - 1; if (last < 2) return `M${at(0)}L${at(last)}`; let d = `M${at(0)}`; for (let i = 1; i < last; i++) d += `Q${at(i)} ${n((r[i * 2]! + r[i * 2 + 2]!) / 2)} ${n((r[i * 2 + 1]! + r[i * 2 + 3]!) / 2)}`; return `${d}L${at(last)}` }).join('')

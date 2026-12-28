@@ -99,7 +99,7 @@ export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
 /** The line drawings that can sit behind the app. The hills are the one it starts with. */
-export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'plate', 'mandala', 'ripples', 'symbol', 'strands', 'sparks', 'mountains', 'ocean', 'garden', 'sky', 'none'] as const
+export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'plate', 'mandala', 'ripples', 'symbol', 'strands', 'sparks', 'mountains', 'ocean', 'garden', 'sky', 'zion', 'yosemite', 'arches', 'canyon', 'cottage', 'deer', 'eagle', 'cardinal', 'none'] as const
 export type Backdrop = (typeof BACKDROPS)[number]
 /** A setup that was set aside when setup was run again. */
 export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: (Pick<Workspace, 'id' | 'name' | 'purpose'> & Look)[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
