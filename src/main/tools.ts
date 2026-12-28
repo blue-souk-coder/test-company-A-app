@@ -17,6 +17,7 @@ export type ToolContext = {
   recent?(): Promise<string>
   connect?(ask: { connection: string; path?: string; tool?: string; arguments?: Record<string, unknown> }): Promise<{ name: string; text: string }>
   home?(workspace: string): string
+  waiting?(id: string, path?: string): string
   table?(file: string, q: Query): string
 }
 
@@ -29,12 +30,14 @@ const schemas = {
   list_files: z.object({ pattern: z.string().max(200).optional() }),
   read_file: z.object({ path: z.string().min(1).max(300) }),
   search: z.object({ text: z.string().min(1).max(200) }),
+  read_draft: z.object({ proposal_id: z.string().max(40), path: z.string().max(300).optional() }),
   make_file: MakeInput,
   propose_change: ProposeInput,
   finish_deliverable: z.object({ workspace: z.string().max(80).optional(), title: z.string().trim().min(3).max(120), body: z.string().trim().min(20).max(200_000) })
 }
 export type ToolName = keyof typeof schemas
 
+const MOST = 1500
 const str = (description: string) => ({ type: 'string' as const, description })
 const DEFS: Record<ToolName, Omit<Anthropic.Beta.BetaTool, 'name'>> = {
   make_file: { description: `Make a real file the person can open, send or print: a PDF, a Word document, an Excel spreadsheet or PowerPoint slides. Use it whenever they ask for one of these. It appears in the chat with buttons to open it and save a copy, and it is not added to the Knowledge Base. To change a file, make it again with the same title.
@@ -50,15 +53,16 @@ spreadsheet: give sheets. Numbers are plain numbers, percents are fractions (0.2
   read_table: { description: 'Look into a spreadsheet or bank file the person added to this chat: find rows, or have the app add them up. Give sum, with or without group_by, for totals. period groups a date column by month or year. Without sum or group_by you get the matching rows. Rows that are already totals are never added in.', input_schema: { type: 'object', properties: { file: str('The name of the file, as given'), sheet: str('The sheet, when there is more than one'), where: { type: 'array', description: 'Every condition has to hold. Dates are YYYY-MM-DD', items: { type: 'object', properties: { column: str('Name of the column'), is: str('Exactly this'), contains: str('Has these words in it'), from: str('This or later, this or more'), to: str('This or earlier, this or less') }, required: ['column'], additionalProperties: false } }, group_by: str('One line for each different value in this column'), period: { type: 'string', enum: ['month', 'year'] }, sum: { type: 'array', items: { type: 'string' }, description: 'Number columns to add up' }, columns: { type: 'array', items: { type: 'string' }, description: 'Only these columns' }, sort: str('Column to sort by. Put - in front for largest or latest first'), start: { type: 'integer', description: 'Rows to skip' }, count: { type: 'integer', description: 'How many rows, up to 300' } }, required: ['file'], additionalProperties: false } },
   choose_workspace: { description: 'Outside a workspace: note which workspace this conversation belongs to, so the person finds it there too.', input_schema: { type: 'object', properties: { workspace: str('The id of the workspace') }, required: ['workspace'], additionalProperties: false } },
   recent_changes: { description: 'What was saved to the Knowledge Base in the last three months: date, person, title and files.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  list_files: { description: 'List files in the Knowledge Base. Use it to see what exists in a folder.', input_schema: { type: 'object', properties: { pattern: str('Optional glob such as finance/**') }, additionalProperties: false } },
-  read_file: { description: 'Read one file in full, with any warnings about its age or status. Read a file before relying on it.', input_schema: { type: 'object', properties: { path: str('Path such as operations/shipping-carriers.md') }, required: ['path'], additionalProperties: false } },
+  list_files: { description: 'List files in the Knowledge Base, of every kind. Use it to see what exists in a folder.', input_schema: { type: 'object', properties: { pattern: str('Optional glob such as finance/**') }, additionalProperties: false } },
+  read_file: { description: 'Read one file in full, with any warnings about its age or status. Markdown, Word, PDF, spreadsheet, slide, web and text files can all be read. Read a file before relying on it. Where a Markdown file and an original such as a PDF say the same, go by the Markdown file.', input_schema: { type: 'object', properties: { path: str('Path such as operations/shipping-carriers.md') }, required: ['path'], additionalProperties: false } },
   search: { description: 'Find files by plain words. Returns the best matches with a short excerpt.', input_schema: { type: 'object', properties: { text: str('A few words to look for') }, required: ['text'], additionalProperties: false } },
+  read_draft: { description: 'Look at a draft that waits for the person. Without a path you get its files and what still has to be fixed. With a path you get that file in full. To change it, call propose_change with its proposal_id and only the files that change.', input_schema: { type: 'object', properties: { proposal_id: str('The proposal_id, from the facts or this conversation'), path: str('One file of the draft') }, required: ['proposal_id'], additionalProperties: false } },
   propose_change: {
     description: 'Draft new or changed files for a person to look over. Give the full text of each file, including its settings block. This saves nothing: only the person can approve it. If the result lists problems, fix them by calling again with the same proposal_id.',
     input_schema: { type: 'object', properties: {
       title: str('Short title of the change in plain words'), summary: str('What changes and why, with the source, in one or two sentences'),
       files: { type: 'array', items: { type: 'object', properties: { path: str('Path ending in .md'), content: str('The whole file') }, required: ['path', 'content'], additionalProperties: false } },
-      proposal_id: str('Only when revising a draft from this conversation')
+      proposal_id: str('Only when changing a draft that already waits for the person. Its other files stay as they are')
     }, required: ['title', 'summary', 'files'], additionalProperties: false }
   },
   finish_deliverable: { description: 'Hand over a finished piece of work, such as a report, checklist or summary. The app shows it in the chat, and the person decides when to commit it. This saves nothing.', input_schema: { type: 'object', properties: { workspace: str('Only outside a workspace: the id of the one this belongs in, when it is clear'), title: str('Short title'), body: str('The finished text in Markdown, starting with a # title') }, required: ['title', 'body'], additionalProperties: false } }
@@ -77,9 +81,9 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
       case 'list_files': {
         const { pattern } = parsed.data as z.infer<typeof schemas.list_files>
         ctx.activity('Looking through the Knowledge Base')
-        const all = listPages(ctx.root, ctx.reads)
+        const all = listPages(ctx.root, ctx.reads, true)
         const some = pattern ? ((match) => all.filter((f) => match(f)))(picomatch(pattern, { dot: true })) : all
-        return { content: some.slice(0, 400).join('\n') || 'No files match' }
+        return { content: some.length ? `${some.slice(0, MOST).join('\n')}${some.length > MOST ? `\nThere are ${some.length - MOST} more. Ask again with a folder, such as finance/**` : ''}` : 'No files match' }
       }
       case 'read_file': {
         const page = readPage(ctx.root, (parsed.data as { path: string }).path, ctx.reads)
@@ -95,7 +99,12 @@ export async function runTool(name: string, input: unknown, allowed: Set<string>
       case 'propose_change': {
         ctx.activity('Drafting the file')
         const p = await ctx.draft(parsed.data as z.infer<typeof ProposeInput>)
-        return { content: JSON.stringify({ proposal_id: p.id, pages: p.files.map((f) => f.path), problems: p.problems, next: p.problems.length ? 'Fix these problems and call again with this proposal_id' : 'Shown to the person, who decides whether to approve it' }) }
+        return { content: JSON.stringify({ proposal_id: p.id, pages: p.files.map((f) => f.path), problems: p.problems.slice(0, 40), ...(p.problems.length > 40 ? { more_problems: p.problems.length - 40 } : {}), next: p.problems.length ? 'Fix these problems and call again with this proposal_id' : 'Shown to the person, who decides whether to approve it' }) }
+      }
+      case 'read_draft': {
+        if (!ctx.waiting) return { content: 'Not available here', is_error: true }
+        const d = parsed.data as z.infer<typeof schemas.read_draft>; ctx.activity('Looking at the draft')
+        return { content: ctx.waiting(d.proposal_id, d.path) }
       }
       case 'make_file': {
         const m = parsed.data as Make

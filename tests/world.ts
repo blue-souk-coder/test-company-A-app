@@ -17,6 +17,7 @@ const a = process.argv.slice(2), W = process.env.TCA_WORLD || __dirname + '/..',
 fs.appendFileSync(LOG, JSON.stringify(a) + '\\n')
 const git = (...x) => execFileSync('git', x, { cwd: O, encoding: 'utf8' }).trim()
 const prs = fs.existsSync(PRS) ? JSON.parse(fs.readFileSync(PRS)) : []
+const MAIN = git('symbolic-ref', '--short', 'HEAD')
 const at = (n) => a[a.indexOf(n) + 1]
 const [x, y] = a
 if (x === '--version') console.log('gh test')
@@ -27,15 +28,16 @@ else if (x === 'api' && y.startsWith('users/')) console.log(JSON.stringify({ log
 else if (x === 'api' && y.endsWith('/readme')) console.log('# Test Company A: Knowledge Base\\n\\nThe home of Acme Goods.')
 else if (x === 'api' && a.includes('.allow_auto_merge')) console.log(String(!fs.existsSync(W + '/checks.json')))
 else if (x === 'api' && y.endsWith('/protection') && a.includes('--jq')) { if (fs.existsSync(W + '/public') || fs.existsSync(W + '/paid')) console.log('frontmatter,links,markdownlint'); else { console.error('HTTP 403: Upgrade to GitHub Pro'); process.exit(1) } }
-else if (x === 'api' && y.includes('/branches/main')) console.log('true')
+else if (x === 'api' && y.includes('/branches/')) console.log('true')
+else if (x === 'api' && y.includes('/git/trees/')) console.log(JSON.stringify({ whole: true, paths: git('ls-tree', '-r', '--name-only', 'HEAD').split('\\n') }))
 else if (x === 'api' && y.includes('/contents/')) console.log('AGENTS.md')
 else if (x === 'pr' && y === 'checks') console.log(3)
 else if (x === 'repo' && y === 'edit' && a.includes('--visibility')) { if (fs.existsSync(W + '/not-admin')) { console.error('HTTP 403: Must have admin rights to Repository.'); process.exit(1) } if (at('--visibility') === 'public') fs.writeFileSync(W + '/public', ''); else fs.rmSync(W + '/public', { force: true }) }
-else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN', isPrivate: !fs.existsSync(W + '/public') })) }
+else if (x === 'repo' && y === 'view') { if (a[2].includes('missing')) { console.error('Could not resolve to a Repository'); process.exit(1) } console.log(JSON.stringify({ nameWithOwner: a[2], viewerPermission: 'ADMIN', isPrivate: !fs.existsSync(W + '/public'), isEmpty: !git('for-each-ref', 'refs/heads'), defaultBranchRef: { name: MAIN } })) }
 else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet', O, a[3]])
 else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
 else if (x === 'pr' && y === 'merge' && a.includes('--auto') && fs.existsSync(W + '/checks.json')) { console.error('GraphQL: Auto merge is not allowed for this repository'); process.exit(1) }
-else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; if (a.includes('--match-head-commit') && at('--match-head-commit') !== git('rev-parse', p.head)) { console.error('Head branch was modified'); process.exit(1) } const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', 'main', '-m', p.title); git('update-ref', 'refs/heads/main', c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
+else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; if (a.includes('--match-head-commit') && at('--match-head-commit') !== git('rev-parse', p.head)) { console.error('Head branch was modified'); process.exit(1) } const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', MAIN, '-m', p.title); git('update-ref', 'refs/heads/' + MAIN, c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
 else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: fs.existsSync(W + '/checks.json') ? JSON.parse(fs.readFileSync(W + '/checks.json')) : [] })) }
 `
 
@@ -53,7 +55,8 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
     req.on('data', (d) => { raw += d })
     req.on('end', async () => {
       const body = JSON.parse(raw); seen.push(body)
-      const blocks = await script(body)
+      let blocks: Block[]
+      try { blocks = await script(body) } catch (e) { return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: (e as Error).message } })) }
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (type: string, v: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...v })}\n\n`)
       send('message_start', { message: { id: `msg_${++n}`, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 1 } } })
@@ -102,7 +105,14 @@ export function makeWorld({ shared = true } = {}) {
   }
   /** Someone else saves a page, straight to the shared copy. */
   const colleague = (path: string, content: string, title: string) => { const at = join(dir, 'colleague'); rmSync(at, { recursive: true, force: true }); git(dir, 'clone', '--quiet', origin, at); mkdirSync(join(at, path, '..'), { recursive: true }); writeFileSync(join(at, path), content); git(at, 'add', '-A'); git(at, '-c', 'user.name=Sam Reed', '-c', 'user.email=s@example.invalid', 'commit', '--quiet', '--no-verify', '-m', title); git(at, 'push', '--quiet', 'origin', 'HEAD:main') }
-  return { dir, origin, home, data, PATH, clone, colleague, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
+  /** Puts a repository somebody made without the app in place of the template, on a branch of any name. */
+  const instead = (files: Record<string, string | Buffer>, branch = 'main') => {
+    const at = join(dir, 'instead'); mkdirSync(at); git(at, 'init', '--quiet', '-b', branch); for (const r of git(origin, 'for-each-ref', '--format=%(refname)').split('\n').filter(Boolean)) git(origin, 'update-ref', '-d', r)
+    git(origin, 'symbolic-ref', 'HEAD', `refs/heads/${branch}`); if (!Object.keys(files).length) return
+    for (const [path, content] of Object.entries(files)) { mkdirSync(join(at, path, '..'), { recursive: true }); writeFileSync(join(at, path), content) }
+    git(at, 'add', '-A', '-f'); git(at, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'As it was'); git(at, 'push', '--quiet', origin, `HEAD:refs/heads/${branch}`)
+  }
+  return { dir, origin, home, data, PATH, clone, colleague, instead, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
 }
 export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
 

@@ -3,8 +3,9 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
 import { CommandError, run, say, watch } from './exec'
-import { loadChief, loadWorkspaces } from './kb/repo'
-import { prepare } from './kb/refresh'
+import { lacks } from './kb/foundation'
+import { loadChief, loadWorkspaces, trunk } from './kb/repo'
+import { exact, prepare } from './kb/refresh'
 import { companyName, type Owner } from './company'
 import { owns } from '../shared/path'
 import { starterFile } from './starters'
@@ -82,9 +83,12 @@ export class Setup {
     if (!repo) return { ok: false, repo: '', message: 'That does not look like a GitHub link. It should look like github.com/company/knowledge-base', folder: '', canSave: false, company: '', isPublic: null }
     const folder = join(kbHome(), repo.split('/')[1]!)
     try {
-      const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner,viewerPermission,isPrivate'], { timeout: 20_000 })) as { nameWithOwner: string; viewerPermission: string; isPrivate?: boolean }
-      const canSave = ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission)
-      return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, message: canSave ? 'Found it. You can read and save.' : 'Found it. You can read, but an admin needs to give you access to save.' }
+      const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner,viewerPermission,isPrivate,isEmpty,defaultBranchRef'], { timeout: 20_000 })) as { nameWithOwner: string; viewerPermission: string; isPrivate?: boolean; isEmpty?: boolean; defaultBranchRef?: { name?: string } | null }
+      const canSave = ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission), empty = r.isEmpty === true
+      const seen = empty ? null : await run('gh', ['api', `repos/${r.nameWithOwner}/git/trees/${encodeURIComponent(r.defaultBranchRef?.name || 'main')}?recursive=1`, '--jq', '{whole: (.truncated | not), paths: [.tree[] | select(.type == "blob") | .path]}'], { timeout: 30_000 }).then((t) => JSON.parse(t) as { whole: boolean; paths: string[] }, () => null)
+      const gone = seen?.whole ? lacks(seen.paths) : [], has = empty ? 'It is empty, so we fill it with the starter files.' : gone.length ? `${gone.length} file${gone.length === 1 ? '' : 's'} every Knowledge Base needs ${gone.length === 1 ? 'is' : 'are'} missing, so we draft ${gone.length === 1 ? 'it' : 'them'} for you.` : seen?.whole ? `It holds ${seen.paths.length} files.` : ''
+      if (empty && !canSave) return { ok: false, repo: r.nameWithOwner, folder, canSave, company: '', isPublic: null, empty, message: 'It is empty, and this account may not save to it. Ask an admin for access to save.' }
+      return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, empty, lacks: gone, message: canSave ? `Found it. You can read and save.${has ? ` ${has}` : ''}` : 'Found it. You can read, but an admin needs to give you access to save.' }
     } catch (e) {
       const offline = /resolve host|error connecting|network|timed out/i.test((e as Error).message)
       return { ok: false, repo, folder, canSave: false, company: '', isPublic: null, message: offline ? 'No connection to GitHub.' : 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
@@ -101,17 +105,20 @@ export class Setup {
       const origin = await run('git', ['remote', 'get-url', 'origin'], { cwd: folder }).catch(() => '')
       if (parseRepo(origin.trim())?.toLowerCase() !== repo.toLowerCase() && !process.env.TCA_TEST_PATH) throw new Error(`There is already something else in ${folder}. Move it, then try again.`)
     })
+    let files = 0
     await this.step('copy', 'Copying your Knowledge Base', async () => {
-      if (!existsSync(folder)) await run('gh', ['repo', 'clone', repo, folder], { timeout: 300_000 })
-      const branch = (await run('git', ['branch', '--show-current'], { cwd: folder })).trim()
-      if (branch !== 'main') {
-        if ((await run('git', ['status', '--porcelain'], { cwd: folder })).trim()) throw new Error(`Your folder has unfinished work on "${branch}". Save it first, then try again.`)
-        await run('git', ['switch', 'main'], { cwd: folder })
-      }
+      if (!existsSync(folder)) await run('gh', ['repo', 'clone', repo, folder], { timeout: 900_000 })
       await useSignIn(folder)
-      await run('git', ['pull', '--ff-only', '--quiet'], { cwd: folder, timeout: 120_000 })
-      loadChief(folder)
+      await run('git', ['fetch', '--quiet', 'origin'], { cwd: folder, timeout: 300_000 }); await run('git', ['remote', 'set-head', 'origin', '--auto'], { cwd: folder, timeout: 60_000 }).catch(() => {})
+      const main = await trunk(folder), branch = (await run('git', ['branch', '--show-current'], { cwd: folder })).trim()
+      if (branch !== main) {
+        if ((await run('git', ['status', '--porcelain'], { cwd: folder })).trim()) throw new Error(`Your folder has unfinished work on "${branch}". Save it first, then try again.`)
+        await run('git', ['switch', main], { cwd: folder })
+      }
+      if (!(await run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: folder })).trim()) await run('git', ['merge', '--ff-only', '--quiet', `origin/${main}`], { cwd: folder, timeout: 120_000 }).catch(() => {}) // What stands in the way is said by the next line
+      files = await exact(folder); loadChief(folder)
     })
+    this.line('copy', `An exact copy of GitHub, ${files} file${files === 1 ? '' : 's'}`, 'done')
     await this.step('checks', 'Turning on the safety checks', () => prepare(folder))
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
@@ -122,22 +129,24 @@ export class Setup {
   private async protection(repo: string) {
     const label = 'Making sure nothing saves without approval'
     this.line('protect', label, 'working')
-    const got = await run('gh', ['api', `repos/${repo}/branches/main`, '--jq', '.protected'], { timeout: 20_000 }).then((s) => s.trim(), () => '')
+    const main = await run('gh', ['repo', 'view', repo, '--json', 'defaultBranchRef'], { timeout: 20_000 }).then((t) => (JSON.parse(t) as { defaultBranchRef?: { name?: string } }).defaultBranchRef?.name || 'main', () => 'main')
+    const got = await run('gh', ['api', `repos/${repo}/branches/${encodeURIComponent(main)}`, '--jq', '.protected'], { timeout: 20_000 }).then((s) => s.trim(), () => '')
     if (got === 'true') this.line('protect', label, 'done')
     else this.line('protect', 'This app always asks before saving', 'note', 'GitHub itself is not protecting the main copy. An admin can turn that on in the repository settings.')
   }
 
   /** Stands up a new company's back end. One click, by one person, once. */
-  async create(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void> {
+  async create(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean; repo?: string }): Promise<void> {
+    if (p.repo && parseRepo(p.repo) !== p.repo) throw new Error('That is not a GitHub repository')
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(p.repoName)) throw new Error('Use letters, numbers and dashes for the name')
     const login = await this.who()
     if (!login) throw new Error('Sign in to GitHub first')
-    const repo = `${login}/${p.repoName}`, folder = join(kbHome(), p.repoName)
+    const repo = p.repo ?? `${login}/${p.repoName}`, folder = join(kbHome(), repo.split('/')[1]!)
     if (existsSync(folder)) throw new Error(`There is already a folder at ${folder}. Choose another name.`)
     const git = (...a: string[]) => run('git', a, { cwd: folder, timeout: 180_000 })
     const gh = (...a: string[]) => run('gh', a, { cwd: folder, timeout: 60_000 })
 
-    await this.step('repo', 'Creating it on GitHub', () => run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
+    await this.step('repo', p.repo ? 'Opening it on GitHub' : 'Creating it on GitHub', async () => p.repo ? this.bare(p.repo) : run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
     const me = ['-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`]
     await this.step('folder', 'Creating your folder', async () => {
       mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 }); await useSignIn(folder)
@@ -173,7 +182,13 @@ export class Setup {
       }
     })
     await this.connect(repo)
-    this.update({ publicFor: p.isPublic ? repo : '' })
+    // For one that was there already, who can read it was not chosen here, so the app still asks
+    this.update({ publicFor: p.isPublic && !p.repo ? repo : '' })
+  }
+  /** The starter files only ever go into a repository that holds nothing at all. */
+  private async bare(repo: string) {
+    const r = JSON.parse(await run('gh', ['repo', 'view', repo, '--json', 'isEmpty'], { timeout: 20_000 })) as { isEmpty?: boolean }
+    if (r.isEmpty !== true) throw new Error('That repository is not empty any more. Go back and look it up again.')
   }
 
   /** Changes who can read it, at a person's click. GitHub drops its own protection from a private one on a free plan, so the app remembers it and puts it back. */

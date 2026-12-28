@@ -2,7 +2,9 @@ import type { Proposal } from '../shared/types'
 import { CHIEF } from '../shared/chief'
 import { CommandError, run } from './exec'
 import type { Proposals, Stored } from './kb/proposals'
-import { exclusive } from './kb/repo'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { exclusive, trunk } from './kb/repo'
 
 /**
  * The only code in the app that commits, pushes or opens a pull request.
@@ -38,30 +40,32 @@ export class Approvals {
     const open = await this.readers.open()
     if (open === null) throw new Error(OFFLINE)
     if (open && !this.readers.chosen()) throw new Error(PUBLIC)
-    const { name, email } = this.who()
+    const { name, email } = this.who(), main = await trunk(p.dir)
     const me = ['-c', `user.name=${name}`, '-c', `user.email=${email}`]
     if ((await git('status', '--porcelain')).trim() || (await git('rev-parse', 'HEAD')).trim() === p.base) {
-      await git(...me, 'commit', '--quiet', '-m', p.title, '-m', `Why: ${p.summary}`, '-m', `Approved by ${name} in the desktop app. Drafted by the Chief of Staff.`)
+      await git(...me, 'commit', '--quiet', '-m', p.title, '-m', `Why: ${p.summary}`, '-m', `Approved by ${name} in the desktop app. ${p.first ? 'The first files, as they come with the app.' : 'Drafted by the Chief of Staff.'}`)
     }
     await git('fetch', '--quiet', 'origin')
-    try { await git(...me, 'rebase', '--quiet', 'origin/main') } catch {
+    try { await git(...me, 'rebase', '--quiet', `origin/${main}`) } catch {
       await git('rebase', '--abort').catch(() => {})
       throw new Error(`Someone else changed the same file. Have ${CHIEF.name} draft this again from the latest version.`)
     }
-    this.proposals.update(p, { base: (await git('rev-parse', 'origin/main')).trim() })
+    this.proposals.update(p, { base: (await git('rev-parse', `origin/${main}`)).trim() })
     this.proposals.update(p, await this.proposals.snapshot(p))
     if (!p.url) {
       await git('push', '--quiet', '-u', 'origin', p.branch)
-      const url = (await run('gh', ['pr', 'create', '--base', 'main', '--head', p.branch, '--title', p.title, '--body',
-        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules ? '- [ ] Rules change: sign-off goes here\n' : ''}`],
+      const url = (await run('gh', ['pr', 'create', '--base', main, '--head', p.branch, '--title', p.title, '--body',
+        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules && !p.first ? '- [ ] Rules change: sign-off goes here\n' : ''}`],
       { cwd: p.dir })).trim().split('\n').pop()!
       this.proposals.update(p, { url })
     }
-    if (p.rules) { this.proposals.update(p, { status: 'needs-founders', note: 'Waiting for sign-off on GitHub.' }); return }
+    // A repository that had no rules yet has nobody to sign off on them. Everywhere else, the people who look after the rules do.
+    if (p.rules && !p.first) { this.proposals.update(p, { status: 'needs-founders', note: 'Waiting for sign-off on GitHub.' }); return }
     // GitHub merges by itself where the repository allows that. A private one on a free plan does not, so follow() does it once the checks pass.
     const byItself = await run('gh', ['api', `repos/${p.url!.split('/').slice(3, 5).join('/')}`, '--jq', '.allow_auto_merge'], { cwd: p.dir }).then((t) => t.trim() !== 'false', () => true)
-    if (byItself) await run('gh', ['pr', 'merge', p.url!, '--auto', '--squash'], { cwd: p.dir })
-    this.proposals.update(p, { status: 'checking', waits: byItself ? undefined : (await git('rev-parse', 'HEAD')).trim() })
+    // With no checks to wait for, GitHub has nothing to do by itself and says so
+    const left = byItself && await run('gh', ['pr', 'merge', p.url!, '--auto', '--squash'], { cwd: p.dir }).then(() => true, (e) => { if (/clean status|protected branch rules not configured|auto.?merge is not allowed/i.test(String((e as CommandError).output))) return false; throw e })
+    this.proposals.update(p, { status: 'checking', sentAt: new Date().toISOString(), waits: left ? undefined : (await git('rev-parse', 'HEAD')).trim() })
   }
 
   /** Sends again what a person already approved and the connection dropped. A draft that changed since is left alone. */
@@ -72,18 +76,28 @@ export class Approvals {
   /** Follows sent changes until GitHub has merged them. It merges only the exact version a person approved, and only once every check has passed. */
   async follow() {
     for (const p of this.proposals.raw().filter((x) => x.url && ['checking', 'needs-founders'].includes(x.status))) {
-      const seen = await run('gh', ['pr', 'view', p.url!, '--json', 'state,statusCheckRollup']).then((s) => JSON.parse(s) as { state: string; statusCheckRollup?: { status?: string; conclusion?: string }[] }, () => null), checks = seen?.statusCheckRollup ?? []
+      const seen = await run('gh', ['pr', 'view', p.url!, '--json', 'state,statusCheckRollup,mergeStateStatus']).then((s) => JSON.parse(s) as { state: string; mergeStateStatus?: string; statusCheckRollup?: Check[] }, () => null), checks = seen?.statusCheckRollup ?? []
       if (seen?.state === 'MERGED') { await this.proposals.finish(p); this.onSaved() }
       else if (seen?.state === 'CLOSED') this.proposals.update(p, { status: 'stuck', note: 'This was closed on GitHub without being saved.' })
-      else if (checks.some((c) => c.conclusion === 'FAILURE')) {
+      else if (checks.some(bad)) {
         const note = 'A check on GitHub did not pass. Open it on GitHub to see why.'
         if (p.note !== note) this.proposals.update(p, { note })
-      } else if (seen?.state === 'OPEN' && p.waits && !p.rules && checks.length && checks.every((c) => c.status === 'COMPLETED' && ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion ?? ''))) {
+      } else if (seen?.state === 'OPEN' && p.waits && (!p.rules || p.first) && (checks.length ? checks.every(good) : unchecked(p, seen.mergeStateStatus))) {
         try { await run('gh', ['pr', 'merge', p.url!, '--squash', '--match-head-commit', p.waits]) } catch (e) { this.proposals.update(p, { status: 'stuck', note: plain(e) }); continue }
         await this.proposals.finish(p); this.onSaved()
       }
     }
   }
+}
+
+/** GitHub's own checks, and the ones other services report. */
+type Check = { status?: string; conclusion?: string; state?: string }
+const good = (c: Check) => c.state === 'SUCCESS' || (c.status === 'COMPLETED' && ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion ?? ''))
+const bad = (c: Check) => ['FAILURE', 'ERROR'].includes(c.state ?? '') || ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED'].includes(c.conclusion ?? '')
+/** A repository without checks of its own has nothing to wait for. One that has some gets time to start them, and GitHub still has to call it clean. */
+function unchecked(p: Stored, state?: string): boolean {
+  const at = join(p.dir, '.github/workflows'); if (!existsSync(at) || !readdirSync(at).some((f) => /\.ya?ml$/.test(f))) return state === undefined || ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state)
+  return state === 'CLEAN' && Date.now() - Date.parse(p.sentAt ?? '') > 3 * 60_000
 }
 
 const PUBLIC = 'Anyone on the internet can read this Knowledge Base, and nobody here has chosen that. Nothing was sent. Choose who can read it in Settings, under Knowledge Base, then approve again.'

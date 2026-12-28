@@ -29,10 +29,9 @@ export function loadHelper(root: string, id: HelperId): string {
 }
 
 export function loadSpecialist(root: string, id: SpecialistId): Specialist {
-  const file = agentFile(root, id)
-  if (!file) throw new Error('That specialist is not in this Knowledge Base')
-  const { meta, body } = split(readFileSync(file, 'utf8'))
+  // The company's own comes first. Until it has one, the one in the app does the job.
+  const file = agentFile(root, id), { meta, body } = split(file ? readFileSync(file, 'utf8') : BROUGHT[`./crew/${id}.md`]!)
   const tools = new Set(String(meta.tools ?? '').split(',').map((t) => LOOK[t.trim()]).filter((t): t is string => !!t))
   return { id, job: CREW[id], prompt: `${body.trim()}\n\n# Working in the app\n\n${HERE}`, tools }
 }
-export const crewHere = (root: string) => CREW_IDS.map((id) => ({ id, job: CREW[id], ready: !!agentFile(root, id) }))
+export const crewHere = (root: string) => CREW_IDS.map((id) => ({ id, job: CREW[id], ready: !!agentFile(root, id) || !!BROUGHT[`./crew/${id}.md`] }))

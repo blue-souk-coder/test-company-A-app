@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Proposals } from '../src/main/kb/proposals'
+import { rulebook } from '../src/main/kb/agents'
 import { loadChief } from '../src/main/kb/repo'
 import { syncNow } from '../src/main/kb/refresh'
 import { crewHere, loadSpecialist } from '../src/main/kb/specialists'
@@ -41,7 +42,7 @@ it('opens a Knowledge Base that was made without the app, and changes nothing in
   expect(git(folder, 'status', '--porcelain', '--ignored')).toBe('')
   // Its own helpers come first. The app fills in only what is missing.
   expect(loadChief(folder).prompt).toContain('AGENTS.md'); expect(loadChief(folder).tools.has('propose_change')).toBe(true)
-  expect(loadSpecialist(folder, 'kb-curator').prompt).toContain('the Birch way'); expect(crewHere(folder).filter((c) => c.ready).map((c) => c.id)).toEqual(['kb-curator'])
+  expect(loadSpecialist(folder, 'kb-curator').prompt).toContain('the Birch way'); expect(crewHere(folder).every((c) => c.ready)).toBe(true); expect(loadSpecialist(folder, 'kb-voice-check').prompt).toContain('Voice checker')
 
   w.colleague('operations/tools.md', PAGE('tools', 'Tools', 'One ladder.'), 'Tools'); await syncNow(folder)
   expect(existsSync(join(folder, 'operations/tools.md'))).toBe(true)
@@ -54,4 +55,4 @@ it('opens a Knowledge Base that was made without the app, and changes nothing in
   expect((await ask(PAGE('hours', 'Hours', 'Nine to five.'))).problems).toEqual([])
 }, 180_000)
 
-it('says plainly when a repository is not a Knowledge Base', () => { expect(() => loadChief(w.dir)).toThrow(/AGENTS\.md/) })
+it('works by the plain rulebook in the app until a repository has its own', () => { expect(loadChief(w.dir).prompt).toContain('AGENTS.md'); expect(rulebook(w.dir)).toContain('It may not save, merge') })

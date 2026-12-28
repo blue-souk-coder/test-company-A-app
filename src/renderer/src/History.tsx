@@ -3,7 +3,7 @@ import type { ConnectionKind, PastView } from '../../shared/types'
 import { SIGN_IN, type Group, type SignInKind } from '../../shared/services'
 import { SERVICES } from './Connections'
 import { Icon } from './Icon'
-import { place, Sheet } from './Panels'
+import { Held, place, Sheet } from './Panels'
 import { Open } from './Places'
 import { Plate, Sounding } from './Pulse'
 import { useStore } from './store'
@@ -61,18 +61,19 @@ export function History({ onDone, first }: { onDone: () => void; first?: boolean
   if (p.stage === 'kept' || !draft) return <div className="history"><Sounding done title={`${plural(p.files.length, 'file')} ${p.here ? 'in your Knowledge Base' : 'on the way. They appear once GitHub finishes its checks'}.`} /></div>
   const one = read ? draft.files.find((f) => f.path === read) : undefined
   if (one) return <div className="history"><button type="button" className="quiet left" onClick={() => setRead(null)}><Icon name="back" size={16} />All files</button><div className="reading"><Text>{one.body}</Text></div></div>
-  const files = p.files.filter((f) => draft.files.some((x) => x.path === f.path)), keep = files.filter((f) => !off.includes(f.path)), areas = [...new Set(files.map((f) => place(f.path)))]
+  const files = p.files.filter((f) => draft.files.some((x) => x.path === f.path)), keep = files.filter((f) => !off.includes(f.path)), areas = [...new Set(files.map((f) => place(f.path)))], held = draft.problems.filter((x) => keep.some((f) => x.includes(f.path)) || !files.some((f) => x.includes(f.path)))
   const go = () => { setSending(true); void act(async () => { const r = await api.pastKeep({ hash: draft.hash, keep: keep.map((f) => f.path) }); if (r.status === 'stuck') throw new Error(r.note ?? 'That did not go through') }).finally(() => setSending(false)) }
   if (sending) return <div className="history"><Sounding done={false} title="" doing={`${plural(keep.length, 'file')}, on the way to your Knowledge Base`} /></div>
   return <div className="history found-it"><Top title="Here is what we found" lead={p.picture} />
     {p.counts.length > 0 && <div className="counts">{p.counts.slice(0, 5).map((c) => <span key={c.what}><b>{c.n}</b>{c.what}</span>)}</div>}
     {p.note && <div className="notice" role="note">{p.note}</div>}
+    {held.length > 0 && <Held id={draft.id} problems={held} can />}
     <p className="help">{plural(files.length, 'file')}, each with its sources. Open any of them. Untick what you do not want.</p>
     {areas.map((a) => <section key={a} aria-label={a}><h3>{a}</h3><div className="keepers">{files.filter((f) => place(f.path) === a).map((f) => { const on = !off.includes(f.path); return <div key={f.path} className={on ? 'keeper' : 'keeper off'}><button type="button" className="grow" onClick={() => setRead(f.path)}><strong>{f.title}</strong><small>{f.about}</small></button><button type="button" className="tickmark" role="checkbox" aria-checked={on} aria-label={`Keep ${f.title}`} onClick={() => setOff(on ? [...off, f.path] : off.filter((x) => x !== f.path))}><Icon name="check" size={14} /></button></div> })}</div></section>)}
     {p.questions.length > 0 && <section aria-label="Only you can settle these"><h3>Only you can settle these</h3><ul className="settle">{p.questions.map((q) => <li key={q}>{q}</li>)}</ul></section>}
     <details className="tech"><summary>What was read</summary><Sources p={p} /></details><Open sure={sure} set={setSure} />
     {turning ? <div className="actions"><p className="grow">Turn all of it down? The drafts are deleted, and your tools are not touched.</p><button type="button" className="quiet" onClick={() => setTurning(false)}>Go back</button><button type="button" className="secondary" onClick={() => void act(async () => { await api.pastClear({ drop: true }); onDone() })}>Yes, turn it down</button></div>
-      : <div className="actions"><button type="button" className="quiet" onClick={() => setTurning(true)}>Turn it all down</button><span className="grow" /><button type="button" className="primary big" disabled={!keep.length || (s.isPublic !== false && !sure)} onClick={go}>{keep.length === files.length ? `Keep all ${files.length}` : `Keep ${keep.length}`}</button></div>}</div>
+      : <div className="actions"><button type="button" className="quiet" onClick={() => setTurning(true)}>Turn it all down</button><span className="grow" /><button type="button" className="primary big" disabled={!keep.length || held.length > 0 || (s.isPublic !== false && !sure)} onClick={go}>{keep.length === files.length ? `Keep all ${files.length}` : `Keep ${keep.length}`}</button></div>}</div>
 }
 export function HistorySheet() { const { show } = useStore(); return <Sheet wide title="Your history" className="history-sheet"><History onDone={() => show(null)} /></Sheet> }
 

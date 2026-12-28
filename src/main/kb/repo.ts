@@ -22,7 +22,6 @@ export type Chief = { prompt: string; tools: Set<string>; effort: 'low' | 'mediu
 const TOOL_MAP: Record<string, string> = { Read: 'read_file', Grep: 'search', Glob: 'list_files', Write: 'propose_change', Edit: 'propose_change' }
 
 export function loadChief(root: string): Chief {
-  if (!existsSync(join(root, 'AGENTS.md'))) throw new Error('This is not a Knowledge Base yet. It has no AGENTS.md, the file that holds its rules. If someone is still setting it up, ask them to merge the first pull request on GitHub.')
   // A Knowledge Base made by hand has its rulebook, and may have no Chief of Staff yet. The one in the app reads that rulebook and follows it.
   const file = agentFile(root, 'kb-chief-of-staff'), { meta, body } = split(file ? readFileSync(file, 'utf8') : BROUGHT['./crew/kb-chief-of-staff.md']!)
   const tools = new Set(String(meta.tools ?? '').split(',').map((t) => TOOL_MAP[t.trim()]).filter((t): t is string => !!t))
@@ -52,9 +51,12 @@ export function exclusive<T>(job: () => Promise<T>): Promise<T> {
   return next
 }
 
+/** The branch this repository keeps its saved files on. Most call it main, and older ones master. */
+export const trunk = (root: string): Promise<string> => run('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd: root }).then((t) => t.trim().replace(/^origin\//, '') || 'main', () => 'main')
+
 /** The newest saved version on GitHub and the one on this Mac. Reads only, and downloads nothing. */
 export async function latest(root: string): Promise<{ remote: string; head: string }> {
-  const [remote, head] = await Promise.all([run('git', ['ls-remote', 'origin', 'refs/heads/main'], { cwd: root, timeout: 15_000 }), run('git', ['rev-parse', 'HEAD'], { cwd: root })])
+  const [remote, head] = await Promise.all([run('git', ['ls-remote', 'origin', `refs/heads/${await trunk(root)}`], { cwd: root, timeout: 15_000 }), run('git', ['rev-parse', 'HEAD'], { cwd: root })])
   const sha = remote.split(/\s/)[0] ?? ''
   if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error('GitHub did not answer')
   return { remote: sha, head: head.trim() }

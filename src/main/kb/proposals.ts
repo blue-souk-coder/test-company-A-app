@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { CHIEF } from '../../shared/chief'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { Proposal } from '../../shared/types'
@@ -8,10 +8,10 @@ import { CommandError, run } from '../exec'
 import { JsonFile } from '../store'
 import { split, titleOf } from './pages'
 import { inScope, isRules, writablePath } from './paths'
-import { checkFolder, exclusive } from './repo'
+import { checkFolder, exclusive, trunk } from './repo'
 
 export const LINT = 'markdownlint-cli2@0.18.1'
-export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string }
+export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string; /** When it reached GitHub. */ sentAt?: string; }
 export const ProposeInput = z.object({
   title: z.string().trim().min(3).max(120), summary: z.string().trim().min(3).max(1200),
   files: z.array(z.object({ path: z.string().min(1).max(300), content: z.string().min(1).max(200_000) })).min(1).max(12),
@@ -20,6 +20,13 @@ export const ProposeInput = z.object({
 
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,})/
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'change'
+
+/** What a checker says is wrong. Its warnings, its tally and its good news are not problems, and never hold anything up. */
+export function faults(output: string): string[] {
+  const said = output.split('\n').map((l) => l.trim()).filter(Boolean)
+  const wrong = said.filter((l) => !/^\W*(warn(ing)?|ok|info|note|pass(ed)?)\b/i.test(l) && !/^\d+ (error|problem|warning|file)/i.test(l)).map((l) => l.replace(/^(fail(ed)?|error)\b[:\s]+/i, ''))
+  return wrong.length ? wrong : ['The checker in this Knowledge Base stopped before it finished']
+}
 
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
 export class Proposals {
@@ -46,7 +53,8 @@ export class Proposals {
     return exclusive(async () => {
       const root = this.root()
       const old = input.proposal_id ? this.get(input.proposal_id) : null
-      if (old && (old.chatId !== chatId || !['ready', 'stuck'].includes(old.status))) throw new Error('That draft can no longer be changed. Start a new one')
+      // A chat for the whole company may put any draft right. One inside a workspace keeps to its own.
+      if (old && ((old.chatId !== chatId && reads !== null) || old.url || !['ready', 'stuck'].includes(old.status))) throw new Error('That draft can no longer be changed. Start a new one')
       for (const f of input.files) {
         const { rel, full } = writablePath(root, f.path)
         if (existsSync(full) && !inScope(rel, reads)) throw new Error(`${rel} is outside this workspace. Suggest choosing ${CHIEF.name} in the side menu and asking there`)
@@ -58,7 +66,7 @@ export class Proposals {
         const branch = `kb/${slug(this.initials() || 'me')}/${slug(input.title)}-${id}`
         const dir = join(this.dataDir, 'drafts', id)
         mkdirSync(dirname(dir), { recursive: true })
-        await run('git', ['worktree', 'add', '--quiet', '-b', branch, dir, 'origin/main'], { cwd: root })
+        await run('git', ['worktree', 'add', '--quiet', '-b', branch, dir, `origin/${await trunk(root)}`], { cwd: root })
         const base = (await run('git', ['rev-parse', 'HEAD'], { cwd: dir })).trim()
         p = { id, branch, dir, base, title: '', summary: '', chatId, files: [], diff: '', hash: '', rules: false, problems: [], status: 'ready', createdAt: new Date().toISOString() }
         this.file.value.push(p)
@@ -71,7 +79,7 @@ export class Proposals {
         }
         const snap = await this.snapshot(p)
         if (!snap.diff) throw new Error('Nothing would change')
-        this.update(p, { title: input.title, summary: input.summary, status: 'ready', note: undefined, ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) })
+        this.update(p, { title: input.title, summary: input.summary, status: 'ready', note: undefined, first: undefined, ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) })
       } catch (e) {
         if (!old) { await this.remove(p); this.file.value = this.file.value.filter((x) => x !== p); this.file.save() }
         throw e
@@ -99,11 +107,16 @@ export class Proposals {
   private async check(p: Stored, paths: string[], diff: string): Promise<string[]> {
     const root = this.root()
     const out: string[] = []
-    const lines = (e: unknown) => (e instanceof CommandError ? e.output : String(e)).split('\n').map((l) => l.trim()).filter(Boolean)
+    const lines = (e: unknown): string[] => (e instanceof CommandError ? e.output : String(e)).split('\n').map((l) => l.trim()).filter(Boolean)
     const pages = paths.filter((f) => f.endsWith('.md') && existsSync(join(p.dir, f)))
     await Promise.all([
-      checkFolder(root, p.dir).catch((e) => out.push(...lines(e).slice(0, 12))),
-      run('npx', ['--yes', LINT, ...pages.map((f) => `:${f}`)], { cwd: p.dir, timeout: 90_000 }).catch((e) => out.push(...lines(e).filter((l) => /MD\d{3}/.test(l) || !(e instanceof CommandError)).slice(0, 12), ...(lines(e).some((l) => /MD\d{3}/.test(l)) ? [] : ['The formatting check could not run'])))
+      checkFolder(root, p.dir).catch(async (e) => {
+        const found = e instanceof CommandError ? faults(e.output) : lines(e), about = (l: string) => paths.some((f) => l.includes(f))
+        // What was already wrong before this draft is not this draft's to fix
+        const before = found.every(about) ? [] : await checkFolder(root, root).then(() => [], (x) => (x instanceof CommandError ? faults(x.output) : []))
+        out.push(...found.filter((l) => about(l) || !before.includes(l)))
+      }),
+      run('npx', ['--yes', LINT, ...this.style(p.dir), ...pages.map((f) => `:${f}`)], { cwd: p.dir, timeout: 90_000 }).catch((e) => out.push(...lines(e).filter((l) => /MD\d{3}/.test(l) || !(e instanceof CommandError)).slice(0, 12), ...(lines(e).some((l) => /MD\d{3}/.test(l)) ? [] : ['The formatting check could not run'])))
     ])
     for (const f of pages) {
       const mine = diff.split(/^diff --git /m).find((d) => d.includes(` b/${f}\n`)) ?? ''
@@ -113,11 +126,33 @@ export class Proposals {
     return [...new Set(out)]
   }
 
+  /** Looks again at drafts that were held up, in case the reason is gone. */
+  async recheck(id: string): Promise<Stored> {
+    const p = this.get(id); if (!['ready', 'stuck'].includes(p.status) || p.url || !existsSync(p.dir)) return p
+    return exclusive(async () => { const snap = await this.snapshot(p); this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p })
+  }
+  /** The files of a draft as they stand, whole. */
+  pages(id: string): { path: string; content: string }[] { const p = this.get(id); return p.files.flatMap((f) => { const at = join(p.dir, f.path); return existsSync(at) ? [{ path: f.path, content: readFileSync(at, 'utf8') }] : [] }) }
+  /** Puts corrected files into a draft that was not approved yet. */
+  async replace(id: string, pages: { path: string; content: string }[]): Promise<Stored> {
+    const p = this.get(id); if (!['ready', 'stuck'].includes(p.status) || p.url) throw new Error('This has already been sent')
+    return exclusive(async () => {
+      for (const f of pages) if (p.files.some((x) => x.path === f.path)) writeFileSync(writablePath(p.dir, f.path).full, f.content)
+      const snap = await this.snapshot(p); this.update(p, { ...snap, first: undefined, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
+    })
+  }
+
+  /** A repository that never chose formatting rules is held to the plain ones every new Knowledge Base starts with, and not to line lengths nobody asked for. */
+  private style(dir: string): string[] {
+    if (readdirSync(dir).some((f) => /^\.markdownlint(-cli2)?\.(jsonc?|ya?ml|[cm]js)$/.test(f))) return []
+    const at = join(this.dataDir, '.markdownlint-cli2.jsonc'); writeFileSync(at, JSON.stringify({ config: { MD013: false, MD025: { front_matter_title: '' }, MD041: { front_matter_title: '' }, MD024: { siblings_only: true }, MD060: false } }))
+    return ['--config', at]
+  }
   /** Puts plain formatting right by itself: blank lines, spacing, list marks. Words are never touched. */
   async neaten(id: string): Promise<Stored> {
     const p = this.get(id)
     return exclusive(async () => {
-      await run('npx', ['--yes', LINT, '--fix', ...p.files.filter((f) => existsSync(join(p.dir, f.path))).map((f) => `:${f.path}`)], { cwd: p.dir, timeout: 90_000 }).catch(() => {})
+      await run('npx', ['--yes', LINT, ...this.style(p.dir), '--fix', ...p.files.filter((f) => existsSync(join(p.dir, f.path))).map((f) => `:${f.path}`)], { cwd: p.dir, timeout: 90_000 }).catch(() => {})
       const snap = await this.snapshot(p); this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
     })
   }

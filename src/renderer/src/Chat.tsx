@@ -146,7 +146,7 @@ export function Draft({ id, back }: { id: string; back?: 'commit' }) {
   return (
     <div className="card"><button className="card-top" onClick={() => show({ kind: 'review', id, ...(back ? { back } : {}) })}>
       <span className={`paper ${p.status}`}><Icon name={p.status === 'saved' ? 'check' : 'edit'} size={20} /></span>
-      <span className="grow"><strong>{p.title}</strong><small>{s.drafting.some((x) => x.chat === p.chatId) ? 'Being redrafted' : p.status === 'ready' && p.problems.length ? 'Still being fixed' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Review' : 'Open'}</span>
+      <span className="grow"><strong>{p.title}</strong><small>{s.drafting.some((x) => x.chat === p.chatId) ? 'Being redrafted' : p.status === 'ready' && p.problems.length ? 'Held up by the checks' : STATUS[p.status]}</small></span><span className="hint">{p.status === 'ready' ? 'Review' : 'Open'}</span>
     </button></div>
   )
 }

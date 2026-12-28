@@ -5,7 +5,7 @@ import { stringify } from 'yaml'
 import nacl from 'tweetnacl'
 import { z } from 'zod'
 import { SIGNS, signFor } from '../shared/signs'
-import { BACKDROPS, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { BACKDROPS, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type StepLine, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
 import { advance, commitRequest, gather, newWork, type Found, type Marks } from './commit'
 import { Approvals } from './approvals'
 import { Connections } from './connections'
@@ -20,6 +20,8 @@ import { Chats, testKey } from './chats'
 import type { Studio } from './make'
 import { readPage, searchPages } from './kb/pages'
 import { Proposals } from './kb/proposals'
+import { FOUNDATION, missing, short } from './kb/foundation'
+import { learn } from './kb/library'
 import { exclusive, latest, loadChief, loadWorkspaces, WorkspaceSchema } from './kb/repo'
 import { syncNow } from './kb/refresh'
 import { Phone, type Device } from './phone'
@@ -64,7 +66,8 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000), adding: z.boolean().optional() }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(8), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), connect: z.object({ repo: z.string().max(200) }),
   visibility: z.object({ isPublic: z.boolean(), sure: z.boolean() }),
-  createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean() }),
+  createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean(), repo: z.string().max(200).optional() }),
+  mend: z.object({ id }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional(), owner: z.enum(['company', 'own']).optional() }),
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
   openExternal: z.object({ url: z.string().max(2000) })
@@ -96,6 +99,8 @@ export class Backend {
   private ran = new Set<string>()
   private brought = new Map<string, Brought>()
   private books: Books
+  private foundation: JsonFile<{ done: string[] }>
+  private library: AppState['library'] = null; private reading: Promise<void> | null = null
 
   constructor(private o: { dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string) => void; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
@@ -105,6 +110,7 @@ export class Backend {
     this.mine = new JsonFile(join(o.dataDir, 'workspaces.json'), { list: [] as Workspace[] })
     this.earlier = new Earlier(o.dataDir); this.books = new Books(o.dataDir, () => this.emit({ type: 'state' }))
     this.commits = new JsonFile(join(o.dataDir, 'commits.json'), { marks: { chats: {}, team: {} } as Marks, runs: [] as { chat: string; left: number; failed: boolean; quiet?: true }[] })
+    this.foundation = new JsonFile(join(o.dataDir, 'foundation.json'), { done: [] as string[] })
     this.idea = new JsonFile(join(o.dataDir, 'idea.json'), { at: '', fresh: null as Fresh | null })
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed, () => this.settings.value.repo)
@@ -133,7 +139,7 @@ export class Backend {
 
   async start() {
     if (this.devices.value.on) await this.phone.on().catch(() => {})
-    if (this.settings.value.folder) { await useSignIn(this.settings.value.folder).catch(() => {}); void this.rhythm(new Date(), true); void this.open_().then(() => this.emit({ type: 'state' })) }
+    if (this.settings.value.folder) { await useSignIn(this.settings.value.folder).catch(() => {}); void this.rhythm(new Date(), true).then(() => this.again()).catch(() => {}); void this.open_().then(() => this.emit({ type: 'state' })) }
     this.team.pace(false)
     this.timers = [setInterval(() => void this.check(), this.o.every ?? 30_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
   }
@@ -164,8 +170,36 @@ export class Backend {
     void this.open_().then(() => this.emit({ type: 'state' }))
     try { this.sync = await exclusive(() => syncNow(this.root())) } catch (e) { this.sync = { ...this.sync, ok: false, message: (e as Error).message } }
     if (!this.sync.ok) this.sync.at = last
-    this.emit({ type: 'state' })
+    this.emit({ type: 'state' }); void this.readAll()
     return this.sync
+  }
+
+  /** Reads every file in the repository that is new or changed, of any kind, so search and answers cover all of it. */
+  private readAll(): Promise<void> {
+    return this.reading ??= (async () => learn(this.root(), join(this.o.dataDir, 'library.json')))().then((r) => { this.library = { files: r.files, read: r.read, empty: r.empty.length }; this.emit({ type: 'state' }) }).catch(() => {}).finally(() => { this.reading = null })
+  }
+  /** Drafts that were held up get another look when the app opens, in case the reason is gone. */
+  private async again() { for (const p of this.proposals.raw().filter((x) => ['ready', 'stuck'].includes(x.status) && x.problems.length && !x.url)) await this.proposals.recheck(p.id).catch(() => {}) }
+  /** Drafts what this repository still needs to be a full Knowledge Base. By itself only once, so a person who said no is not asked again. Returns how many files that is. */
+  private async equip(asked = false): Promise<number> {
+    const v = this.settings.value, root = this.root(), done = this.foundation.value.done
+    if ((!asked && done.includes(v.repo)) || this.proposals.raw().some((p) => p.title === FOUNDATION && !['discarded', 'saved'].includes(p.status))) return 0
+    const files = missing(root, { owner: v.name, company: v.team || v.company, repo: v.repo }), bare = files.some((f) => f.path === 'AGENTS.md')
+    if (files.length) {
+      const p = await this.proposals.draft({ title: FOUNDATION, summary: 'These come with the app and were not here yet: the rulebook, the guides and the helpers that every Knowledge Base starts with. Nothing that was already here is changed.', files }, null, null)
+      if (bare) this.proposals.update(this.proposals.get(p.id), { first: true })
+    }
+    if (!done.includes(v.repo)) { done.push(v.repo); this.foundation.save() }
+    return files.length
+  }
+  /** The last part of setup: read the whole repository, then draft whatever it lacks. */
+  private async complete() {
+    const line = (id: string, label: string, state: StepLine['state'], detail?: string) => this.emit({ type: 'step', line: { id, label, state, detail } })
+    line('read', 'Reading every file', 'working'); await this.reading; await this.readAll()
+    const l = this.library; line('read', l ? `Read ${l.read} file${l.read === 1 ? '' : 's'}` : 'The files are read in the background', 'done')
+    line('first', 'Checking the first files and the six helpers', 'working')
+    try { const n = await this.equip(); line('first', n ? 'Drafted what was missing' : 'The first files and the six helpers are in place', n ? 'note' : 'done', n ? `${n} file${n === 1 ? '' : 's'} every Knowledge Base needs ${n === 1 ? 'was' : 'were'} missing. ${n === 1 ? 'It is' : 'They are'} drafted, and wait${n === 1 ? 's' : ''} for your yes under Commit.` : undefined) }
+    catch (e) { line('first', 'The missing files could not be drafted', 'note', `${(e as Error).message} You can try again in Settings, under Knowledge Base.`) }
   }
 
   /** All day: ask GitHub whether anything is new, and fetch only when there is. One missed check is a blip; two in a row means offline. */
@@ -381,7 +415,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    return { settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -529,6 +563,8 @@ export class Backend {
       page: (x) => { const { raw: _, ...page } = readPage(this.root(), x!.path, null); return page },
       approve: async (x) => { await this.approvals.approve(x!); return this.proposals.list().find((q) => q.id === x!.id) },
       discard: (x) => this.proposals.discard(x!.id),
+      mend: async (x) => { await this.past.mend(x!.id); return this.proposals.list().find((q) => q.id === x!.id) },
+      equip: async () => { await this.equip(true) },
       revise: (x) => { const p = this.proposals.get(x!.id); if (!p.chatId || !['ready', 'stuck'].includes(p.status)) throw new Error('That draft can no longer be changed'); this.chats.revise(p.chatId, p.title, p.id, x!.text) },
       saveWorkspace: async (x) => {
         const { notes, ...meta } = x!.workspace
@@ -548,9 +584,9 @@ export class Backend {
       github: async () => { const login = await this.setup.who(); return { login, company: login ? await this.setup.employer() : '' } },
       githubSignIn: async () => ({ login: await this.setup.signIn() }),
       checkRepo: (x) => this.setup.checkRepo(x!.link),
-      connect: async (x) => { await this.connect(x!.repo); await this.refresh() },
+      connect: async (x) => { await this.connect(x!.repo); await this.refresh(); await this.complete() },
       visibility: (x) => this.show(x!.isPublic, x!.sure),
-      createCompany: async (x) => { await this.connect(() => this.setup.create(x!)); await this.refresh() },
+      createCompany: async (x) => { await this.connect(() => this.setup.create(x!)); await this.refresh(); await this.complete() },
       setKey: async (x) => {
         const space = x!.space || null
         if (space && !WORKSPACE_ID.test(space)) throw new Error('That is not a valid workspace ID. It starts with wrkspc_.')

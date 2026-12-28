@@ -32,6 +32,8 @@ export type Workspace = {
 export type ProposalFile = { path: string; title: string; isNew: boolean; body: string }
 export type ProposalStatus = 'ready' | 'saving' | 'checking' | 'needs-founders' | 'saved' | 'discarded' | 'stuck'
 export type Proposal = {
+  /** The first files of a repository that had no rulebook, exactly as the app ships them. */
+  first?: true
   id: string; title: string; summary: string; chatId: string | null; files: ProposalFile[]; diff: string; hash: string
   rules: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
 }
@@ -133,6 +135,8 @@ export type Settings = {
 export type AppState = {
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
+  /** How much of the repository has been read, and how many of the first files and helpers it still lacks. */
+  library: { files: number; read: number; empty: number } | null; lacks: number
   /** The company's past, being brought in or ready to look over. */
   past: PastView | null
   /** Files waiting to be worked on. */
@@ -152,7 +156,7 @@ export type PageHit = { path: string; title: string; excerpt: string; status: st
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
 export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; /** Where to download it. Without one, the Mac installs it itself. */ get?: string }
-export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null }
+export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null; /** Nothing is in it yet, so it gets the starter files. */ empty?: boolean; /** The first files and helpers it does not have yet. */ lacks?: string[] }
 /** Work that is not in the Knowledge Base yet, grouped by where it was done. */
 export type WorkSource = { id: string; kind: 'session' | 'chief' | 'space' | 'team' | 'private'; name: string; count: number; chats: number }
 export type CommitRun = { chat: string; busy: boolean; failed: boolean; doing: string; said: string; drafts: string[]; left: number }
@@ -255,6 +259,10 @@ export type Api = {
   page(p: { path: string }): Promise<PageView>
   approve(p: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal>
   discard(p: { id: string }): Promise<void>
+  /** Puts a held up draft right. Sends nothing: the person still looks it over and approves it. */
+  mend(p: { id: string }): Promise<Proposal>
+  /** Drafts the first files and helpers this Knowledge Base does not have, for a person to approve. */
+  equip(): Promise<void>
   saveWorkspace(p: { id: string | null; workspace: Omit<Workspace, 'id'> }): Promise<Proposal>
   tools(): Promise<ToolCheck[]>
   /** Opens Apple's own installer for Git. */
@@ -265,7 +273,7 @@ export type Api = {
   connect(p: { repo: string }): Promise<void>
   /** Who can read the Knowledge Base on GitHub. Only from a person's click, on the Mac. */
   visibility(p: { isPublic: boolean; sure: boolean }): Promise<void>
-  createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean }): Promise<void>
+  createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean; /** An empty repository that is already on GitHub. Without it, a new one is made. */ repo?: string }): Promise<void>
   setKey(p: { key: string; space?: string; owner?: Settings['keyOwner'] }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>
   phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove' | 'check' | 'firewall'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>

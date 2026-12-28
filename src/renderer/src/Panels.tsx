@@ -17,7 +17,7 @@ import { useStore } from './store'
 import { Text } from './Text'
 
 export const FOLDER: Record<string, string> = { strategy: 'Strategy', governance: 'Governance', business: 'Business', finance: 'Finance', product: 'Product', market: 'Market', operations: 'Operations', people: 'People', legal: 'Legal', brand: 'Brand', data: 'Data', security: 'Security', meetings: 'Meetings', docs: 'Guides', archive: 'Archive', '.claude': 'Workspaces' }
-export const place = (path: string) => (path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main file')
+export const place = (path: string) => (path.startsWith('.claude/agents/') ? 'Helpers' : path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main file')
 
 export function Sheet({ title, children, foot, wide, className = '' }: { title: string; children: ReactNode; foot?: ReactNode; wide?: boolean; className?: string }) {
   const { show } = useStore(), ref = useRef<HTMLElement>(null)
@@ -91,6 +91,21 @@ function changes(diff: string, path: string) {
   const part = diff.split(/^diff --git /m).find((d) => d.includes(` b/${path}\n`)) ?? ''
   return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim() }))
 }
+/** What the checker said, in plain words, with files that lack the same thing told together. Anything it does not know stays as it was. */
+export function inWords(problems: string[]): string[] {
+  const alike = new Map<string, string[]>(), rest: string[] = []
+  for (const x of problems) {
+    const m = /^([^\s:]+\.md):.*?(?:'([\w-]+)' is a required property|('[^']*') is not one of)/.exec(x); if (!m) { rest.push(x); continue }
+    const what = m[2] ? `a setting this Knowledge Base asks for: ${m[2].replaceAll('_', ' ')}` : `an allowed value in place of ${m[3]}`; alike.set(what, [...(alike.get(what) ?? []), m[1]!])
+  }
+  return [...[...alike].map(([what, f]) => `${f.length === 1 ? `${f[0]} needs` : `${f.length} files need`} ${what}`), ...rest]
+}
+/** Why a draft cannot be approved yet, and one press that puts it right. Nothing is saved by it. */
+export function Held({ id, problems, can }: { id: string; problems: string[]; can: boolean }) {
+  const { api, act, phone } = useStore(), [on, setOn] = useState(false), [tried, setTried] = useState(false), said = inWords(problems)
+  return <div className="notice held" role="status"><strong>{on ? 'Putting it right' : 'Not ready yet'}</strong><ul>{said.slice(0, 12).map((x) => <li key={x}>{x}</li>)}</ul>{said.length > 12 && <p>And {said.length - 12} more.</p>}{tried && !on && <p>This is what is left. Press Edit and say how to fill it in, or try again.</p>}
+    {can && !phone && <button type="button" className="secondary" disabled={on} onClick={() => { setOn(true); void act(() => api.mend({ id })).finally(() => { setOn(false); setTried(true) }) }}>{on ? 'One moment' : 'Put it right'}</button>}</div>
+}
 function Review({ id, back }: { id: string; back?: 'commit' }) {
   const { s, api, act, show, phone } = useStore()
   const p = s.proposals.find((x) => x.id === id)
@@ -102,7 +117,7 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
   const job = s.drafting.find((d) => d.chat === p.chatId), busy = stage !== 'look', open_ = ['ready', 'stuck'].includes(p.status), blocked = p.problems.length > 0 || (p.rules && !both) || busy || !!job, leave = () => show(back ? { kind: back } : null)
   const approve = async () => { if (phone && !sure) return setSure(true); setStage('sending'); const [done] = await Promise.all([act(() => api.approve({ id, hash: p.hash, rulesConfirmed: both })), new Promise((r) => setTimeout(r, 1500))]); setSure(false); setStage(done && done.status !== 'stuck' ? 'sent' : 'look') }
   const revise = () => { const text = edit!.trim(); if (text) void act(async () => { await api.revise({ id, text }); setEdit(null) }) }
-  if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules ? `${signers(s.settings.path).sign} on GitHub, then ${solo ? 'it is saved' : 'everyone has it'}.` : `${p.title}. ${solo ? 'It is saved' : 'Everyone has it'} once GitHub finishes its checks.`} /></Sheet>
+  if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules && !p.first ? `${signers(s.settings.path).sign} on GitHub, then ${solo ? 'it is saved' : 'everyone has it'}.` : `${p.title}. ${solo ? 'It is saved' : 'Everyone has it'} once GitHub finishes its checks.`} /></Sheet>
   return (
     <Sheet wide title={open_ ? 'Review this commit' : p.title} foot={open_ && edit === null ? <>
       <button className="quiet" onClick={() => void act(async () => { await api.discard({ id }); leave() })}>Reject</button>
@@ -113,13 +128,13 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
       {job && <div className="notice" role="status"><strong>Redrafting</strong>{job.doing}<span className="job-fill" style={{ transform: `scaleX(${job.share})` }} /></div>}
       {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
       {p.note && <div className="notice">{p.note}</div>}
-      {!!p.problems.length && <div className="notice"><strong>Not ready yet</strong><ul>{p.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {!!p.problems.length && <Held id={p.id} problems={p.problems} can={open_ && !job} />}
       {open_ && !p.problems.length && <p className="ok">All checks passed. {solo ? 'It is saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
-      {p.files.map((f) => { const lines = f.isNew ? [] : changes(p.diff, f.path); return (
-        <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'} in {place(f.path)}</p>
+      {[...p.files].sort((a, b) => Number(a.path.startsWith('.')) - Number(b.path.startsWith('.'))).map((f) => { const lines = f.isNew ? [] : changes(p.diff, f.path); return (
+        <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'}{f.path.includes('/') ? ` in ${place(f.path)}` : ''}</p>
           {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}
         </article>) })}
-      {p.rules && open_ && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. {signers(s.settings.path).agreed}</span></label>}
+      {p.rules && open_ && !p.problems.length && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. {p.first ? 'I have looked these files over.' : signers(s.settings.path).agreed}</span></label>}
       <details className="tech"><summary>Show technical details</summary><pre>{p.diff}</pre></details>
       {p.url && (phone ? <a className="source" href={p.url} target="_blank" rel="noreferrer noopener">See it on GitHub</a> : <button className="source" onClick={() => void act(() => api.openExternal({ url: p.url! }))}>See it on GitHub</button>)}
     </Sheet>
