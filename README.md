@@ -9,7 +9,8 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the seven short steps: what brings you here, you, how Sunday looks, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+4. Nothing else needs installing. Git, GitHub's helper and the checks are inside the app, and it leaves any tools and sign-ins already on the computer alone.
+5. Enter your **Organization ID**, or choose **I don't have one** and say how you will use it: working for yourself (five steps), owning a business, or setting it up for an organization (seven). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ## Workspaces
 
@@ -139,7 +140,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app from source |
-| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Uses the app's own starter files, never a real Knowledge Base. Needs Python with `pyyaml` and `jsonschema`: it looks in `../test-company-A-KB/.venv`, or set `KB_VENV`. GitHub runs all but one of these on every pull request: reading PDF and Word files needs a Mac |
+| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Uses the app's own starter files, never a real Knowledge Base. Needs Python with `pyyaml` and `jsonschema`: it looks in `../test-company-A-KB/.venv`, or set `KB_VENV`. GitHub runs them on Linux, Mac and Windows on every change. Reading PDF and Word files, and dictation, are only tested on a Mac |
 | `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome |
 | `npm run dist` | Builds the installer |
 

@@ -38,8 +38,8 @@ it('turns a plain repository into a working Knowledge Base, and saves nothing by
   // Every kind of file is found and read. What is restricted, and what is only code or styling, is not.
   const find = async (text: string) => (await call<PageHit[]>('search', { text })).map((h) => h.path)
   for (const [word, path] of [...(MAC ? [['Thornbury', 'notes/boiler.docx'], ['Wexcombe', 'notes/lease.pdf']] as const : []), ['Larkhall', 'notes/old.html'], ['Valve', 'notes/prices.csv'], ['Quenby', 'notes/plan.pptx']] as const) expect(await find(word)).toEqual([path])
-  expect(await find('Zebulon')).toEqual([]); expect(await find('secretScript')).toEqual([]); expect((await call<PageView>('page', { path: 'notes/lease.pdf' })).body).toContain('ends in June')
-  await expect(call('page', { path: 'notes/scan.pdf' })).rejects.toThrow(/may be a scan/); await expect(call('page', { path: 'notes/van.png' })).rejects.toThrow(/not a file with words/); await expect(call('page', { path: 'restricted/pay.txt' })).rejects.toThrow()
+  expect(await find('Zebulon')).toEqual([]); expect(await find('secretScript')).toEqual([]); if (MAC) { expect((await call<PageView>('page', { path: 'notes/lease.pdf' })).body).toContain('ends in June'); await expect(call('page', { path: 'notes/scan.pdf' })).rejects.toThrow(/may be a scan/) }
+  await expect(call('page', { path: 'notes/van.png' })).rejects.toThrow(/not a file with words/); await expect(call('page', { path: 'restricted/pay.txt' })).rejects.toThrow()
   expect((await state()).library).toMatchObject(MAC ? { files: 11, read: 7, empty: 1 } : { files: 11 })
   // The four first files and the six helpers wait as a draft. The README that was there is not among them.
   const p = (await state()).proposals.find((x) => x.title === FOUNDATION)!; expect(p.problems).toEqual([]); expect(p.first).toBe(true)

@@ -32,7 +32,9 @@ it.each(MADE)('makes the files a company\'s own, and they pass the checks: %s', 
   if (!PYTHON) return
   const theirs = join(dir, `theirs-${slug}`); unpack(STARTER, theirs); git(theirs, 'init', '--quiet'); git(theirs, 'add', '-A', '-f')
   execFileSync(PYTHON, ['docs/scripts/init_company.py', '--name', c.name, '--repo', c.repo, '--github', c.github, '--founder', c.founder, ...(c.second ? ['--second', c.second] : []), ...(c.owner ? ['--owner'] : [])], { cwd: theirs, stdio: 'pipe', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })
-  expect(all(ours)).toEqual(all(theirs))
+  // Python on Windows ends each line its own way. Ours keeps the ending the Knowledge Base came with
+  const plain = Object.fromEntries(Object.entries(all(theirs)).map(([f, t]) => [f, WIN ? t.replaceAll('\r\n', '\n') : t]))
+  expect(all(ours)).toEqual(plain)
 })
 it('refuses names that could change more than a name', async () => {
   const at = join(dir, 'odd'); unpack(STARTER, at); git(at, 'init', '--quiet')

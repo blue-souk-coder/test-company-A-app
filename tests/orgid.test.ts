@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Setup } from '../src/main/setup'
 import { fromId, tidy, toId } from '../src/shared/orgid'
@@ -33,4 +35,9 @@ it('finds the Knowledge Base an ID stands for, and is honest when GitHub will no
   // The same words for a Knowledge Base that is not there and one this person was not let into, because GitHub does not say which
   const no = await s.checkId(toId(42, 'Birch')); expect(no).toMatchObject({ ok: false, repo: '' }); expect(no.message).toContain('has not let this account in yet'); expect(no.message).not.toMatch(/404|HTTP/)
   expect((await s.checkId('FERN-14SC-0PJ7')).message).toContain('not quite right')
+})
+it('asks for the sign-in when that is what is missing, and does not blame an invitation', async () => {
+  const s = new Setup(() => {}, () => ({ github: '' }) as Settings, () => {})
+  writeFileSync(join(w.dir, 'bin/gh'), `#!/usr/bin/env node\nconsole.error('To get started with GitHub CLI, please run:  gh auth login'); process.exit(4)\n`, { mode: 0o755 })
+  for (const r of [await s.checkId(ID), await s.checkRepo('acme/kb')]) expect(r).toMatchObject({ ok: false, message: 'Sign in to GitHub first, then look again.' })
 })

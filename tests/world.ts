@@ -83,6 +83,8 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() }
 }
 
+/** A Git command that was still running can hold a folder for a moment, and Node does not always wait for it. */
+export function clear(dir: string) { for (let i = 0; ; i++) { try { return rmSync(dir, { recursive: true, force: true }) } catch (e) { if (i > 60) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250) } } }
 /** A company with three shared workspaces, or none, whatever the Knowledge Base beside us holds today. */
 export function makeWorld({ shared = true } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))
@@ -113,7 +115,7 @@ export function makeWorld({ shared = true } = {}) {
     for (const [path, content] of Object.entries(files)) { mkdirSync(join(at, path, '..'), { recursive: true }); writeFileSync(join(at, path), content) }
     git(at, 'add', '-A', '-f'); git(at, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'As it was'); git(at, 'push', '--quiet', origin, `HEAD:refs/heads/${branch}`)
   }
-  return { dir, origin, home, data, PATH, clone, colleague, instead, log: () => join(dir, 'gh.log'), done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
+  return { dir, origin, home, data, PATH, clone, colleague, instead, log: () => join(dir, 'gh.log'), done: () => clear(dir) }
 }
 export const PAGE = (id: string, title: string, body: string) => `---\nid: tca-${id}\ntitle: "${title}"\nowner: Avery Stone\nstatus: active\nlast_updated: 2026-12-21\ntags: [test]\nprimary_domain: operations\n---\n\n# ${title}\n\n${body}\n`
 

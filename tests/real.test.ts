@@ -44,7 +44,7 @@ describe.runIf(here)('the programs inside the app', () => {
       expect(readdirSync(dir).filter((f) => f.startsWith('sign-in-')), 'nothing is left behind').toEqual([])
       expect(readFileSync(join(theirs, 'hosts.yml'), 'utf8')).toContain('user: someone-else')
       // And with it, both programs reach GitHub
-      const repo = process.env.GITHUB_REPOSITORY!; expect(await run('git', ['ls-remote', '--heads', `https://github.com/${repo}`])).toContain('refs/heads/main'); expect(JSON.parse(await run('gh', ['api', `repos/${repo}`])).full_name).toBe(repo)
+      const repo = process.env.GITHUB_REPOSITORY!; expect(await run('git', ['ls-remote', '--heads', `https://github.com/${repo}`], { cwd: dir })).toContain('refs/heads/main'); expect(JSON.parse(await run('gh', ['api', `repos/${repo}`])).full_name).toBe(repo)
     }
   }, 90_000)
 })

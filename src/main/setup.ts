@@ -18,6 +18,8 @@ const STARTER = resolve('resources/starter.tar.gz')
 const RULES = { required_status_checks: { strict: true, contexts: ['frontmatter', 'markdownlint', 'links'] }, enforce_admins: true,
   required_pull_request_reviews: { required_approving_review_count: 0 }, restrictions: null, allow_force_pushes: false, allow_deletions: false }
 const OFFLINE = /resolve host|error connecting|network|timed out/i
+/** Why GitHub gave no answer, when it is not about who may see what. */
+const unheard = (e: unknown) => { const m = (e as Error).message; return OFFLINE.test(m) ? 'No connection to GitHub.' : /auth login|GH_TOKEN|HTTP 401/i.test(m) ? 'Sign in to GitHub first, then look again.' : '' }
 export const kbHome = () => process.env.TCA_TEST_HOME ?? join(homedir(), 'kb')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -74,8 +76,7 @@ export class Setup {
       if (empty && !canSave) return { ok: false, repo: r.nameWithOwner, folder, canSave, company: '', isPublic: null, empty, message: 'It is empty, and this account may not save to it. Ask an admin for access to save.' }
       return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, empty, lacks: gone, message: canSave ? `Found it. You can read and save.${has ? ` ${has}` : ''}` : 'Found it. You can read, but an admin needs to give you access to save.' }
     } catch (e) {
-      const offline = OFFLINE.test((e as Error).message)
-      return { ok: false, repo, folder, canSave: false, company: '', isPublic: null, message: offline ? 'No connection to GitHub.' : 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
+      return { ok: false, repo, folder, canSave: false, company: '', isPublic: null, message: unheard(e) || 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
     }
   }
 
@@ -84,7 +85,7 @@ export class Setup {
     const number = fromId(id), no = (message: string): RepoCheck => ({ ok: false, repo: '', message, folder: '', canSave: false, company: '', isPublic: null })
     if (!number) return no('That ID is not quite right. Check each letter and number with the person who gave it to you.')
     try { return await this.checkRepo((JSON.parse(await run('gh', ['api', `repositories/${number}`], { timeout: 20_000 })) as { full_name: string }).full_name) }
-    catch (e) { return no(OFFLINE.test((e as Error).message) ? 'No connection to GitHub.' : 'GitHub has not let this account in yet. Open the invitation it emailed you, accept it, then look again. If there is none, ask the person who gave you the ID to invite you.') }
+    catch (e) { return no(unheard(e) || 'GitHub has not let this account in yet. Open the invitation it emailed you, accept it, then look again. If there is none, ask the person who gave you the ID to invite you.') }
   }
   /** The ID other people can use to find this one. */
   async idOf(repo: string, name: string): Promise<string> { return toId(Number((await run('gh', ['api', `repos/${repo}`, '--jq', '.id'], { timeout: 20_000 })).trim()), name) }
