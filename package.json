@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:app": "playwright test",
-    "practice": "npm run build && playwright test --config tests/practice.config.ts",
+    "practice": "npm run build && playwright test --config tests/practice.config.ts -g setup",
+    "practice:chat": "npm run build && playwright test --config tests/practice.config.ts -g chat",
     "listen": "mkdir -p native/bin && xcrun swiftc -O -target arm64-apple-macos13.0 native/listen.swift -o native/bin/listen",
     "parts": "node scripts/tools.mjs && node scripts/licenses.mjs",
     "dist": "npm run build && npm run listen && npm run parts && electron-builder --mac"

@@ -1,4 +1,6 @@
 import { test } from '@playwright/test'
 import { practice } from './practice'
+import { chat } from './practice.chat'
 
-test('practice', () => practice())
+test('setup', () => practice())
+test('chat', () => chat())
