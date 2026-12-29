@@ -3,13 +3,19 @@ on: { pull_request: {}, push: { branches: [main] } }
 permissions: { contents: read }
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A Mac, because the app is a Mac app and some tests use its own document tools
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # The Knowledge Base's own checks are written in Python and need two libraries
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet 'pyyaml>=6,<7' 'jsonschema>=4.20,<5'
+          echo "KB_VENV=$RUNNER_TEMP/python" >> "$GITHUB_ENV"
       - run: npm run build
-      # The save-gate and walkthrough tests need a Knowledge Base beside this folder. Run them on a Mac with npm test and npm run test:app.
-      - run: npx vitest run tests/basics.test.ts tests/key.test.ts tests/phone.test.ts
+      # Every unit test. The tests that open the app itself run on a Mac you can see, with npm run test:app
+      - run: npm test
