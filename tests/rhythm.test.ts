@@ -63,7 +63,8 @@ it('runs the weekly check only when switched on, once, and only on its day', asy
   expect(JSON.stringify(claude.seen[0]!.messages)).toContain('kb-consistency')
   await expect(b.handle('routine', { id: 'meetings', on: true, now: true }, 'mac')).rejects.toThrow('Connect your meeting notes')
 })
-it('reads files into words, keeps their fingerprint, and treats them as material', async () => {
+// The app reads PDF and Word files with macOS's own tools, so this one needs a Mac
+it.runIf(process.platform === 'darwin')('reads files into words, keeps their fingerprint, and treats them as material', async () => {
   const { readFileWords } = await import('../src/main/bring'), { execFileSync } = await import('node:child_process'), { createHash } = await import('node:crypto'), { readFileSync, writeFileSync } = await import('node:fs'), { join } = await import('node:path')
   const txt = join(w.dir, 'a.txt'), docx = join(w.dir, 'a.docx'), pdf = join(w.dir, 'a.pdf'); writeFileSync(txt, 'Returns are accepted for 45 days.')
   execFileSync('textutil', ['-convert', 'docx', '-output', docx, txt]); writeFileSync(pdf, execFileSync('/usr/sbin/cupsfilter', ['-m', 'application/pdf', txt], { stdio: ['ignore', 'pipe', 'ignore'] }))

@@ -139,7 +139,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app from source |
-| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Expects the Knowledge Base in `../test-company-A-KB`, or set `KB_REPO` |
+| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Uses the app's own starter files, never a real Knowledge Base. Needs Python with `pyyaml` and `jsonschema`: it looks in `../test-company-A-KB/.venv`, or set `KB_VENV`. GitHub runs all but one of these on every pull request: reading PDF and Word files needs a Mac |
 | `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome |
 | `npm run dist` | Builds the installer |
 
