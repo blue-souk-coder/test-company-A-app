@@ -26,3 +26,9 @@ export const pastCrew = (pace = 0): ((body: Parameters<Script>[0]) => Promise<Bl
   if (props?.files) return after(3, say({ files: FILES.flatMap(([, title, about], i) => text.includes(`File ${i + 1}: ${title}`) ? [{ n: i + 1, summary: about, tags: ['history'], body: TEXT[title] ?? `${about}. This is what the past year shows.\n\n## What we know\n\nHarbor Freight has carried West Coast orders since October 4. Source: email from Dana Reed, 2026-10-04.` }] : []) }))
   return null
 }
+
+/** Open the menu if it is folded. A plain press would fold it away again where it starts open. */
+export async function openMenu(mac: { locator(s: string): { getAttribute(n: string): Promise<string | null>; click(): Promise<void> } }) {
+  const menu = mac.locator('.menu-button')
+  if (await menu.getAttribute('aria-expanded') === 'false') await menu.click()
+}

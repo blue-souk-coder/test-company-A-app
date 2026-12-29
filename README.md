@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-One Chief of Staff for your company, on your Mac and your iPhone. It reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
+Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on your Mac and your iPhone. Sunday reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -9,15 +9,21 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
-4. Follow the six short steps: you, your Chief of Staff, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+4. Follow the seven short steps: what brings you here, you, how Sunday looks, your Knowledge Base's GitHub link, your company's Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ## Workspaces
 
-After the launch, setup asks you to describe your company and your own role. Claude designs 3 to 5 workspaces for that role and says why it suggested each one, and you keep the ones you want. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed until you connect them. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
+After the launch, setup asks you to describe your company and your own role. Claude designs 3 to 5 workspaces for that role, or 5 to 6 that cover the whole business for a new owner, and says why it suggested each one, and you keep the ones you want. Each has a professional name and a description written from your answers, including the tools you named. Those tools are listed until you connect them. Change any of it later in the workspace's settings. They start on your Mac, for you. **Share with team** turns one into a pull request that both founders look over.
 
 The tour runs the first time you open the app. Replay it from **Help** or Settings.
 
 ## Connections
+
+`src/shared/catalog.ts` lists more than 300 services in 14 kinds: the ones that can sign in, and the ones that bring a file, each with its steps. Suggestions come from what the person said about the business.
+
+Spreadsheets (.xlsx, .xlsm, .csv, .tsv) and bank files (.ofx, .qfx, .qbo, .qif, .iif) are read on the Mac by `src/main/tables.ts`. It works out what the file holds, offers projects, and adds up exactly through the `read_table` tool. Card, account and Social Security numbers are shortened to their last four digits before anything is sent to Claude. The original is never changed.
+
+The sign-ins added in 0.99.3 were checked against each service's published details, not with real accounts.
 
 Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** opens a public GitHub page with your request filled in.
 
@@ -46,7 +52,7 @@ A Knowledge Base is private unless someone chooses otherwise. **Settings, Knowle
 
 The app checks with GitHub before each commit. If the repository is public and nobody using this Mac has chosen that, nothing is sent and the app says why. Only an owner or admin on GitHub can change it.
 
-New companies start from files inside the app (`resources/starter.tar.gz`), so they do not depend on any other repository.
+New companies start from files inside the app (`resources/starter.tar.gz`), so they do not depend on any other repository. Each one also gets a first file for its situation: a handover checklist for a new owner, or a file on working across time zones for a team. Everything not known yet says so.
 
 ## Bringing in your history
 
@@ -66,6 +72,17 @@ It looks back two weeks, or to your last commit. If a commit does not finish, ev
 
 Each space reopens on the conversation left there. New chat starts a blank one.
 
+## Who it is for
+
+The first question in setup is what brings someone here. There are two answers, and each has a second question.
+
+| Answer | Then | What follows |
+| --- | --- | --- |
+| I'm taking over a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
+| I'm part of an asynchronous start-up | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
+
+The answer is kept in `settings.path` and described in `src/shared/path.ts`. Workspace suggestions, new chats, the daily brief, the tour and Help read it. It can be changed in Settings, under You: new chats and briefs follow it, and workspaces stay as they are. Anyone who set up before version 0.99 was never asked, and nothing changes for them until they choose.
+
 ## Running setup again
 
 During setup, **Back** in the top left returns to the step before, with your answers kept. The launch cannot be taken back, because it has already made things on GitHub and this Mac.
@@ -82,9 +99,13 @@ Each placed workspace then brings in what is new once a day, starting 45 minutes
 
 Team chat lives in a private GitHub repository beside the Knowledge Base, created only when someone turns it on. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
 
+## Sunday
+
+The name lives in one line, in `src/shared/chief.ts`, and everything the app shows or tells Claude takes it from there. The Knowledge Base does not hold it, so a company set up long ago has it too. The title, Chief of Staff, stays in saved commit messages and in the Mac's question about the local network, because neither should depend on a name that may change. This section and the first line of this file are the only other places to edit.
+
 ## Make it yours
 
-Under Settings, Appearance, choose dark or light, one of fourteen app colors, a metal for the sand, and how chat bubbles and icons look. Each is its own choice, so a new app color does not change your bubbles. Under Settings, Claude, you can change or delete the Claude key, and say whether it is yours or the company's.
+Under Settings, Appearance, choose dark or light, one of fourteen app colors, one of twenty-two line drawings for the background (topography, cymatics, the Claude symbol, a landscape, a national park, a cottage or an animal) or none, a metal for the sand, and how chat bubbles and icons look. Each is its own choice, so a new app color does not change your bubbles. Under Settings, Claude, you can change or delete the Claude key, and say whether it is yours or the company's.
 
 ## On your iPhone
 
@@ -101,7 +122,7 @@ If the Mac's firewall is on, macOS holds the iPhone's connection until you allow
 | Approve | You | The app saves exactly what you were shown. If the draft changed since, it asks you to look again. |
 | Final checks | GitHub | The pull request merges by itself once checks pass. |
 
-Changes to the rulebook, policies or workspaces need a second confirmation and wait on GitHub for both founders. They never merge by themselves.
+Changes to the rulebook, policies or workspaces need a second confirmation and wait on GitHub for sign-off, by both founders or by the owner. They never merge by themselves.
 
 ## Good to know
 
@@ -109,7 +130,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
-- The daily brief is written at 7 a.m. and costs a little each day. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
+- The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
 - Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
 

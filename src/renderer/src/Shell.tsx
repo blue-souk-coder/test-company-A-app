@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CHIEF, named } from '../../shared/chief'
 import { Bubbles } from './Bubbles'
 import { Chat, Composer } from './Chat'
 import { CommitButton } from './Commit'
@@ -8,7 +9,8 @@ import { Landing, landing } from './Launch'
 import { Panels } from './Panels'
 import { lift } from './Pulse'
 import { Setup } from './Setup'
-import { lookFor, Seal } from './Seal'
+import { FORMER } from './Portrait'
+import { FIRST_LOOK, lookFor, Seal } from './Seal'
 import { useStore } from './store'
 import { TeamChat, useTeam } from './Team'
 import { Tour } from './Tour'
@@ -53,22 +55,25 @@ export function Shell() {
     const keys = (e: KeyboardEvent) => { if (!e.metaKey || e.shiftKey || e.altKey) return; if (e.key === 'k') { e.preventDefault(); show({ kind: 'search' }) } else if (e.key === 'n') { e.preventDefault(); fresh() } else if (e.key === ',') { e.preventDefault(); show({ kind: 'settings' }) } else if (/^[1-9]$/.test(e.key)) { const w = Number(e.key) === 1 ? null : s.workspaces[Number(e.key) - 2]; if (w !== undefined) { e.preventDefault(); go(w?.id ?? null) } } }
     addEventListener('keydown', keys); return () => removeEventListener('keydown', keys)
   }, [s.workspaces, show, fresh, go])
+  // The first face is kept from the start, so it is the same everywhere. Someone already set up who never chose one keeps the face they know.
+  const unmet = !set.looks.chief
+  useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, ...(set.setupDone || set.before ? { face: FORMER } : {}) } })) }, [unmet])
   if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <Setup />
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
   return (
     <div className={`shell${names ? ' names' : ''}${arriving ? ' landing' : ''}`}>
-      <nav aria-label="Chief of Staff and workspaces"><div className="drag tall" />
+      <nav aria-label={`${CHIEF.name} and workspaces`}><div className="drag tall" />
         <div className={rail.small ? 'rail small' : 'rail'} style={{ height: rail.height }} ref={rail.box}>
-          <button data-tour="chief" className={workspace ? 'seal-button chief dim' : 'seal-button chief'} title="Chief of Staff" aria-label="Chief of Staff" aria-current={!workspace} onClick={() => go(null)}><Seal look={lookFor(set.looks, null)} size={46} /><span className="name">Chief of Staff</span></button>
+          <button data-tour="chief" className={workspace ? 'seal-button chief dim' : 'seal-button chief'} title={named()} aria-label={CHIEF.name} aria-current={!workspace} onClick={() => go(null)}><Seal look={lookFor(set.looks, null)} size={46} /><span className="name">{CHIEF.name}</span></button>
           <div className="spaces-list" data-tour="spaces">{s.workspaces.map((w) => <button key={w.id} className={workspace && workspace.id !== w.id ? 'seal-button dim' : 'seal-button'} title={w.name} aria-label={`${w.name} workspace`} aria-current={workspace?.id === w.id} onClick={() => go(w.id)}><Seal look={lookFor(set.looks, w)} size={38} /><span className="name">{w.name}</span></button>)}<button className="seal-button add" title="Add a workspace" aria-label="Add a workspace" onClick={() => show({ kind: 'builder' })}><span className="plus"><Icon name="plus" size={17} /></span><span className="name">Add a workspace</span></button></div>
           <div id="tools" className={`tools${rail.shown ? ' up' : ''}${rail.over ? ' over' : ''}`} onClick={rail.used}><IconButton name="panel" label={names ? 'Hide names' : 'Show names'} onClick={() => setNames(!names)} /><IconButton tour="past" name="history" label="Past chats" on={panel?.kind === 'past'} onClick={() => toggle('past')} /><IconButton tour="search" name="search" label="Search" on={panel?.kind === 'search'} onClick={() => toggle('search')} /><IconButton tour="waiting" name="tray" label="Waiting for you" count={waiting} on={panel?.kind === 'waiting'} onClick={() => toggle('waiting')} /><IconButton name="theme" label={set.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'} onClick={() => void act(() => api.update({ theme: set.theme === 'dark' ? 'light' : 'dark' }))} /><IconButton tour="help" name="help" label="Help" on={panel?.kind === 'help'} onClick={() => toggle('help')} /><IconButton tour="settings" name="settings" label="Settings" on={panel?.kind === 'settings'} onClick={() => toggle('settings')} /></div>
           <button className="menu-button" aria-expanded={rail.shown} aria-controls="tools" aria-label={!rail.shown && waiting ? `Menu: ${waiting} waiting` : 'Menu'} title={rail.shown ? 'Hide the menu' : 'Show the menu'} onClick={rail.press}><Icon name="down" size={14} /><span>Menu</span>{!rail.shown && !!waiting && <span className="count">{waiting}</span>}</button>
           <div className="grip" role="separator" aria-orientation="horizontal" aria-label="Menu height" aria-valuenow={Math.round(rail.part * 100)} aria-valuemin={0} aria-valuemax={100} tabIndex={0} title="Drag to resize. Double-click to fold or open." {...rail.grip}><i /></div>
         </div>
       </nav>
-      <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? 'Chief of Staff' : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} /><button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button></div></header>
+      <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? CHIEF.name : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} /><button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button></div></header>
         {s.problem && <div className="notice top">{s.problem}</div>}{s.isPublic === true && set.publicFor !== set.repo && !s.problem && <div className="notice top exposed"><span>Anyone on the internet can read this Knowledge Base. Nothing is saved until you choose who can.</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'kb' })}>Choose</button></div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
         <Chat /><Gathered /><Composer draft={draft} setDraft={setDraft} /></main>
       {talk ? <TeamChat team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && set.bubbles.float && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}

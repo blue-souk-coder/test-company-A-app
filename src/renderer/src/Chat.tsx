@@ -1,6 +1,9 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
-import type { ChatItem, Made } from '../../shared/types'
+import type { Offer, ChatItem, Made } from '../../shared/types'
+import { ACCEPT, asData, HomeBooks } from './Books'
+import { firstAsks } from '../../shared/path'
 import { Icon } from './Icon'
 import { lookFor, Seal } from './Seal'
 import { useReveal, Working } from './Reveal'
@@ -24,7 +27,7 @@ function Recent({ id }: { id: string | null }) {
   const { s, open } = useStore(), here = s.chats.filter((c) => (id ? c.workspace === id || c.homes.includes(id) || c.work.some((d) => d.workspace === id) : c.id !== s.settings.briefChat && !s.workspaces.some((w) => w.id === c.workspace)))
   const work = !id ? [] : here.flatMap((c) => c.work.filter((d) => d.workspace === id).map((d) => ({ ...d, chat: c.id, at: c.updatedAt }))).slice(0, 4), chats = here.slice(0, id ? 3 : 2)
   if (!here.length) return null
-  return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{c.workspace === id || !id ? 'Chat' : 'With your Chief of Staff'}, {new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button>)}</div></section>
+  return <section className="recent" aria-label={id ? 'Recent work' : 'Carry on'}><h2>{id ? 'Recent work' : 'Carry on'}</h2><div>{work.map((d) => <button key={d.id} onClick={() => open(d.chat)}><Icon name="page" size={18} /><span className="grow"><strong>{d.title}</strong><small>{d.state === 'kept' ? 'Sent to be saved' : 'Finished, not saved yet'}</small></span></button>)}{chats.map((c) => <button key={c.id} onClick={() => open(c.id)}><Icon name="chat" size={18} /><span className="grow"><strong>{c.title}</strong><small>{new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}{c.workspace === id || !id ? '' : `, with ${CHIEF.name}`}</small></span></button>)}</div></section>
 }
 /** An area of work that keeps coming up, offered as a workspace of its own. */
 function Idea() {
@@ -41,7 +44,7 @@ export function Chat() {
   useLayoutEffect(follow, [chat?.items.length, live, chat?.busy, s.sessions, follow])
   const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current); const q = b.querySelector('.asked')?.getBoundingClientRect(), v = b.getBoundingClientRect(); setPast(!q ? '' : q.bottom < v.top + 26 ? 'up' : q.top > v.bottom - 60 ? 'down' : '') }
   const look = lookFor(s.settings.looks, workspace)
-  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? ['What is in our Knowledge Base?', 'Help me write down a decision', 'Summarize what changed this month'] : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
+  const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? firstAsks(s.settings.path) : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat), pull = workspace ? s.settings.pulls[workspace.id] : undefined, feeds = workspace ? s.connections.filter((c) => c.workspaces?.includes(workspace.id)) : []
   if (!chat) return (
     <div className="hello">
@@ -50,9 +53,10 @@ export function Chat() {
       <p className={workspace ? 'about' : undefined}>{workspace ? about(workspace.notes) || workspace.purpose : 'How can I help?'}</p>
       {workspace && (feeds.length > 0 ? <p className="uses">Connected to {feeds.map((c) => c.name).join(', ')}</p> : tools(workspace.notes).length > 0 && <p className="uses">Tools you use: {tools(workspace.notes).join(', ')}</p>)}
       {workspace && !phone && <button className="quiet" onClick={() => show({ kind: 'space', id: workspace.id })}><Icon name="settings" size={15} />Workspace settings</button>}
-      {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>Your daily brief is ready</strong><small>Highlights, what is urgent, and what is ahead</small></span><span className="hint">Open</span></button>}
+      {!workspace && ready && <button className="brief" onClick={() => open(s.settings.briefChat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{CHIEF.name} has your morning brief</strong><small>Your day, what is urgent, and what is new</small></span><span className="hint">Open</span></button>}
       {workspace && pull?.on && pull.day === today && pull.chat && s.chats.some((c) => c.id === pull.chat) && <button className="brief" onClick={() => open(pull.chat!)}><span className="paper"><Icon name="brief" size={20} /></span><span className="grow"><strong>{s.pulling.includes(workspace.id) ? 'Bringing in what is new' : 'Your morning update is ready'}</strong><small>{feeds.length ? `From ${feeds.map((c) => c.name).join(', ')}` : 'From your connected services'}</small></span><span className="hint">Open</span></button>}
       {!workspace && <HistoryCard />}
+      {!workspace && <HomeBooks />}
       {!workspace && !phone && s.idea && !busy(s.past) && <Idea />}
       {!s.hasKey ? <button className="secondary" onClick={() => !phone && show({ kind: 'settings', at: 'claude' })}>{phone ? 'Add your Claude key on the Mac first' : 'Add your Claude key to begin'}</button>
         : <div className="ideas">{ideas.map((t) => <button key={t} onClick={() => void send(t)}>{t}</button>)}</div>}
@@ -98,7 +102,7 @@ export function Chat() {
   )
 }
 
-function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>Chief of Staff</span></div> }
+function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>{CHIEF.name}</span></div> }
 
 /** Chats where Not now was the answer, and how far along they were. */
 const later = new Map<string, number>()
@@ -134,7 +138,7 @@ function Work({ id }: { id: string }) {
     </div>
   )
 }
-const STATUS = { ready: 'Ready for you to approve', saving: 'Committing', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for both founders', saved: 'Committed to the Knowledge Base', discarded: 'Turned down', stuck: 'Needs your attention' }
+const STATUS = { ready: 'Ready for you to approve', saving: 'Committing', checking: 'Approved. Final checks are running', 'needs-founders': 'Waiting for sign-off', saved: 'Committed to the Knowledge Base', discarded: 'Turned down', stuck: 'Needs your attention' }
 export function Draft({ id, back }: { id: string; back?: 'commit' }) {
   const { s, show } = useStore()
   const p = s.proposals.find((x) => x.id === id)
@@ -149,8 +153,8 @@ export function Draft({ id, back }: { id: string; back?: 'commit' }) {
 
 export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: string) => void }) {
   const { chat, send, api, act, s, phone, workspace } = useStore()
-  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
-  const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => { if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is too large. The limit is 10 MB.`); const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(new Error(`${f.name} could not be read`)); r.readAsDataURL(f) }); return api.attach({ name: f.name, data }) }); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
+  const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string; about: string; offers: Offer[] }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
+  const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => api.attach({ name: f.name, data: await asData(f) })); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return
@@ -160,7 +164,8 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   return (
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
       {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}
-      {!phone && <><input ref={pick} type="file" hidden multiple accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.csv,.html,.vtt,.srt" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
+      {files.length === 1 && !draft.trim() && !reading && !chat?.busy && <div className="could" aria-label="What this could become"><p className="help">{files[0]!.about} What would help?</p><div className="chips">{files[0]!.offers.map((o) => <button key={o.title} type="button" title={o.why} disabled={sending} onClick={() => { setSending(true); void send(o.ask, [files[0]!.id]).then((ok) => { if (ok) setFiles([]); setSending(false) }) }}>{o.title}</button>)}</div></div>}
+      {!phone && <><input ref={pick} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} value={draft} onChange={setDraft} />

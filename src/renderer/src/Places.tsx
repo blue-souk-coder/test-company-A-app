@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CHIEF } from '../../shared/chief'
 import type { Plan } from '../../shared/types'
 import { Icon } from './Icon'
 import { Plate } from './Pulse'
@@ -21,7 +22,7 @@ export function Places({ only, first, onDone }: { only?: string; first?: boolean
     await api.arrange({ places: all.map((c) => ({ connection: c.id, workspaces: at[c.id] ?? [] })), pulls, publicOk: sure })
     if (growing) await api.grow({ ...fresh, pull: daily, publicOk: sure }); return true
   }).then((ok) => { setBusy(false); if (ok) onDone() }) }
-  return <div className="builder stack places"><div className="heading"><h1>{first ? 'Every tool in its place' : 'Where this belongs'}</h1><p className="lead">{plan.note ?? 'Our recommendation, from what you told us. Tap to change it.'} Your Chief of Staff can read {all.length === 1 ? 'it' : 'all of them'} either way.</p></div>
+  return <div className="builder stack places"><div className="heading"><h1>{first ? 'Every tool in its place' : 'Where this belongs'}</h1><p className="lead">{plan.note ?? 'Our recommendation, from what you told us. Tap to change it.'} {CHIEF.name} can read {all.length === 1 ? 'it' : 'all of them'} either way.</p></div>
     {all.map((c) => { const said = plan.places.filter((p) => p.connection === c.id), rest = s.workspaces.filter((w) => !said.some((p) => p.workspace === w.id)); return <section key={c.id} aria-label={c.name}><h3><Icon name={SERVICES[c.kind].icon} size={17} />{c.name}</h3>
       {said.length > 0 && <div className="offers">{said.map((p) => { const w = s.workspaces.find((x) => x.id === p.workspace); return w && <button key={w.id} type="button" className="offer" aria-pressed={!!at[c.id]?.includes(w.id)} onClick={() => flip(c.id, w.id)}><Seal look={lookFor(s.settings.looks, w)} size={36} /><span className="grow"><strong>{w.name}</strong><small>{p.why}</small></span><span className="tickmark"><Icon name="check" size={14} /></span></button> })}</div>}
       {rest.length > 0 && <div className="chips" role="group" aria-label={`Other workspaces for ${c.name}`}><span className="help">{said.length ? 'Also add to' : 'Nothing fits by itself. Add it to'}</span>{rest.map((w) => <button key={w.id} type="button" aria-pressed={!!at[c.id]?.includes(w.id)} onClick={() => flip(c.id, w.id)}>{w.name}</button>)}</div>}</section> })}

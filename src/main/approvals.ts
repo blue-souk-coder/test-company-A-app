@@ -1,4 +1,5 @@
 import type { Proposal } from '../shared/types'
+import { CHIEF } from '../shared/chief'
 import { CommandError, run } from './exec'
 import type { Proposals, Stored } from './kb/proposals'
 import { exclusive } from './kb/repo'
@@ -21,7 +22,7 @@ export class Approvals {
         throw new Error('This draft changed after you opened it. Look it over again, then approve.')
       }
       if (p.problems.length) throw new Error('This draft still has something to fix')
-      if (now.rules && !input.rulesConfirmed) throw new Error('This changes the shared rules. Confirm that both founders agree first.')
+      if (now.rules && !input.rulesConfirmed) throw new Error('This changes the shared rules. Confirm that whoever signs off on rules has agreed first.')
       this.proposals.update(p, { status: 'saving', note: undefined, approved: undefined })
       try { await this.send(p) } catch (e) {
         const note = plain(e)
@@ -45,18 +46,18 @@ export class Approvals {
     await git('fetch', '--quiet', 'origin')
     try { await git(...me, 'rebase', '--quiet', 'origin/main') } catch {
       await git('rebase', '--abort').catch(() => {})
-      throw new Error('Someone else changed the same file. Ask the Chief of Staff to draft this again from the latest version.')
+      throw new Error(`Someone else changed the same file. Have ${CHIEF.name} draft this again from the latest version.`)
     }
     this.proposals.update(p, { base: (await git('rev-parse', 'origin/main')).trim() })
     this.proposals.update(p, await this.proposals.snapshot(p))
     if (!p.url) {
       await git('push', '--quiet', '-u', 'origin', p.branch)
       const url = (await run('gh', ['pr', 'create', '--base', 'main', '--head', p.branch, '--title', p.title, '--body',
-        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules ? '- [ ] Rules change: both founders sign off here\n' : ''}`],
+        `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules ? '- [ ] Rules change: sign-off goes here\n' : ''}`],
       { cwd: p.dir })).trim().split('\n').pop()!
       this.proposals.update(p, { url })
     }
-    if (p.rules) { this.proposals.update(p, { status: 'needs-founders', note: 'Waiting for both founders on GitHub.' }); return }
+    if (p.rules) { this.proposals.update(p, { status: 'needs-founders', note: 'Waiting for sign-off on GitHub.' }); return }
     // GitHub merges by itself where the repository allows that. A private one on a free plan does not, so follow() does it once the checks pass.
     const byItself = await run('gh', ['api', `repos/${p.url!.split('/').slice(3, 5).join('/')}`, '--jq', '.allow_auto_merge'], { cwd: p.dir }).then((t) => t.trim() !== 'false', () => true)
     if (byItself) await run('gh', ['pr', 'merge', p.url!, '--auto', '--squash'], { cwd: p.dir })

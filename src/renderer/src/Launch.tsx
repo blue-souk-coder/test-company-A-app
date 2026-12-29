@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CHIEF } from '../../shared/chief'
 import type { Look } from '../../shared/types'
 import { pulse, swarm, warm, WIDE, type Move } from './field'
 import { sky } from './night'
@@ -73,7 +74,7 @@ export function Launch({ work, onRetry, onBack, onDone }: { work: Work; onRetry:
   ][Math.min(part, 2)]!
   return <div className={leaving ? 'story launch leaving' : 'story launch'}><canvas ref={el} aria-hidden="true" /><div role="status">
     {work.failed !== null ? words('failed', 'That did not finish.', work.failed || 'Something stopped it. Nothing was lost.', <div className="launch-next"><button className="quiet" onClick={onBack}>Go back</button><button className="primary big" autoFocus onClick={onRetry}>Try again</button></div>)
-      : at === 0 ? words('out', 'Six specialists set out.', 'They build your Knowledge Base, one part at a time.')
+      : at === 0 ? words('out', `Six specialists set out for ${CHIEF.name}.`, 'They build your Knowledge Base, one part at a time.')
         : at === 1 && part < 3 ? <>{words(part, says[0]!, says[1])}{built}</>
           : at === 1 && words('ready', 'Your Knowledge Base is ready.', work.importing ? 'Your history is being read now. You approve what is kept.' : 'Next, let\u2019s set up how you work with it.', <>{work.notes.map((x) => <p key={x} className="fine">{x}</p>)}<button className="primary big" autoFocus onClick={leave}>Set up my experience</button></>)}</div></div>
 }
@@ -96,7 +97,7 @@ export function Landing({ onDone }: { onDone: () => void }) {
 export function Arrive({ chief, spaces, name, company, onDone }: { chief: Look; spaces: { id: string; look: Look; name: string }[]; name: string; company: string; onDone: () => void }) {
   const [el, at] = useScene(arriving, [0.3, GO, OVER], OVER + 0.1, 0, (t) => 1 - ease((t - GO - 0.6) / 1.5)), [view, setView] = useState({ w: innerWidth, h: innerHeight }), done = useRef(false), [here, setHere] = useState(false)
   useEffect(() => { const on = () => setView({ w: innerWidth, h: innerHeight }); addEventListener('resize', on); const f = setTimeout(() => setHere(true), 400); return () => { removeEventListener('resize', on); clearTimeout(f) } }, [])
-  const title = `Welcome to ${own(company)} Knowledge Base.`, more = `Time to get to work${name ? `, ${name}` : ''}.`
+  const title = `Welcome to ${own(company)} Knowledge Base.`, more = `Let\u2019s win back your time${name ? `, ${name}` : ''}.`
   useEffect(() => { if (at < 2 || done.current) return; done.current = true; const f = setTimeout(() => { Object.assign(landing, { on: true, title, more }); onDone() }, calm() ? 2200 : 0); return () => clearTimeout(f) }, [at])
   const u = Math.min(view.h * 0.6, view.w * 0.36), cx = view.w / 2, cy = view.h * 0.4 - u * 0.03, home = at >= 1
   // Where the menu keeps them, so the app opens with everyone already in place
@@ -104,6 +105,6 @@ export function Arrive({ chief, spaces, name, company, onDone }: { chief: Look; 
   return <div className={home ? 'story launch arrive home' : 'story launch arrive'}><canvas ref={el} aria-hidden="true" />
     <div className="flying" style={{ ...chiefAt, scale: String(chiefAt.scale) }}><Seal look={chief} size={104} /></div>
     {spaces.map((w, i) => { const a = -Math.PI / 2 + (i + 0.5) / spaces.length * Math.PI * 2, r = u * 0.42; return <div key={w.id} className={here ? 'flying' : 'flying hidden'} style={{ left: home ? 43 : cx + Math.cos(a) * r * 1.25, top: home ? 161 + i * 54 : cy + Math.sin(a) * r, scale: home ? String(38 / 64) : '1', transitionDelay: `${home ? i * 0.06 : 0.1 + i * 0.12}s` }}><Seal look={w.look} size={64} /></div> })}
-    {at === 0 && words(0, spaces.length ? 'Shaped around you.' : 'Everything in its place.', spaces.length ? `${spaces.length === 1 ? 'One workspace' : `${['', '', 'Two', 'Three', 'Four', 'Five'][spaces.length] ?? spaces.length} workspaces`}, made for the way you work.` : undefined)}
+    {at === 0 && words(0, spaces.length ? 'Shaped around you.' : 'Everything in its place.', spaces.length ? `${spaces.length === 1 ? 'One workspace' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][spaces.length] ?? spaces.length} workspaces`}, made for the way you work.` : undefined)}
     {at >= 1 && words(1, title, more)}</div>
 }

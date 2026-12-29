@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
 import { CommandError, run, say, watch } from './exec'
 import { loadChief, loadWorkspaces } from './kb/repo'
+import { prepare } from './kb/refresh'
 import { companyName, type Owner } from './company'
+import { owns } from '../shared/path'
+import { starterFile } from './starters'
 
 /** The starter files travel inside the app, so a new company never depends on anyone else's repository. */
 const STARTER = resolve('resources/starter.tar.gz')
@@ -109,11 +112,11 @@ export class Setup {
       await run('git', ['pull', '--ff-only', '--quiet'], { cwd: folder, timeout: 120_000 })
       loadChief(folder)
     })
-    await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', [join(folder, 'docs/scripts/bootstrap.sh')], { cwd: folder, timeout: 240_000 }))
+    await this.step('checks', 'Turning on the safety checks', () => prepare(folder))
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
     const readme = await run('git', ['show', 'HEAD:README.md'], { cwd: folder }).catch(() => '')
-    this.update({ repo, folder, company: /^# (.+?)(?:: Knowledge Base)?$/m.exec(readme)?.[1] ?? repo.split('/')[1]! })
+    this.update({ repo, folder, company: /^# (.+?)(?::? Knowledge Base)?\s*$/m.exec(readme)?.[1] ?? repo.split('/')[1]! })
   }
 
   private async protection(repo: string) {
@@ -143,7 +146,8 @@ export class Setup {
     })
     await this.step('name', `Making it yours`, async () => {
       await git('switch', '-c', 'kb/setup/company')
-      await run('python3', ['docs/scripts/init_company.py', '--name', p.company, '--repo', repo, '--github', login, '--founder', p.founder, ...(p.second ? ['--second', p.second] : [])], { cwd: folder })
+      const first = starterFile(this.settings().path); if (first) writeFileSync(join(folder, first.path), first.text) // The script below puts the company's own names in it
+      await run('python3', ['docs/scripts/init_company.py', ...(owns(this.settings().path) ? ['--owner'] : []), '--name', p.company, '--repo', repo, '--github', login, '--founder', p.founder, ...(p.second ? ['--second', p.second] : [])], { cwd: folder })
     })
     await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', ['docs/scripts/bootstrap.sh'], { cwd: folder, timeout: 240_000 }))
     let guarded = true
@@ -184,7 +188,7 @@ export class Setup {
     if (isPublic && this.settings().guardFor === repo) { await this.protect(repo).then(() => run('gh', ['repo', 'edit', repo, '--enable-auto-merge'])).catch(() => {}); this.update({ guardFor: '' }) }
   }
   private async protect(repo: string) {
-    const { writeFileSync, rmSync } = await import('node:fs')
+    const { rmSync } = await import('node:fs')
     const file = join(kbHome(), `.protection-${process.pid}.json`)
     writeFileSync(file, JSON.stringify(RULES))
     try { await run('gh', ['api', '-X', 'PUT', `repos/${repo}/branches/main/protection`, '--input', file]) } finally { rmSync(file, { force: true }) }

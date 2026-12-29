@@ -25,7 +25,7 @@ const HOME = memo(() => {
 })
 
 /** Where the three desks sit, and where their work meets. */
-export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number } => (tall ? { desks: [[-0.7, -0.42], [0, 0.2], [0.7, -0.42]], r: 0.34, hub: [0, -1.02], core: 0.19 } : { desks: [[-0.84, -0.1], [0, 0.13], [0.84, -0.1]], r: 0.175, hub: [0, -0.44], core: 0.11 })
+export const MERGE = (tall: boolean): { desks: [number, number][]; r: number; hub: [number, number]; core: number; /** How far below its desk the middle of each cocoon is. */ mid: number[] } => (tall ? { desks: [[-0.7, -0.42], [0, 0.52], [0.7, -0.42]], r: 0.34, hub: [0, -1.02], core: 0.19, mid: [-0.03, 0.05, -0.03] } : { desks: [[-0.84, -0.1], [0, 0.13], [0.84, -0.1]], r: 0.175, hub: [0, -0.44], core: 0.11, mid: [-0.03, 0.068, -0.03] })
 /** A point on the line from one desk (0) to the middle (1). */
 export function joins(tall: boolean, k: number, f: number): readonly [number, number] {
   const { desks, r, hub, core } = MERGE(tall), [x, y] = desks[k]!, dx = hub[0] - x, dy = hub[1] - y, d = Math.hypot(dx, dy), v = (r * 1.2 + (d - r * 1.2 - core * 1.6) * f) / d, bow = Math.sin(v * Math.PI) * d * 0.16 * (k === 1 ? 0 : k ? -1 : 1)
@@ -56,8 +56,9 @@ export const VALLEY = [
   terrain([{ x: -1.12, y: -0.36, h: 0.95, r: 0.36 }, { x: -0.86, y: 0.3, h: 0.62, r: 0.27 }, { x: -1.6, y: 0.2, h: 0.7, r: 0.32 }, { x: 1.06, y: -0.3, h: 0.8, r: 0.31 }, { x: 0.94, y: 0.27, h: 0.72, r: 0.28 }, { x: 1.62, y: 0.02, h: 0.9, r: 0.36 }], 0.8, [-2.4, -0.9, 2.4, 0.62], [[0, -0.14, 0.58, 0.5]]),
   terrain([{ x: -0.62, y: -1.12, h: 0.9, r: 0.38 }, { x: 0.56, y: -1.2, h: 0.7, r: 0.34 }, { x: 0.05, y: 0.86, h: 0.62, r: 0.3 }, { x: -0.78, y: 0.92, h: 0.8, r: 0.32 }, { x: 0.82, y: 0.84, h: 0.75, r: 0.32 }], 0.8, [-1.5, -1.9, 1.5, 1.24], [[0, -0.12, 1.1, 0.7]])
 ] as const
-/** One landscape with a rise for each desk, and one in the middle where their work meets. */
-export const DESKLAND = [false, true].map((tall) => { const { desks, r, hub, core } = MERGE(tall); return terrain([...desks.map(([x, y], k): Peak => ({ x, y, h: 0.92 - k * 0.05, r: r * 1.75 })), { x: hub[0], y: hub[1], h: 0.8, r: core * 2.5 }], 0.7, tall ? [-1.5, -1.9, 1.5, 1.2] : [-2.4, -0.95, 2.4, 0.6], [...desks.map(([x, y]): Clear => [x, y, r * 0.98, r * 0.98]), [hub[0], hub[1], core * 1.25, core * 1.25]]) })
+/** One landscape with a cocoon around each desk, and one in the middle where their work meets. Neighbours pull a rise to one side, so each is set off by a little, measured, until its rings close evenly around what is inside. */
+const NUDGE = [[[-0.005, -0.03], [0.009, 0.08], [0.033, -0.037]], [[-0.061, -0.032], [-0.021, 0.092], [0.012, -0.021]]] as const
+export const DESKLAND = [false, true].map((tall) => { const { desks, hub, core, mid } = MERGE(tall); return terrain([...desks.map(([x, y], k): Peak => ({ x: x + NUDGE[tall ? 1 : 0]![k]![0], y: y + NUDGE[tall ? 1 : 0]![k]![1], h: 0.92, r: tall ? (k === 1 ? 0.5 : 0.44) : 0.33 })), { x: hub[0], y: hub[1], h: 0.8, r: core * 2.5 }], 0.45, tall ? [-1.5, -1.9, 1.5, 1.2] : [-2.4, -0.95, 2.4, 0.6], [...desks.map(([x, y], k): Clear => [x, y + mid[k]!, k === 1 ? (tall ? 0.5 : 0.34) : tall ? 0.42 : 0.3, k === 1 ? (tall ? 0.36 : 0.22) : tall ? 0.4 : 0.29]), [hub[0], hub[1], core * 1.25, core * 1.25]]) })
 
 /** The finished figure, after a real plate: four rings, a diamond that opens toward the edges, a small mark in the middle, and nothing else. Each run is one line of sand. */
 const SIZE = 0.78, KNOT = 0.72 - 0.265 * Math.SQRT1_2, ARM = [[0.215, -1.04], [0.185, -0.85], [0.115, -0.68], [0.095, -0.565], [0.155, -0.44], [0.292, -0.292], [0.44, -0.155], [0.565, -0.095], [0.68, -0.115], [0.85, -0.185], [1.04, -0.215]]
@@ -100,7 +101,27 @@ export type Shape = 'flow' | 'torn' | 'world' | 'figure' | 'forming' | 'logo' | 
 /** `quick` makes a pulse pass faster than usual. */
 export type Move = { at: number; to: Shape; quick?: number }
 /** `order` is how far a forming figure has come, from 0 to 1. */
-type View = { c: CanvasRenderingContext2D; u: number; tall: boolean; t: number; order?: number }
+type View = { c: CanvasRenderingContext2D; u: number; tall: boolean; t: number; order?: number; /** Seconds since the finished plate was sounded. */ rung?: number }
+/** How long one sounding lasts, from the first ring to the last grain at rest. */
+export const RINGS = 3.5
+const moved = { x: 0, y: 0, lit: 0 }
+/** The finished plate, sounded once. The wave leaves the middle, and wherever it passes the lines shiver, and come back to exactly where they lay. */
+export function sound(x: number, y: number, rung: number | undefined, loose = 1) {
+  moved.x = moved.y = moved.lit = 0; if (rung === undefined || rung <= 0 || rung >= RINGS) return moved
+  const d = Math.hypot(x, y), v = rung - d * 0.42; if (v <= 0) return moved
+  const e = ease(v / 0.24) * Math.exp(-1.7 * v) * (1 - ease((rung - RINGS + 0.7) / 0.7)), A = 3.5 * Math.PI, B = 1.5 * Math.PI, sa = Math.sin(A * x), ca = Math.cos(A * x), sb = Math.sin(B * x), cb = Math.cos(B * x), Sa = Math.sin(A * y), Ca = Math.cos(A * y), Sb = Math.sin(B * y), Cb = Math.cos(B * y)
+  // The same four-way symmetry as the figure itself, so what appears for a moment belongs to it
+  const f = ca * Cb + cb * Ca, gx = -A * sa * Cb - B * sb * Ca, gy = -B * ca * Sb - A * cb * Sa, pull = -0.085 * f * e * (0.72 + 0.28 * Math.cos(v * 15)) / (Math.hypot(gx, gy) * 0.16 + 0.6), push = 0.05 * e * Math.cos(v * 10) / (d + 0.12)
+  moved.x = (gx * 0.16 * pull + x * push) * loose; moved.y = (gy * 0.16 * pull + y * push) * loose; moved.lit = e; return moved
+}
+/** What the higher note calls up: for a moment more than half the sand leaves its place and gathers along the still lines of a finer figure. `k` is how far it has gone. */
+const finer = { x: 0, y: 0, k: 0 }
+function answer(x: number, y: number, i: number, rung: number) {
+  const v = rung - Math.hypot(x, y) * 0.42 - 0.12 * rand(i, 95), A = 3.5 * Math.PI, B = 1.5 * Math.PI, edge = (n: number) => Math.min(0.82, Math.max(-0.82, n)); finer.k = ease(v / 0.75) * (1 - ease((v - 1.35) / 1.5)); if (finer.k < 0.002) return finer
+  let X = edge(x + (rand(i, 96) - 0.5) * 0.62), Y = edge(y + (rand(i, 97) - 0.5) * 0.62)
+  for (let n = 0; n < 4; n++) { const ca = Math.cos(A * X), cb = Math.cos(B * X), Ca = Math.cos(A * Y), Cb = Math.cos(B * Y), f = ca * Cb + cb * Ca, gx = -A * Math.sin(A * X) * Cb - B * Math.sin(B * X) * Ca, gy = -B * ca * Math.sin(B * Y) - A * cb * Math.sin(A * Y), g = Math.hypot(gx, gy) + 0.6, step = Math.max(-0.07, Math.min(0.07, f / g)); X -= gx / g * step; Y -= gy / g * step }
+  const off = (rand(i, 98) + rand(i, 99) - 1) * 0.012; finer.x = X + off + 0.003 * Math.sin(rung * 34 + i); finer.y = Y - off + 0.003 * Math.cos(rung * 31 + i * 2); return finer
+}
 /** Grains differ a little in length, as sand does. Each is barely longer than it is wide. */
 const grain = (i: number) => 0.0014 + 0.0036 * rand(i, 12) ** 2
 const spot = { x: 0, y: 0, a: 0, l: 0 }
@@ -142,10 +163,12 @@ export function swarm(v: View, moves: Move[], alpha: number, place: (lon: number
   const { c, u, t } = v, now = Math.max(0, moves.filter((m) => t >= m.at).length - 1), to = moves[now]!, from = moves[now - 1], since = (t - to.at) * (to.quick ?? 1), high = HOME().high, cool = new Path2D(), pale = new Path2D(), hot = new Path2D(), white = new Path2D(), faint = new Path2D()
   const moving = from && since < 2.6
   for (let i = 0; i < COUNT; i++) {
-    find(to.to, i, v, since, place); let { x, y, a, l } = spot, k = 1
+    find(to.to, i, v, since, place); let { x, y, a, l } = spot, k = 1, called = false
     if (moving) { const X = x, Y = y, A = a, L = l; find(from.to, i, v, t - from.at, place); const d = Math.min(2.2, Math.hypot(spot.x, spot.y)); k = ease((since - d * 0.4 - rand(i, 7) * 0.22) / 1.25); const kick = Math.sin(k * Math.PI), bend = kick * 0.2 * (rand(i, 8) - 0.5); x = spot.x + (X - spot.x) * k - (Y - spot.y) * bend; y = spot.y + (Y - spot.y) * k + (X - spot.x) * bend; if (d > 0.01) { x += spot.x / d * kick * 0.05; y += spot.y / d * kick * 0.05 } a = between(spot.a, A, k); l = spot.l + (L - spot.l) * k + kick * 0.005 }
+    if (v.rung !== undefined && v.rung > 0 && v.rung < RINGS) { const z = BESIDE(v.tall), m = sound(x / z, (y + 0.03) / z, v.rung, 0.7 + 0.8 * rand(i, 91)); x += m.x * z; y += m.y * z; a += m.lit * 2 * (rand(i, 92) - 0.5); if (rand(i, 93) < 0.62) { const q = answer((x - m.x * z) / z, (y - m.y * z + 0.03) / z, i, v.rung); if (q.k > 0.002) { x += (q.x * z - x) * q.k; y += (q.y * z - 0.03 - y) * q.k; called = q.k > 0.12 && i % 5 < 2 } } }
+    if (v.rung !== undefined && v.rung > -1.2 && v.rung < 0.5) { const hum = 0.0065 * ease((v.rung + 1.2) / 1.2) * (1 - ease(v.rung / 0.5)); x += hum * Math.sin(v.rung * 64 + i * 2.4); y += hum * Math.cos(v.rung * 59 + i * 1.7) } // The note builds before it sounds
     if (hole) { const d = Math.hypot(x, y + 0.03); if (d < hole) { const z = (hole + d * 0.05) / (d + 1e-4); x *= z; y = (y + 0.03) * z - 0.03 } }
-    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = moving && k > 0.03 && k < 0.8 ? hot : to.to === 'logo' ? white : to.to === 'home' ? high[i] ? hot : cool  : to.to === 'merge' && rand(i, 61) > 0.86 ? hot : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to === 'flow' || to.to === 'figure' || to.to === 'forming') ? faint : i % 3 ? pale : cool
+    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, p = called || moving && k > 0.03 && k < 0.8 ? hot : to.to === 'logo' ? white : to.to === 'home' ? high[i] ? hot : cool  : to.to === 'merge' && rand(i, 61) > 0.86 ? hot : to.to === 'torn' ? i % 4 ? cool : pale : i % 6 === 0 && (to.to === 'flow' || to.to === 'figure' || to.to === 'forming') ? faint : i % 3 ? pale : cool
     p.moveTo(x - dx, y - dy); p.lineTo(x + dx, y + dy)
   }
   c.lineCap = 'round'; const fine = Math.max(1, u / 500) / u

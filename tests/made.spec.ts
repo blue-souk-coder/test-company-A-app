@@ -1,4 +1,5 @@
 import { _electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { CHIEF } from '../src/shared/chief'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BARS, BODY, LINE, MONEY, NEGATIVE, NUMBERS, SHARE, SHEETS, STACK, STEPS } from './paper'
@@ -41,7 +42,7 @@ test('the message bar empties when sent and holds still while it listens', () =>
     expect(still.send).toEqual(still.clip)
     for (const where of ['chief', 'workspace']) for (const how of ['Enter', 'button', 'after stopping']) {
       if (where === 'workspace') await mac.getByRole('button', { name: 'Finance workspace' }).click()
-      else if (how !== 'Enter') await mac.getByRole('button', { name: /^Chief of Staff/ }).first().click()
+      else if (how !== 'Enter') await mac.getByRole('button', { name: new RegExp(`^${CHIEF.name}`) }).first().click()
       await expect(box).toHaveValue(''); await talk.click(); await expect(box).toHaveValue(/^Please order more boxes before Friday and tell the/); expect(await place()).toEqual(still)
       if (how === 'button') { await expect(box).toHaveValue(/about it$/); await shot(`bar-listening-${where}`); expect(await place()).toEqual(still) }
       if (how === 'after stopping') await mac.getByRole('button', { name: 'Stop dictating' }).click()

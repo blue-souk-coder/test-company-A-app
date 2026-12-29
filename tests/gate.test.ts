@@ -119,7 +119,7 @@ describe('the save gate', () => {
     const p = await b.handle('saveWorkspace', { id, workspace: { ...rest, purpose: 'Run payroll calmly.' } }, 'mac') as { id: string; hash: string; rules: boolean; problems: string[] }
     expect(p).toMatchObject({ rules: true, problems: [] })
     const before = mainNow()
-    await expect(b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/both founders/)
+    await expect(b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/signs off/)
     expect(await b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: true }, 'mac')).toMatchObject({ status: 'needs-founders' })
     expect(mainNow()).toBe(before)
   })

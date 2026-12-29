@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { CHIEF } from '../../shared/chief'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { PageHit, PageView } from '../../shared/types'
@@ -44,7 +45,7 @@ export function warnings(meta: Record<string, unknown>, today = new Date().toISO
 
 export function readPage(root: string, given: string, reads: string[] | null): PageView & { raw: string } {
   const { full, rel } = safePath(root, given)
-  if (!inScope(rel, reads)) throw new Error('This workspace does not cover that folder. Suggest asking from the Chief of Staff instead')
+  if (!inScope(rel, reads)) throw new Error(`This workspace does not cover that folder. Suggest choosing ${CHIEF.name} in the side menu and asking there`)
   if (statSync(full).size > MAX) throw new Error('That file is too large to read here')
   const raw = readFileSync(full, 'utf8')
   const { meta, body } = split(raw)

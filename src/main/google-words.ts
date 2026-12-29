@@ -20,11 +20,11 @@ export function letter(text: string): string {
 /** One line for each message: when, who, what about, and how it begins. */
 export const line = (text: string) => { const m = JSON.parse(text) as Letter, h = heads(m.payload), day = new Date(h.date ?? ''); return [m.id, Number.isNaN(+day) ? h.date ?? '' : day.toISOString().slice(0, 10), h.from, `to ${(h.to ?? '').slice(0, 120)}`, h.subject || 'no subject', plain(m.snippet ?? '').slice(0, 160)].join(' | ') }
 
-type Event = { id: string; status?: string; summary?: string; start?: { dateTime?: string; date?: string }; attendees?: { email?: string; displayName?: string; resource?: boolean }[]; organizer?: { email?: string }; description?: string; recurringEventId?: string; attachments?: { title?: string; fileId?: string }[] }
+type Event = { id: string; status?: string; summary?: string; start?: { dateTime?: string; date?: string }; attendees?: { email?: string; displayName?: string; resource?: boolean; self?: boolean; responseStatus?: string }[]; organizer?: { email?: string }; description?: string; recurringEventId?: string; attachments?: { title?: string; fileId?: string }[] }
 export function events(text: string): string {
   try {
     const d = JSON.parse(text) as { items?: Event[]; nextPageToken?: string }; if (!d.items) return text
-    return `${d.items.filter((e) => e.status !== 'cancelled').map((e) => [(e.start?.dateTime ?? e.start?.date ?? '').slice(0, 16), e.summary ?? 'Busy', `with ${(e.attendees ?? []).filter((a) => !a.resource).slice(0, 12).map((a) => a.displayName || a.email).join(', ') || 'nobody else'}`, ...(e.recurringEventId ? [`repeats (${e.recurringEventId.slice(0, 40)})`] : []), ...(e.description ? [plain(e.description).replace(/\s+/g, ' ').slice(0, 200)] : []), ...(e.attachments ?? []).map((a) => `attached: ${a.title} (${a.fileId})`)].join(' | ')).join('\n') || 'No events in this period'}${d.nextPageToken ? `\nMore: ask again with pageToken=${d.nextPageToken}` : ''}`
+    return `${d.items.filter((e) => e.status !== 'cancelled').map((e) => [(e.start?.dateTime ?? e.start?.date ?? '').slice(0, 16), e.summary ?? 'Busy', `with ${(e.attendees ?? []).filter((a) => !a.resource).slice(0, 12).map((a) => a.displayName || a.email).join(', ') || 'nobody else'}`, ...(e.attendees?.some((a) => a.self && a.responseStatus === 'declined') ? ['you declined this'] : []), ...(e.recurringEventId ? [`repeats (${e.recurringEventId.slice(0, 40)})`] : []), ...(e.description ? [plain(e.description).replace(/\s+/g, ' ').slice(0, 200)] : []), ...(e.attachments ?? []).map((a) => `attached: ${a.title} (${a.fileId})`)].join(' | ')).join('\n') || 'No events in this period'}${d.nextPageToken ? `\nMore: ask again with pageToken=${d.nextPageToken}` : ''}`
   } catch { return text }
 }
 

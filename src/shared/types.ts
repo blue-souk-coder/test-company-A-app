@@ -1,3 +1,4 @@
+import type { Path } from './path'
 import type { SignName } from './signs'
 import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
@@ -57,6 +58,11 @@ export type ChatView = { id: string; workspace: string | null; title: string; it
 export type Finished = { id: string; title: string; workspace: string | null; state: Deliverable['state']; draft?: string }
 export type ChatSummary = Pick<ChatView, 'id' | 'workspace' | 'title' | 'updatedAt'> & { homes: string[]; work: Finished[] }
 
+/** Something worth making from a file. `ask` is what the assistant is told when the person picks it. */
+export type Offer = { title: string; why: string; ask: string }
+/** A file someone added in setup or Settings, kept on this Mac until they start on it or let it go. */
+export type Book = { id: string; name: string; about: string; offers: Offer[]; /** The offer they chose, by its place in the list. */ picked: number | null }
+
 /** `google` is the older connection that held all of Google in one. */
 export const KINDS = [...GOOGLE_KINDS, 'mercury', 'google', 'supabase', 'github', 'api', 'mcp', ...(Object.keys(SIGN_IN) as SignInKind[])] as const
 export type ConnectionKind = (typeof KINDS)[number]
@@ -92,6 +98,9 @@ export const GRAINS = ['both', 'glass', 'sand'] as const, FORMS = ['round', 'peb
 export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]; tint: 'own' | (typeof HUED)[number] }
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
+/** The line drawings that can sit behind the app. The hills are the one it starts with. */
+export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'plate', 'mandala', 'ripples', 'symbol', 'strands', 'sparks', 'mountains', 'ocean', 'garden', 'sky', 'zion', 'yosemite', 'arches', 'canyon', 'cottage', 'deer', 'eagle', 'cardinal', 'none'] as const
+export type Backdrop = (typeof BACKDROPS)[number]
 /** A setup that was set aside when setup was run again. */
 export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: (Pick<Workspace, 'id' | 'name' | 'purpose'> & Look)[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }
 export type Settings = {
@@ -99,6 +108,8 @@ export type Settings = {
   name: string; initials: string; github: string; looks: Record<string, Look>; monthlyLimit: number; fallback: boolean; runHere: string[]; tourSeen: boolean
   /** What the person told us about their company and their own work. */
   about: { company: string; work: string }
+  /** Taking over a business, or keeping a far-apart team in step. */
+  path: Path
   /** Times of day, on this Mac's clock. */
   /** The repository a person chose to let anyone read. Any other public one is not saved to. */
   publicFor: string
@@ -111,7 +122,7 @@ export type Settings = {
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
   bubbles: Bubbles; orbs: Orbs; /** Whose Claude account pays for this person's use. */
-  keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]
+  keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]; backdrop: Backdrop
   /** The last message read in each team chat. */
   chatsRead: Record<string, number>
   /** Work that starts by itself, and the last day it ran. */
@@ -124,6 +135,8 @@ export type AppState = {
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
   /** The company's past, being brought in or ready to look over. */
   past: PastView | null
+  /** Files waiting to be worked on. */
+  books: Book[]
   connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
   /** Setups that were set aside, on this Mac. */
   earlier: number
@@ -152,7 +165,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>
@@ -160,7 +173,7 @@ export type Api = {
   commitBuild(p: { chat: string | null; sources: string[]; publicOk: boolean }): Promise<CommitView>
   /** Drafts commits from everything new in one chat, once its answer is finished. Each draft still waits for a person's approval. */
   commitSession(p: { chat: string }): Promise<void>
-  suggest(p: { company: string; work: string }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
+  suggest(p: { company: string; work: string; /** Adding to workspaces that are already there, so only what was asked for. */ adding?: boolean }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
   /** Starts or stops listening. What is heard arrives as `heard` events. Resolves once the microphone is on. */
   dictate(p: { on: boolean }): Promise<void>
@@ -181,7 +194,12 @@ export type Api = {
   chatOpen(p: { id: string }): Promise<ChatView>
   chatSend(p: { id: string | null; workspace: string | null; text: string; files?: string[] }): Promise<ChatView>
   /** Reads a file's words so it can go with the next message. */
-  attach(p: { name: string; data: string }): Promise<{ id: string; name: string }>
+  attach(p: { name: string; data: string }): Promise<{ id: string; name: string; about: string; offers: Offer[] }>
+  bookAdd(p: { name: string; data: string }): Promise<Book>
+  bookPick(p: { id: string; offer: number | null }): Promise<void>
+  /** Begins the chosen work in a chat of its own. */
+  bookStart(p: { id: string; offer: number }): Promise<ChatView>
+  bookRemove(p: { id: string }): Promise<void>
   routine(p: { id: 'meetings' | 'sweep'; on: boolean; now?: boolean }): Promise<ChatView | null>
   chatStop(p: { id: string }): Promise<void>
   /** Opens a file made in a chat, in whichever app the Mac uses for it. */

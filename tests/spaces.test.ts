@@ -68,7 +68,7 @@ it('shares one only through approval, then shows it once', async () => {
   const { id: _i, mine: _m, ...own } = (await state()).workspaces.find((x) => x.mine)!
   const p = await b.handle('saveWorkspace', { id: null, workspace: own }, 'mac') as Proposal
   expect(p).toMatchObject({ rules: true, problems: [] })
-  await expect(b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/both founders/)
+  await expect(b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac')).rejects.toThrow(/signs off/)
   await b.handle('removeMine', { id: 'my-runway' }, 'mac'); expect((await state()).workspaces.some((x) => x.mine)).toBe(false)
 })
 it('writes and reads its lists', () => {

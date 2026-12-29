@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppState, ChatView, CommitView, WorkSource } from '../../shared/types'
 import { Draft } from './Chat'
+import { alone, others as company } from '../../shared/path'
 import { Icon } from './Icon'
 import { Sheet } from './Panels'
 import { lookFor, Seal } from './Seal'
@@ -24,7 +25,7 @@ const time = (at: string | null) => (at ? new Date(at).toLocaleTimeString(undefi
 
 /** Both directions in one place: what everyone else saved comes down, and this person's work goes up once they approve it. */
 export function Commit() {
-  const { s, api, act, chat, open, setChat } = useStore(), here = chat?.id ?? null
+  const { s, api, act, chat, open, setChat } = useStore(), solo = alone(s.settings.path), here = chat?.id ?? null
   const [view, setView] = useState<CommitView | null>(null), [checking, setChecking] = useState(true), [off, setOff] = useState<string[]>(['private']), [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [live, setLive] = useState<ChatView | null>(null)
   const check = useCallback(async () => { setChecking(true); const v = await act(() => api.commitCheck({ chat: here })); if (v) { setView((was) => ({ ...v, arrived: v.arrived.length ? v.arrived : was?.arrived ?? [] })); setLive(null) } setChecking(false) }, [api, act, here])
   useEffect(() => { void check() }, [check])
@@ -44,11 +45,11 @@ export function Commit() {
     if (good) { setSent({ n: good, of: list.length, done: true }); await new Promise((r) => setTimeout(r, 2300)) }
     setLeft(list.length - good); setSent(null)
   })() }
-  if (sent_) return <Sheet wide title="Commit"><Sounding done={sent_.done} doing={`${sent_.n} of ${sent_.of}, on the way to your Knowledge Base`} title={`${plural(sent_.n, 'commit')} sent. Everyone has ${sent_.n === 1 ? 'it' : 'them'} once GitHub finishes its checks.`} /></Sheet>
-  if (all) return <Sheet wide title="Commit" foot={<><button className="quiet" onClick={() => setAll(null)}>Go back</button><button className="primary go" onClick={commitAll}>Yes, commit {all.length === 1 ? 'it' : `all ${all.length}`}</button></>}><h1 className="review-title">Commit {all.length === 1 ? 'this' : `all ${all.length}`}?</h1><p className="lead">This approves {all.length === 1 ? 'it' : 'every one of them'}, whether you have opened {all.length === 1 ? 'it' : 'them'} or not. {s.isPublic ? 'Anyone on the internet can read this Knowledge Base.' : 'Your whole team will see it.'}</p><ul className="all-of">{all.map((p) => <li key={p.id}><strong>{p.title}</strong><small>{p.summary}</small></li>)}</ul></Sheet>
+  if (sent_) return <Sheet wide title="Commit"><Sounding done={sent_.done} doing={`${sent_.n} of ${sent_.of}, on the way to your Knowledge Base`} title={`${plural(sent_.n, 'commit')} sent. ${solo ? (sent_.n === 1 ? 'It is saved' : 'They are saved') : `Everyone has ${sent_.n === 1 ? 'it' : 'them'}`} once GitHub finishes its checks.`} /></Sheet>
+  if (all) return <Sheet wide title="Commit" foot={<><button className="quiet" onClick={() => setAll(null)}>Go back</button><button className="primary go" onClick={commitAll}>Yes, commit {all.length === 1 ? 'it' : `all ${all.length}`}</button></>}><h1 className="review-title">Commit {all.length === 1 ? 'this' : `all ${all.length}`}?</h1><p className="lead">This approves {all.length === 1 ? 'it' : 'every one of them'}, whether you have opened {all.length === 1 ? 'it' : 'them'} or not. {s.isPublic ? 'Anyone on the internet can read this Knowledge Base.' : solo ? 'It goes into your Knowledge Base.' : 'Your whole team will see it.'}</p><ul className="all-of">{all.map((p) => <li key={p.id}><strong>{p.title}</strong><small>{p.summary}</small></li>)}</ul></Sheet>
   return <Sheet wide title="Commit" foot={!working && !!found.length ? <button className="primary" disabled={!chosen.length || busy || checking || !s.hasKey || (others && !ok)} onClick={build}>{busy ? 'Starting' : 'Build commits'}</button> : undefined}>
     <section className="way"><span className="way-mark"><Icon name="down" size={18} /></span><div className="grow"><h3>Get the latest</h3>
-      <p role="status">{checking ? 'Checking with GitHub now' : view?.sync.ok ? `You have everything your team has saved. Checked at ${time(view.sync.at).replace(' ', '\u00a0')}.` : 'GitHub could not be reached, so you may be missing something.'}</p>
+      <p role="status">{checking ? 'Checking with GitHub now' : view?.sync.ok ? `You have everything ${solo ? 'that is saved' : `${company(s.settings.path)} has saved`}. Checked at ${time(view.sync.at).replace(' ', '\u00a0')}.` : 'GitHub could not be reached, so you may be missing something.'}</p>
       {!!view?.arrived.length && <ul className="arrived">{view.arrived.map((a, i) => <li key={i}><strong>{a.title}</strong><small>{a.by}</small></li>)}</ul>}</div><button className="secondary" disabled={checking} onClick={() => void check()}>{checking ? 'Checking' : 'Get the latest'}</button></section>
     <section className="way"><span className="way-mark up"><Icon name="down" size={18} /></span><div className="grow"><h3>Share your work</h3>
       {!!left && <div className="notice">{plural(left, 'commit')} did not go through. Open {left === 1 ? 'it' : 'each one'} to see why.</div>}
