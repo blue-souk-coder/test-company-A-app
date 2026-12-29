@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { STONES, SYMBOLS, type Workspace } from '../../shared/types'
 import { run } from '../exec'
@@ -60,15 +60,4 @@ export async function latest(root: string): Promise<{ remote: string; head: stri
   const sha = remote.split(/\s/)[0] ?? ''
   if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error('GitHub did not answer')
   return { remote: sha, head: head.trim() }
-}
-
-/** Next to the company's folder and never inside it, where its checker would read Python's own notes as if they were company files. */
-export const pythonBeside = (root: string) => join(dirname(root), '.checker')
-
-export const CHECKER = 'docs/scripts/validate_frontmatter.py'
-/** Runs the checker saved on main over another folder. Some take the folder as an argument. One that only looks beside itself is told it is in that folder. */
-export async function checkFolder(root: string, dir: string): Promise<void> {
-  const file = join(root, CHECKER); if (!existsSync(file)) return
-  const python = [join(root, '.venv/bin/python'), join(pythonBeside(root), 'bin/python')].find(existsSync) ?? 'python3', takes = /\bargv\b|argparse/.test(readFileSync(file, 'utf8'))
-  await run(python, takes ? [file, dir] : ['-c', 'import sys; code, at = sys.argv[1:3]; sys.argv = [at]; exec(compile(open(code, encoding="utf-8").read(), at, "exec"), {"__name__": "__main__", "__file__": at})', file, join(dir, CHECKER)])
 }

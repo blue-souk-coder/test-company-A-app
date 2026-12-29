@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -7,8 +7,9 @@ import { join, resolve } from 'node:path'
 
 // The files every new company starts from, with only invented content in them. Tests never read a real Knowledge Base.
 const STARTER = join(import.meta.dirname, '../resources/starter.tar.gz')
-// The checks are written in Python. Their two libraries come from here when it exists, and from the computer's own Python when it does not
-const PYTHON = resolve(process.env.KB_VENV ?? join(import.meta.dirname, '../../test-company-A-KB/.venv'))
+// Only for asking the original checker the same questions as ours. The app itself never uses it
+const VENV = resolve(process.env.KB_VENV ?? join(import.meta.dirname, '../../test-company-A-KB/.venv'))
+export const PYTHON = ['bin/python', 'Scripts/python.exe'].map((p) => join(VENV, p)).find((p) => existsSync(p))
 export const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
 /** Stands in for the GitHub command. "Merging" squashes the branch into main, as GitHub would. */
@@ -98,12 +99,11 @@ export function makeWorld({ shared = true } = {}) {
   const clone = (name = 'test-company-A-KB') => {
     const to = join(home, name)
     git(dir, 'clone', '--quiet', origin, to)
-    if (existsSync(PYTHON)) symlinkSync(PYTHON, join(to, '.venv'))
     git(to, 'config', 'core.hooksPath', '.githooks')
     return to
   }
   /** Someone else saves a page, straight to the shared copy. */
-  const colleague = (path: string, content: string, title: string) => { const at = join(dir, 'colleague'); rmSync(at, { recursive: true, force: true }); git(dir, 'clone', '--quiet', origin, at); mkdirSync(join(at, path, '..'), { recursive: true }); writeFileSync(join(at, path), content); git(at, 'add', '-A'); git(at, '-c', 'user.name=Sam Reed', '-c', 'user.email=s@example.invalid', 'commit', '--quiet', '--no-verify', '-m', title); git(at, 'push', '--quiet', 'origin', 'HEAD:main') }
+  const colleague = (path: string | Record<string, string>, content: string, title = '') => { const at = join(dir, 'colleague'), files = typeof path === 'string' ? { [path]: content } : path; rmSync(at, { recursive: true, force: true }); git(dir, 'clone', '--quiet', origin, at); for (const [f, text] of Object.entries(files)) { mkdirSync(join(at, f, '..'), { recursive: true }); writeFileSync(join(at, f), text, { mode: text.startsWith('#!') ? 0o755 : 0o644 }) } git(at, 'add', '-A'); git(at, '-c', 'user.name=Sam Reed', '-c', 'user.email=s@example.invalid', 'commit', '--quiet', '--no-verify', '-m', title || content); git(at, 'push', '--quiet', 'origin', 'HEAD:main') }
   /** Puts a repository somebody made without the app in place of the template, on a branch of any name. */
   const instead = (files: Record<string, string | Buffer>, branch = 'main') => {
     const at = join(dir, 'instead'); mkdirSync(at); git(at, 'init', '--quiet', '-b', branch); for (const r of git(origin, 'for-each-ref', '--format=%(refname)').split('\n').filter(Boolean)) git(origin, 'update-ref', '-d', r)

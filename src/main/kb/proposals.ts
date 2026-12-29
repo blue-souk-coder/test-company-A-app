@@ -1,16 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { CHIEF } from '../../shared/chief'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { Proposal } from '../../shared/types'
-import { CommandError, run } from '../exec'
+import { run } from '../exec'
 import { JsonFile } from '../store'
 import { split, titleOf } from './pages'
 import { inScope, isRules, writablePath } from './paths'
-import { checkFolder, exclusive, trunk } from './repo'
+import { checkFolder } from './checks'
+import { exclusive, trunk } from './repo'
+import { style } from './style'
 
-export const LINT = 'markdownlint-cli2@0.18.1'
 export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string; /** When it reached GitHub. */ sentAt?: string; }
 export const ProposeInput = z.object({
   title: z.string().trim().min(3).max(120), summary: z.string().trim().min(3).max(1200),
@@ -20,13 +21,6 @@ export const ProposeInput = z.object({
 
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,})/
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'change'
-
-/** What a checker says is wrong. Its warnings, its tally and its good news are not problems, and never hold anything up. */
-export function faults(output: string): string[] {
-  const said = output.split('\n').map((l) => l.trim()).filter(Boolean)
-  const wrong = said.filter((l) => !/^\W*(warn(ing)?|ok|info|note|pass(ed)?)\b/i.test(l) && !/^\d+ (error|problem|warning|file)/i.test(l)).map((l) => l.replace(/^(fail(ed)?|error)\b[:\s]+/i, ''))
-  return wrong.length ? wrong : ['The checker in this Knowledge Base stopped before it finished']
-}
 
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
 export class Proposals {
@@ -103,26 +97,22 @@ export class Proposals {
     return { diff, files, rules: files.some((f) => isRules(f.path)), hash: createHash('sha256').update(diff).digest('hex') }
   }
 
-  /** Runs the checker that is already on main, never one from the draft. */
+  /** Holds a draft to the rules, with the app's own checks. The files are only read. */
   private async check(p: Stored, paths: string[], diff: string): Promise<string[]> {
-    const root = this.root()
-    const out: string[] = []
-    const lines = (e: unknown): string[] => (e instanceof CommandError ? e.output : String(e)).split('\n').map((l) => l.trim()).filter(Boolean)
-    const pages = paths.filter((f) => f.endsWith('.md') && existsSync(join(p.dir, f)))
+    const root = this.root(), out: string[] = [], pages = paths.filter((f) => f.endsWith('.md') && existsSync(join(p.dir, f))), about = (l: string) => paths.some((f) => l.includes(f))
     await Promise.all([
-      checkFolder(root, p.dir).catch(async (e) => {
-        const found = e instanceof CommandError ? faults(e.output) : lines(e), about = (l: string) => paths.some((f) => l.includes(f))
+      (async () => {
+        const found = await checkFolder(root, p.dir)
         // What was already wrong before this draft is not this draft's to fix
-        const before = found.every(about) ? [] : await checkFolder(root, root).then(() => [], (x) => (x instanceof CommandError ? faults(x.output) : []))
-        out.push(...found.filter((l) => about(l) || !before.includes(l)))
-      }),
-      run('npx', ['--yes', LINT, ...this.style(p.dir), ...pages.map((f) => `:${f}`)], { cwd: p.dir, timeout: 90_000 }).catch((e) => out.push(...lines(e).filter((l) => /MD\d{3}/.test(l) || !(e instanceof CommandError)).slice(0, 12), ...(lines(e).some((l) => /MD\d{3}/.test(l)) ? [] : ['The formatting check could not run'])))
+        const before = found.every(about) ? [] : await checkFolder(root, root); out.push(...found.filter((l) => about(l) || !before.includes(l)))
+      })().catch((e) => { console.error(e); out.push('The files could not be checked') }),
+      style(p.dir, this.dataDir, pages).then((l) => { out.push(...l.slice(0, 12)) }, (e) => { console.error(e); out.push('The formatting check could not run') })
     ])
     for (const f of pages) {
       const mine = diff.split(/^diff --git /m).find((d) => d.includes(` b/${f}\n`)) ?? ''
       if (/^\+(?!\+\+).*\u2014/m.test(mine)) out.push(`${f}: replace the em-dashes`)
     }
-    if (pages.some((f) => SECRET.test(readFileSync(join(p.dir, f), 'utf8')))) out.push('This looks like it contains a password or key. Remove it')
+    if (pages.some((f) => SECRET.test(readFileSync(join(p.dir, f), 'utf8'))) || diff.split('\n').some((l) => l.startsWith('+') && SECRET.test(l))) out.push('This looks like it contains a password or key. Remove it')
     return [...new Set(out)]
   }
 
@@ -142,17 +132,11 @@ export class Proposals {
     })
   }
 
-  /** A repository that never chose formatting rules is held to the plain ones every new Knowledge Base starts with, and not to line lengths nobody asked for. */
-  private style(dir: string): string[] {
-    if (readdirSync(dir).some((f) => /^\.markdownlint(-cli2)?\.(jsonc?|ya?ml|[cm]js)$/.test(f))) return []
-    const at = join(this.dataDir, '.markdownlint-cli2.jsonc'); writeFileSync(at, JSON.stringify({ config: { MD013: false, MD025: { front_matter_title: '' }, MD041: { front_matter_title: '' }, MD024: { siblings_only: true }, MD060: false } }))
-    return ['--config', at]
-  }
   /** Puts plain formatting right by itself: blank lines, spacing, list marks. Words are never touched. */
   async neaten(id: string): Promise<Stored> {
     const p = this.get(id)
     return exclusive(async () => {
-      await run('npx', ['--yes', LINT, ...this.style(p.dir), '--fix', ...p.files.filter((f) => existsSync(join(p.dir, f.path))).map((f) => `:${f.path}`)], { cwd: p.dir, timeout: 90_000 }).catch(() => {})
+      await style(p.dir, this.dataDir, p.files.filter((f) => f.path.endsWith('.md') && existsSync(join(p.dir, f.path))).map((f) => f.path), true).catch(() => {})
       const snap = await this.snapshot(p); this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
     })
   }

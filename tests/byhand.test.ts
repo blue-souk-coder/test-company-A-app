@@ -49,9 +49,9 @@ it('opens a Knowledge Base that was made without the app, and changes nothing in
   writeFileSync(join(folder, 'operations/vans.md'), 'half finished'); w.colleague('operations/keys.md', PAGE('keys', 'Keys', 'On the hook.'), 'Keys')
   expect((await syncNow(folder)).behind).toBe(1); expect(readFileSync(join(folder, 'operations/vans.md'), 'utf8')).toBe('half finished'); git(folder, 'checkout', '--quiet', 'operations/vans.md')
 
-  // The checker looks at the draft, not at the copy beside it.
+  // Its own checker is never run here. What any checker would say is said, about the draft and not the copy beside it.
   const drafts = new Proposals(w.data, () => folder, () => 'AS', () => {}), ask = (content: string) => drafts.draft({ title: 'Add hours', summary: 'Opening hours.', files: [{ path: 'operations/hours.md', content }] }, null, null)
-  expect((await ask('# Hours\n\nNine to five.\n')).problems.join()).toContain('operations/hours.md: missing settings')
+  expect((await ask('# Hours\n\nNine to five.\n')).problems.join()).toContain('operations/hours.md: no frontmatter')
   expect((await ask(PAGE('hours', 'Hours', 'Nine to five.'))).problems).toEqual([])
 }, 180_000)
 

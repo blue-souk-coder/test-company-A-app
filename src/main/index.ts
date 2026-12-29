@@ -4,14 +4,15 @@ import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AppEvent, Method } from '../shared/types'
 import { Backend } from './backend'
-import { say } from './exec'
+import { equip, say } from './exec'
 import { Listener } from './listen'
 import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 import { studio } from './studio'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD']) delete process.env[k]
+equip(app.isPackaged ? join(process.resourcesPath, 'tools') : join(import.meta.dirname, `../../native/tools/${process.platform === 'darwin' ? 'mac' : 'win'}-${process.arch}`))
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one

@@ -5,7 +5,6 @@ import { zipSync, strToU8 } from 'fflate'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
 import { FOUNDATION } from '../src/main/kb/foundation'
-import { faults } from '../src/main/kb/proposals'
 import type { AppEvent, AppState, Connection, PageHit, PageView, Proposal, RepoCheck, StepLine } from '../src/shared/types'
 import { fakeClaude, git, makeWorld, type Block, type Script } from './world'
 
@@ -138,8 +137,3 @@ it('says what holds a draft up, without the noise, and puts it right at one pres
   script = crew; answers = true; const fixed = await call<Proposal>('mend', { id: p.id }); expect(fixed.problems).toEqual([]); expect(fixed.hash).not.toBe(p.hash); expect(git(w.origin, 'rev-parse', 'main')).toBe(before)
   await expect(call('approve', { id: p.id, hash: p.hash, rulesConfirmed: false })).rejects.toThrow(); await call('approve', { id: p.id, hash: fixed.hash, rulesConfirmed: false }); await follow(); expect(git(w.origin, 'rev-parse', 'main')).not.toBe(before)
 }, 180_000)
-
-it('tells what is wrong from what is only worth knowing', () => {
-  expect(faults("WARN a.md: old\nFAIL b.md: 'x' is a required property\n\u2713 ok\n18 error(s), 22 warning(s)\nerror: c.md: bad\nOK d.md")).toEqual(["b.md: 'x' is a required property", 'c.md: bad'])
-  expect(faults('WARN a.md: old')).toEqual(['The checker in this Knowledge Base stopped before it finished'])
-})

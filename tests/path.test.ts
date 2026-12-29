@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
@@ -8,7 +8,7 @@ import { Setup } from '../src/main/setup'
 import { designer, plain, SYSTEM, toDrafts } from '../src/main/suggest'
 import { CREWS, firstAsks, manner, others, SEATS, situation, UNASKED, type Path } from '../src/shared/path'
 import type { AppState, EarlierSetup, Settings, StepLine, Workspace } from '../src/shared/types'
-import { fakeClaude, git, makeWorld } from './world'
+import { fakeClaude, git, makeWorld, PYTHON } from './world'
 
 let w: ReturnType<typeof makeWorld>, claude: Awaited<ReturnType<typeof fakeClaude>> | undefined, b: Backend | undefined
 beforeEach(() => { w = makeWorld() }); afterEach(() => { b?.stop(); claude?.close(); claude = b = undefined; w.done() })
@@ -66,8 +66,8 @@ it.each([['owner', 'operations/handover-checklist.md', owner('alone')], ['team',
   const lines = new Map<string, StepLine>(), settings = { github: '', path } as Settings, s = new Setup((e) => { if (e.type === 'step') lines.set(e.line.id, e.line) }, () => settings, (p) => void Object.assign(settings, p))
   await s.create({ company: 'Birch Heating', repoName: 'birch-kb', founder: 'Mina Cole', isPublic: false }); expect([...lines.values()].every((l) => l.state === 'done')).toBe(true)
   const root = join(w.home, 'birch-kb'), text = readFileSync(join(root, file), 'utf8'), rules = readFileSync(join(root, 'AGENTS.md'), 'utf8')
-  // The Knowledge Base's own checker and the linter ran on it when it was saved, and it is really in the shared copy
-  execFileSync(existsSync(join(root, '.venv/bin/python')) ? join(root, '.venv/bin/python') : 'python3', ['docs/scripts/validate_frontmatter.py'], { cwd: root, stdio: 'pipe' })
+  // The checker that runs on GitHub agrees with ours, and it is really in the shared copy
+  if (PYTHON) execFileSync(PYTHON, ['docs/scripts/validate_frontmatter.py'], { cwd: root, stdio: 'pipe' })
   expect(git(root, 'ls-files', file)).toBe(file); expect(git(root, 'log', '--format=%h', 'origin/main', '--', file)).not.toBe('')
   expect(text).toContain('owner: Mina Cole'); expect(text).not.toMatch(/tca-|Avery|Jordan|\u2014/); expect(text).toContain(kind === 'owner' ? 'Not found yet' : 'Not filled in yet')
   if (kind === 'owner') { expect(rules).toContain('The owner, Mina Cole, signs off'); expect(rules).not.toMatch(/founder/i); expect(text).toContain('Never write a password'); expect(text).toContain('An accountant and a lawyer') } else expect(rules).toContain('The founder, Mina Cole, signs off')

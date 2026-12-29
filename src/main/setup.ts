@@ -1,23 +1,19 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AppEvent, RepoCheck, Settings, StepLine, ToolCheck } from '../shared/types'
-import { CommandError, run, say, watch } from './exec'
+import type { AppEvent, RepoCheck, Settings, StepLine } from '../shared/types'
+import { CommandError, run, say } from './exec'
 import { lacks } from './kb/foundation'
 import { loadChief, loadWorkspaces, trunk } from './kb/repo'
-import { exact, prepare } from './kb/refresh'
+import { found, unpack } from './kb/found'
+import { exact } from './kb/refresh'
+import { checkFolder } from './kb/checks'
 import { companyName, type Owner } from './company'
 import { owns } from '../shared/path'
 import { starterFile } from './starters'
 
 /** The starter files travel inside the app, so a new company never depends on anyone else's repository. */
 const STARTER = resolve('resources/starter.tar.gz')
-/** Git on this Mac may hold an older sign-in that cannot open a private repository. In this one folder, it uses the sign-in the app uses. */
-export async function useSignIn(folder: string): Promise<void> {
-  const key = 'credential.https://github.com.helper', gh = (await run('/usr/bin/which', ['gh']).catch(() => '')).trim() || 'gh', want = `!'${gh}' auth git-credential`
-  if ((await run('git', ['config', '--local', '--get-all', key], { cwd: folder }).catch(() => '')) === `\n${want}\n`) return
-  await run('git', ['config', '--local', '--replace-all', key, ''], { cwd: folder }); await run('git', ['config', '--local', '--add', key, want], { cwd: folder })
-}
 const RULES = { required_status_checks: { strict: true, contexts: ['frontmatter', 'markdownlint', 'links'] }, enforce_admins: true,
   required_pull_request_reviews: { required_approving_review_count: 0 }, restrictions: null, allow_force_pushes: false, allow_deletions: false }
 export const kbHome = () => process.env.TCA_TEST_HOME ?? join(homedir(), 'kb')
@@ -29,23 +25,15 @@ export function parseRepo(link: string): string | null {
 }
 
 export class Setup {
-  constructor(private emit: (e: AppEvent) => void, private settings: () => Settings, private update: (p: Partial<Settings>) => void, private starter = STARTER) {}
+  constructor(private emit: (e: AppEvent) => void, private settings: () => Settings, private update: (p: Partial<Settings>) => void, private starter = STARTER, private begin?: (onCode: (code: string) => void) => Promise<void>) {}
   private line(id: string, label: string, state: StepLine['state'], detail?: string) { this.emit({ type: 'step', line: { id, label, state, detail } }) }
   private async step<T>(id: string, label: string, job: () => Promise<T>): Promise<T> {
     this.line(id, label, 'working')
     try { const r = await job(); this.line(id, label, 'done'); return r } catch (e) { this.line(id, label, 'failed', say(e)); throw e }
   }
 
-  async tools(): Promise<ToolCheck[]> {
-    const want = [['git', 'Git', 'Keeps the history of every file', ''], ['gh', 'GitHub helper', 'Connects this Mac to GitHub', 'https://cli.github.com'],
-      ['python3', 'Python', 'Checks each file before it is saved', 'https://www.python.org/downloads/macos/'], ['node', 'Node', 'Checks the formatting', 'https://nodejs.org/en/download']] as const
-    return Promise.all(want.map(async ([cmd, label, why, get]) => {
-      try { await run(cmd, ['--version'], { timeout: 15_000 }); return { id: cmd, label, ok: true, detail: why } }
-      catch { return { id: cmd, label, ok: false, detail: why, ...(get ? { get } : {}) } }
-    }))
-  }
-
-  async installGit(): Promise<void> { await run('xcode-select', ['--install']).catch((e: Error) => { if (!/already installed|requested/i.test(e.message)) throw e }) }
+  /** Whether the programs inside the app start. When they do not, the app itself is damaged. */
+  async whole(): Promise<boolean> { return Promise.all(['git', 'gh'].map((c) => run(c, ['--version'], { timeout: 30_000, plain: true }))).then(() => true, (e) => { say(e); return false }) }
 
   async who(): Promise<string | null> {
     try {
@@ -55,13 +43,7 @@ export class Setup {
     } catch { return null }
   }
   async signIn(): Promise<string> {
-    let sent = false, all = ''
-    await watch('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--scopes', 'repo,workflow'], (t) => {
-      all += t
-      const code = /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(all)?.[1]
-      if (code && !sent) { sent = true; this.emit({ type: 'code', code }) }
-    })
-    await run('gh', ['auth', 'setup-git'])
+    await this.begin?.((code) => this.emit({ type: 'code', code }))
     const login = await this.who()
     if (!login) throw new Error('GitHub did not confirm the sign-in. Try again.')
     return login
@@ -108,7 +90,6 @@ export class Setup {
     let files = 0
     await this.step('copy', 'Copying your Knowledge Base', async () => {
       if (!existsSync(folder)) await run('gh', ['repo', 'clone', repo, folder], { timeout: 900_000 })
-      await useSignIn(folder)
       await run('git', ['fetch', '--quiet', 'origin'], { cwd: folder, timeout: 300_000 }); await run('git', ['remote', 'set-head', 'origin', '--auto'], { cwd: folder, timeout: 60_000 }).catch(() => {})
       const main = await trunk(folder), branch = (await run('git', ['branch', '--show-current'], { cwd: folder })).trim()
       if (branch !== main) {
@@ -119,7 +100,7 @@ export class Setup {
       files = await exact(folder); loadChief(folder)
     })
     this.line('copy', `An exact copy of GitHub, ${files} file${files === 1 ? '' : 's'}`, 'done')
-    await this.step('checks', 'Turning on the safety checks', () => prepare(folder))
+    await this.step('checks', 'Turning on the safety checks', () => checkFolder(folder, folder)) // What is wrong already is shown where it matters, and never stands in the way of opening it
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')
     const readme = await run('git', ['show', 'HEAD:README.md'], { cwd: folder }).catch(() => '')
@@ -149,16 +130,16 @@ export class Setup {
     await this.step('repo', p.repo ? 'Opening it on GitHub' : 'Creating it on GitHub', async () => p.repo ? this.bare(p.repo) : run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
     const me = ['-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`]
     await this.step('folder', 'Creating your folder', async () => {
-      mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 }); await useSignIn(folder)
-      await git('symbolic-ref', 'HEAD', 'refs/heads/main'); await run('/usr/bin/tar', ['-xzf', this.starter, '-C', folder]); await git('add', '-A', '-f')
+      mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 })
+      await git('symbolic-ref', 'HEAD', 'refs/heads/main'); const programs = unpack(this.starter, folder); await git('add', '-A', '-f'); if (programs.length) await git('update-index', '--chmod=+x', ...programs) // Windows keeps no note of which files are programs
       await git(...me, 'commit', '--quiet', '--allow-empty', '-m', 'Starter files'); await git('push', '--quiet', '-u', 'origin', 'main')
     })
     await this.step('name', `Making it yours`, async () => {
       await git('switch', '-c', 'kb/setup/company')
-      const first = starterFile(this.settings().path); if (first) writeFileSync(join(folder, first.path), first.text) // The script below puts the company's own names in it
-      await run('python3', ['docs/scripts/init_company.py', ...(owns(this.settings().path) ? ['--owner'] : []), '--name', p.company, '--repo', repo, '--github', login, '--founder', p.founder, ...(p.second ? ['--second', p.second] : [])], { cwd: folder })
+      const first = starterFile(this.settings().path); if (first) writeFileSync(join(folder, first.path), first.text) // The next line puts the company's own names in it
+      await found(folder, { name: p.company, repo, github: login, founder: p.founder, second: p.second, owner: owns(this.settings().path) })
     })
-    await this.step('checks', 'Turning on the safety checks', () => run('/bin/bash', ['docs/scripts/bootstrap.sh'], { cwd: folder, timeout: 240_000 }))
+    await this.step('checks', 'Turning on the safety checks', async () => { const wrong = await checkFolder(folder, folder); if (wrong.length) { console.error(wrong.join('\n')); throw new Error('The starter files did not pass the checks. Nothing was sent.') } })
     let guarded = true
     await this.step('save', 'Saving the first version', async () => {
       await git('add', '-A')

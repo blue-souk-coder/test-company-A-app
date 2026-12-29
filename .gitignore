@@ -9,3 +9,6 @@ test-results/
 playwright-report/
 *.log
 native/bin/
+native/tools/
+native/downloads/
+native/licenses.txt

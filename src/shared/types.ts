@@ -155,7 +155,6 @@ export type AppState = {
 export type PageHit = { path: string; title: string; excerpt: string; status: string; line: number }
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
-export type ToolCheck = { id: string; label: string; ok: boolean; detail: string; /** Where to download it. Without one, the Mac installs it itself. */ get?: string }
 export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null; /** Nothing is in it yet, so it gets the starter files. */ empty?: boolean; /** The first files and helpers it does not have yet. */ lacks?: string[] }
 /** Work that is not in the Knowledge Base yet, grouped by where it was done. */
 export type WorkSource = { id: string; kind: 'session' | 'chief' | 'space' | 'team' | 'private'; name: string; count: number; chats: number }
@@ -264,9 +263,9 @@ export type Api = {
   /** Drafts the first files and helpers this Knowledge Base does not have, for a person to approve. */
   equip(): Promise<void>
   saveWorkspace(p: { id: string | null; workspace: Omit<Workspace, 'id'> }): Promise<Proposal>
-  tools(): Promise<ToolCheck[]>
+  /** Whether the programs inside the app are all there. */
+  whole(): Promise<boolean>
   /** Opens Apple's own installer for Git. */
-  installGit(): Promise<void>
   github(): Promise<{ login: string | null; company: string }>
   githubSignIn(): Promise<{ login: string }>
   checkRepo(p: { link: string }): Promise<RepoCheck>

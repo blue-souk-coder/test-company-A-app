@@ -36,7 +36,8 @@ import { run } from './exec'
 import { isDue } from './schedule'
 import type { Secrets } from './secrets'
 import { Earlier, type Kept } from './earlier'
-import { Setup, useSignIn } from './setup'
+import { Setup } from './setup'
+import { SignIn } from './account'
 import { JsonFile } from './store'
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
@@ -115,12 +116,13 @@ export class Backend {
     const changed = () => this.emit({ type: 'state' })
     this.proposals = new Proposals(o.dataDir, () => this.root(), () => this.settings.value.initials, changed, () => this.settings.value.repo)
     this.approvals = new Approvals(this.proposals, () => ({ name: this.settings.value.name || 'Someone', email: `${this.settings.value.github || 'app'}@users.noreply.github.com` }), () => void this.refresh(), { open: async () => { const was = this.isPublic, now = await this.open_(); if (now !== was) this.emit({ type: 'state' }); return now }, chosen: () => this.settings.value.publicFor === this.settings.value.repo })
-    const token = async () => (await run('gh', ['auth', 'token'])).trim()
+    const account = new SignIn({ vault: o.secrets, dir: o.dataDir, earlier: () => !!this.settings.value.folder || !!process.env.TCA_TEST_PATH })
+    const token = async () => { const t = await account.token(); if (!t) throw new Error('Sign in to GitHub first'); return t }
     this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web)
     this.team = new Team({ repo: () => (this.settings.value.setupDone ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: () => { let k = o.secrets.get('chat-key'); if (!k) { k = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'); o.secrets.set('chat-key', k) } return k }, seen: (c) => Math.max(this.settings.value.chatSeen, this.settings.value.chatsRead[c] ?? 0), setSeen: (c, n) => { this.settings.value.chatsRead = { ...this.settings.value.chatsRead, [c]: n }; this.settings.save() }, emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (a, b) => o.notify?.(a, b) })
     this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
     this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [situation(v.path), v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
-    this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter)
+    this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter, (onCode) => account.begin(onCode))
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
   private emit(e: AppEvent) { this.o.emit(e); this.phone?.broadcast(e) }
@@ -139,7 +141,7 @@ export class Backend {
 
   async start() {
     if (this.devices.value.on) await this.phone.on().catch(() => {})
-    if (this.settings.value.folder) { await useSignIn(this.settings.value.folder).catch(() => {}); void this.rhythm(new Date(), true).then(() => this.again()).catch(() => {}); void this.open_().then(() => this.emit({ type: 'state' })) }
+    if (this.settings.value.folder) { void this.rhythm(new Date(), true).then(() => this.again()).catch(() => {}); void this.open_().then(() => this.emit({ type: 'state' })) }
     this.team.pace(false)
     this.timers = [setInterval(() => void this.check(), this.o.every ?? 30_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
   }
@@ -580,7 +582,7 @@ export class Backend {
         const d = await this.proposals.draft({ title: `${x!.id ? 'Update' : 'Add'} the ${meta.name} workspace`, summary: `${this.settings.value.name} ${x!.id ? 'changed' : 'set up'} this workspace in the desktop app.`, files: [{ path, content }] }, null, null)
         return this.proposals.list().find((q) => q.id === d.id)
       },
-      tools: () => this.setup.tools(), installGit: () => this.setup.installGit(),
+      whole: () => this.setup.whole(),
       github: async () => { const login = await this.setup.who(); return { login, company: login ? await this.setup.employer() : '' } },
       githubSignIn: async () => ({ login: await this.setup.signIn() }),
       checkRepo: (x) => this.setup.checkRepo(x!.link),

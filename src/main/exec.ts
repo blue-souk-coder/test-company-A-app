@@ -1,18 +1,22 @@
 import { execFile, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { devNull } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
-const run_ = promisify(execFile)
-let pathCache: Promise<string> | null = null
-
-/** Apps opened from Finder get a bare PATH, so ask the person's own shell for theirs. */
-export function shellPath(): Promise<string> {
-  if (process.env.TCA_TEST_PATH) return Promise.resolve(process.env.TCA_TEST_PATH)
-  pathCache ??= run_('/bin/zsh', ['-lic', 'printf "\\n__PATH__%s" "$PATH"'], { timeout: 8000 })
-    .then(({ stdout }) => stdout.split('__PATH__')[1]?.trim() ?? '')
-    .catch(() => '')
-    .then((p) => [...new Set([...p.split(':'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].filter(Boolean).join(':'))
-  return pathCache
+const run_ = promisify(execFile), WIN = process.platform === 'win32'
+/** Git, Git LFS and GitHub's command travel inside the app. Nothing on the person's computer is looked for, used or changed. */
+type Kit = { git: string; gh: string; path: string[]; env: Record<string, string>; lfs: boolean }
+let kit: Kit | null = null, signed: { token: () => Promise<string>; dir: string } | null = null
+export function equip(dir: string): boolean {
+  const git = join(dir, 'git'), gh = join(dir, 'gh', WIN ? 'gh.exe' : 'gh'), core = join(git, 'libexec/git-core'), sub = join(git, existsSync(join(git, 'clangarm64')) ? 'clangarm64' : 'ucrt64'), system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+  kit = WIN ? { git: join(git, 'cmd/git.exe'), gh, lfs: true, path: [join(sub, 'bin'), join(git, 'usr/bin'), join(sub, 'libexec/git-core'), dirname(gh), system], env: { GIT_EXEC_PATH: join(sub, 'libexec/git-core') } }
+    : { git: join(core, 'git'), gh, lfs: true, path: [core, dirname(gh), '/usr/bin', '/bin', '/usr/sbin', '/sbin'], env: { GIT_EXEC_PATH: core, GIT_CONFIG_NOSYSTEM: '1' } }
+  if (![kit.git, kit.gh].every((f) => existsSync(f))) kit = null
+  return !!kit
 }
+/** Whose GitHub sign-in the two programs use. It is handed over for one command at a time, and never written into a folder. */
+export const signIn = (s: typeof signed) => { signed = s }
 
 export class CommandError extends Error {
   constructor(public command: string, public output: string, public code: number | null) {
@@ -32,16 +36,37 @@ export function say(e: unknown): string {
   return 'Something did not finish. Nothing was lost. Try again in a minute, and if it keeps happening, ask whoever set this up for you.'
 }
 
-async function env() {
-  const e = { ...process.env, PATH: await shellPath(), GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', NO_COLOR: '1' }
-  delete (e as Record<string, unknown>).ELECTRON_RUN_AS_NODE
-  return e
+/** Settings Git gets from the app, over anything saved on this computer or in the folder. A Knowledge Base is files: nothing it holds is ever run. */
+const RULES: [string, string][] = [
+  ['core.hooksPath', join(dirname(process.execPath), 'no-hooks')], ['core.fsmonitor', 'false'], ['commit.gpgSign', 'false'], ['core.autocrlf', 'false'], ['core.longpaths', 'true'], ['maintenance.strategy', 'gc'],
+  ['credential.helper', ''], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/']
+]
+const LFS: [string, string][] = [['filter.lfs.clean', 'git-lfs clean -- %f'], ['filter.lfs.smudge', 'git-lfs smudge -- %f'], ['filter.lfs.process', 'git-lfs filter-process'], ['filter.lfs.required', 'false']]
+export type Opts = { cwd?: string; timeout?: number; /** Replaces what the app would set. */ env?: Record<string, string>; /** Runs without the GitHub sign-in. */ plain?: boolean }
+
+async function env(command: string, opts: Opts) {
+  const e: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(GIT_|GH_|GITHUB_|ELECTRON_RUN_AS_NODE$|PATH$)/i.test(k)) e[k] = v
+  e.PATH = process.env.TCA_TEST_PATH ?? (kit ? kit.path : [...(process.env.PATH ?? process.env.Path ?? '').split(delimiter), ...(WIN ? [] : ['/opt/homebrew/bin', '/usr/local/bin'])]).join(delimiter)
+  if (command !== 'git' && command !== 'gh') return { ...e, ...opts.env }
+  Object.assign(e, process.env.TCA_TEST_PATH ? {} : kit?.env, { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: devNull, GIT_TEMPLATE_DIR: '', GH_PROMPT_DISABLED: '1', GH_TELEMETRY: 'false', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' })
+  const rules = [...RULES, ...(kit?.lfs && !process.env.TCA_TEST_PATH ? LFS : [])], token = signed && !opts.plain ? await signed.token() : ''
+  if (signed && !opts.plain) e.GH_CONFIG_DIR = signed.dir
+  if (token) { e.GH_TOKEN = token; rules.push(['http.https://github.com/.extraHeader', `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`]) }
+  e.GIT_CONFIG_COUNT = String(rules.length); rules.forEach(([k, v], i) => { e[`GIT_CONFIG_KEY_${i}`] = k; e[`GIT_CONFIG_VALUE_${i}`] = v })
+  return { ...e, ...opts.env }
+}
+/** Where a program is. In a test, GitHub's command is a stand-in written in JavaScript. */
+function at(command: string, args: string[]): [string, string[]] {
+  const pretend = process.env.TCA_TEST_PATH
+  if (pretend) return command === 'gh' && WIN ? [process.env.TCA_TEST_NODE || process.execPath, [join(pretend.split(delimiter)[0]!, 'gh'), ...args]] : [command, args]
+  return [command === 'git' ? kit?.git ?? 'git' : command === 'gh' ? kit?.gh ?? 'gh' : command, args]
 }
 
 /** Runs a program directly. There is never a shell, so arguments are only ever arguments. */
-export async function run(command: string, args: string[], opts: { cwd?: string; timeout?: number } = {}): Promise<string> {
+export async function run(command: string, args: string[], opts: Opts = {}): Promise<string> {
   try {
-    const { stdout } = await run_(command, args, { cwd: opts.cwd, env: await env(), timeout: opts.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024 })
+    const { stdout } = await run_(...at(command, args), { cwd: opts.cwd, env: await env(command, opts), timeout: opts.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true })
     return stdout
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; code?: number | string; message: string }
@@ -49,8 +74,8 @@ export async function run(command: string, args: string[], opts: { cwd?: string;
   }
 }
 
-export async function watch(command: string, args: string[], onText: (t: string) => void): Promise<void> {
-  const child = spawn(command, args, { env: await env(), stdio: ['ignore', 'pipe', 'pipe'] })
+export async function watch(command: string, args: string[], onText: (t: string) => void, opts: Opts = {}): Promise<void> {
+  const child = spawn(...at(command, args), { env: await env(command, opts), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let all = ''
   const take = (d: Buffer) => { all += d; onText(String(d)) }
   child.stdout.on('data', take); child.stderr.on('data', take)

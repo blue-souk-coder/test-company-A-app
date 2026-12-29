@@ -46,7 +46,7 @@ describe('the save gate', () => {
       for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) { if (to!.includes('.css')) continue; const at = resolve(file, '..', to!), found = [`${at}.ts`, `${at}.tsx`].find((f) => existsSync(f)); expect(found, `${to} in ${file}`).toBeTruthy(); walk(found!) }
     }
     walk(resolve('src/main/chats.ts'))
-    expect([...seen].some((f) => /(approvals|setup|backend)\.ts$/.test(f))).toBe(false)
+    expect([...seen].some((f) => /(approvals|setup|backend|account|found)\.ts$/.test(f))).toBe(false)
     for (const f of seen) expect(readFileSync(f, 'utf8')).not.toMatch(/'(commit|push|merge)'|'pr'/)
   })
 
@@ -139,7 +139,7 @@ describe('the save gate', () => {
     const [p] = (await state()).proposals
     const other = w.clone('other')
     git(other, 'switch', '-q', '-c', 'x'); writeFileSync(join(other, 'operations/shipping-carriers.md'), PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.'))
-    git(other, '-c', 'user.name=o', '-c', 'user.email=o@example.invalid', 'commit', '-qam', 'theirs'); git(other, 'push', '-q', 'origin', 'HEAD:main')
+    git(other, '-c', 'user.name=o', '-c', 'user.email=o@example.invalid', 'commit', '--no-verify', '-qam', 'theirs'); git(other, 'push', '-q', 'origin', 'HEAD:main')
     const before = mainNow()
     expect(await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).toMatchObject({ status: 'stuck', note: expect.stringMatching(/Someone else/) })
     expect(mainNow()).toBe(before)
