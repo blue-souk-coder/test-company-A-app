@@ -1,9 +1,13 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
+import { Team } from '../src/main/team'
 import { ORG_FILE } from '../src/shared/org'
 import { PHONE_METHODS, type AppState, type ChatView } from '../src/shared/types'
+import { FERNHILL, hub } from './hub'
 import { fakeClaude, git, makeWorld, PAGE, type Script } from './world'
 
 let w: ReturnType<typeof makeWorld>, claude: Awaited<ReturnType<typeof fakeClaude>>, b: Backend, root: string
@@ -47,7 +51,7 @@ describe('the save gate', () => {
       for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) { if (to!.includes('.css')) continue; const at = resolve(file, '..', to!), found = [`${at}.ts`, `${at}.tsx`].find((f) => existsSync(f)); expect(found, `${to} in ${file}`).toBeTruthy(); walk(found!) }
     }
     walk(resolve('src/main/chats.ts'))
-    expect([...seen].some((f) => /(approvals|setup|backend|account|found|main\/org|main\/github)\.ts$/.test(f.replaceAll('\\', '/')))).toBe(false)
+    expect([...seen].some((f) => /(approvals|setup|backend|account|found|main\/org|main\/github|main\/team)\.ts$/.test(f.replaceAll('\\', '/')))).toBe(false)
     for (const f of seen) expect(readFileSync(f, 'utf8')).not.toMatch(/'(commit|push|merge)'|'pr'/)
   })
 
@@ -61,6 +65,18 @@ describe('the save gate', () => {
     expect(PHONE_METHODS.filter((m) => /^(org|join)[A-Z]/.test(m))).toEqual([])
     // Only the Organization page may draft that file, and only a click on Launch may write it without a draft
     expect(readFileSync('src/main/chats.ts', 'utf8')).not.toContain('.organization('); const callers = readdirSync('src/main').filter((f) => f.endsWith('.ts') && /proposals\.organization\(/.test(readFileSync(join('src/main', f), 'utf8'))); expect(callers).toEqual(['org.ts'])
+  })
+
+  it('lets the team chat write to its own place, and never to the Knowledge Base', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gate-')), g = await hub(dir, structuredClone(FERNHILL)), KB = 'fernhill/kb', wrote: string[] = [], open: Team[] = []; g.have({ name: KB, by: 'nadia-osei' }); g.repo(KB)!.people['theo-lind'] = 'push'
+    const person = (login: string) => { const key = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'), t = new Team({ repo: () => KB, me: () => login, card: () => ({ name: login }), token: async () => `token-${login}`, seen: () => 0, setSeen: () => {}, key: () => key, emit: () => {}, notify: () => {}, patience: 150, web: ((to: string, init?: RequestInit) => { const path = String(to).replace('https://api.github.com/', ''); if (init?.method && init.method !== 'GET') wrote.push(`${init.method} ${path} ${path.endsWith('/repos') ? (JSON.parse(String(init.body)) as { name: string }).name : ''}`.trim()); return fetch(`${g.url}/${path}`, init) }) as typeof fetch }); open.push(t); return t }
+    try {
+      const nadia = person('nadia-osei'), theo = person('theo-lind'); await nadia.start(); await nadia.invite('theo-lind'); for (const t of [theo, nadia, theo, nadia]) { (t as unknown as { near: boolean }).near = true; await t.look() }
+      const channel = await nadia.channel('orders', 'box'); await nadia.post(channel, 'Two pallets on Friday'); await theo.look(); await theo.cheer(theo.view().messages.at(-1)!.id, 'heart'); await nadia.sign(channel, 'rocket'); const pair = await nadia.person('theo-lind'); await nadia.post(pair.channel, 'Between us'); await nadia.remove(channel)
+      expect(wrote.length).toBeGreaterThan(8); expect(wrote.filter((l) => !/^\w+ (repos\/fernhill\/kb-chat(\/|$)|orgs\/fernhill\/repos kb-chat$|user\/repository_invitations\/\d+$)/.test(l))).toEqual([])
+    } finally { open.forEach((t) => t.stop()); g.close(); rmSync(dir, { recursive: true, force: true }) }
+    // Nobody but a person at their own computer can speak in it: not Sunday, and not the phone
+    expect(PHONE_METHODS.filter((m) => /^team/.test(m))).toEqual([])
   })
 
   it('drafts, waits, then saves only what was approved', async () => {

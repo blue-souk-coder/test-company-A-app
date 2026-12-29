@@ -144,7 +144,7 @@ export async function fakeGitHub() {
       if (p.endsWith('/user')) return out(200, { login: 'test-user' })
       if (!made) return out(404)
       if (post && cheer) { const c = comments.find((x) => x.id === Number(cheer[1]))!; c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201) }
-      if (post && n) { say('test-user', n, body.body); return out(201) }
+      if (post && n) { say('test-user', n, body.body); return out(201, comments[0]) }
       if (post && p.endsWith('/issues')) { const i = { number: issues.length + 1, title: body.title, body: body.body, state: 'open', user: { login: 'test-user' } }; issues.push(i); return out(201, i) }
       const one = issues.find((i) => p.endsWith(`/issues/${i.number}`)); if (one && req.method === 'PATCH') { Object.assign(one, body); return out(200, one) }
       if (/\/repos\/[^/]+\/[^/]+$/.test(p)) return out(200, { permissions: { push: true } })

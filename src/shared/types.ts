@@ -88,9 +88,11 @@ export type Plan = { ai: boolean; note?: string; places: { connection: string; w
 
 /** What teammates see beside a message. Only what the person chose to show is ever sent. */
 export type Card = { name: string; title?: string; company?: string }
-export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number> }
+export type TeamMessage = { id: number; channel: number; login: string; card: Card; text: string; at: string; cheers: Record<string, number>; /** Locked for another computer, so it cannot be read here. */ lost?: true; /** The mark it was given where it was written. */ own?: string }
+/** Written here and not yet known to be on GitHub. `why` is there when GitHub turned it away, and `sent` while it may already have arrived. */
+export type Unsent = { id: string; channel: number; text: string; at: string; why?: string; sent?: true }
 /** `sign` is the chat's symbol. `mine` is true where GitHub lets this person change or delete it. */
-export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean }[]; people: { login: string; card: Card; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[] }
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; /** The connection is away. What was read before is still shown. */ offline: boolean; /** Whether this person may set the chat up. */ may: boolean; of?: { name: string; by: string }; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean; /** That person was taken out of the team. */ left?: true }[]; people: { login: string; card: Card; /** False until they have joined. */ here: boolean; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[]; waiting: Unsent[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
 export const HUED = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, /** Bubbles can be white as well. Chat icons have an off-white of their own. */ TINTS = [...HUED, 'white'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
@@ -236,6 +238,10 @@ export type Api = {
   pastClear(p: { drop: boolean }): Promise<void>
   team(p: { near: boolean }): Promise<TeamState>
   teamStart(): Promise<void>
+  /** Tries a message again that GitHub turned away. */
+  teamAgain(p: { id: string }): Promise<void>
+  /** Takes back a message that has not left, and returns its words. */
+  teamTake(p: { id: string }): Promise<string>
   teamMissing(): Promise<string[]>
   teamInvite(p: { login: string }): Promise<void>
   /** Adds a chat for everyone. Without a symbol, one is chosen from its name. */
@@ -321,6 +327,8 @@ export type AppEvent =
   | { type: 'chat'; chat: ChatView }
   | { type: 'delta'; chat: string; text: string }
   | { type: 'team'; team: TeamState }
+  /** Someone clicked a notification. */
+  | { type: 'talk'; channel: number }
   | { type: 'step'; line: StepLine }
   | { type: 'code'; code: string }
 export type Client = Api & { on(fn: (e: AppEvent) => void): () => void }

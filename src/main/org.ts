@@ -17,7 +17,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 type Deps = {
   dir: string; github: GitHub; setup: Setup; team: Team; proposals: Proposals; settings: () => Settings; set: (p: Partial<Settings>) => void; root: () => string; changed: () => void; line: (l: StepLine) => void
   /** The public half of this person's chat key. */
-  key: () => string; moved: (from: string, to: string) => void
+  key: () => string | null; moved: (from: string, to: string) => void
   /** Opens a Knowledge Base on this computer, with everything that goes with changing from one to another. */
   open: (job: string | (() => Promise<void>)) => Promise<void>; after: () => Promise<void>
   /** Saves one draft. Only ever called from the Launch click, for the file the person has just looked over. */
@@ -191,8 +191,8 @@ export class Organization {
       const asked = await this.d.github.all<Invite>(`repos/${repo}/invitations`); for (const i of asked.data.filter((x) => x.invitee && same(x.invitee.login, login))) await this.d.github.call(`repos/${repo}/invitations/${i.id}`, { method: 'DELETE' })
       const r = await this.d.github.call(`repos/${repo}/collaborators/${encodeURIComponent(login)}`, { method: 'DELETE' }); if (r.status !== 204 && r.status !== 404) throw new Error(why(r))
     }
-    const still = await this.d.github.call(`repos/${this.kb}/collaborators/${encodeURIComponent(login)}`)
-    if (still.status === 204) throw new Error('They can still open it, because they belong to the organization on GitHub. An owner can remove them there, under People.')
+    const still = await Promise.all([this.kb, `${this.kb}-chat`].map((repo) => this.d.github.call(`repos/${repo}/collaborators/${encodeURIComponent(login)}`)))
+    if (still.some((r) => r.status === 204)) throw new Error('They can still open it, because they belong to the organization on GitHub. An owner can remove them there, under People.')
   }
 
   private pending() { return this.d.proposals.raw().find((p) => ['ready', 'stuck'].includes(p.status) && !p.url && p.files.some((f) => f.path === ORG_FILE)) ?? null }

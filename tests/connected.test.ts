@@ -83,7 +83,7 @@ describe('team chat', () => {
       const p = url.pathname, n = Number(/issues\/(\d+)\/comments$/.exec(p)?.[1])
       if (method === 'POST' && p === '/orgs/test/repos') { made = body; return { status: 201, data: { private: body.private } } }
       if (!made) return { status: 404 }
-      if (method === 'POST' && n) { say(login, n, body.body); return { status: 201 } }
+      if (method === 'POST' && n) { say(login, n, body.body); return { status: 201, data: comments[0] } }
       if (method === 'POST' && p.endsWith('/issues')) { issues.push({ number: issues.length + 1, title: body.title, body: body.body, state: 'open', user: { login } }); return { status: 201, data: issues.at(-1) } }
       const one = issues.find((i) => p.endsWith(`/issues/${i.number}`)); if (one && method === 'PATCH') { Object.assign(one, body); return { data: one } }
       if (p.endsWith('/kb-chat')) return { data: { permissions: { push: login === 'test-user' } } }

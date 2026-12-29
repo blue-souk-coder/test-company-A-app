@@ -31,7 +31,7 @@ export function newWork(w: Work): Found[] {
   const rest = w.chats.filter((c) => c.id !== w.current)
   for (const s of [{ id: null, name: `Chats with ${CHIEF.name}` }, ...w.spaces]) { const each = rest.filter((c) => c.workspace === s.id).map(parts).filter((p) => p.length); add(s.id ? `space:${s.id}` : 'chief', s.id ? 'space' : 'chief', s.name, each.flat(), each.length) }
   if (w.team?.status === 'ready') for (const priv of [false, true]) {
-    const rooms = w.team.channels.filter((c) => !!c.with === priv), said = rooms.map((c) => w.team!.messages.filter((m) => m.channel === c.id && m.id > (w.marks.team[c.id] ?? 0) && Date.parse(m.at) >= since).sort((a, b) => a.id - b.id).map((m): Part => ({ kind: 'team', key: String(c.id), upto: m.id, from: priv ? `private chat with ${c.name}` : `team channel "${c.name}"`, text: cut(`${w.people(m.login)}: ${m.text}`) }))).filter((p) => p.length)
+    const rooms = w.team.channels.filter((c) => !!c.with === priv), said = rooms.map((c) => w.team!.messages.filter((m) => m.channel === c.id && !m.lost && m.id > (w.marks.team[c.id] ?? 0) && Date.parse(m.at) >= since).sort((a, b) => a.id - b.id).map((m): Part => ({ kind: 'team', key: String(c.id), upto: m.id, from: priv ? `private chat with ${c.name}` : `team channel "${c.name}"`, text: cut(`${w.people(m.login)}: ${m.text}`) }))).filter((p) => p.length)
     add(priv ? 'private' : 'team', priv ? 'private' : 'team', priv ? 'Private chats' : 'Team chat', said.flat(), said.length)
   }
   return out

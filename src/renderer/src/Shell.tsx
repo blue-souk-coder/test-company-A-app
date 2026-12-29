@@ -51,7 +51,8 @@ export function Gathered() {
 
 export function Shell() {
   const st = useStore(), { s, workspace, chat, panel, show, go, fresh, api, act } = st, set = s.settings, waiting = useWaiting()
-  const [names, setNames] = useState(false), self = set.path.kind === 'solo', [draft, setDraft] = useState(''), [talk, setTalk] = useState<{ at?: number } | null>(null), team = useTeam(), unread = team?.channels.reduce((n, c) => n + c.unread, 0) ?? 0, [stop, setStop] = useState(''), touring = st.tour || !set.tourSeen, rail = useRail(touring, s.workspaces.length, touring ? stop : null), [, landed] = useState(false), arriving = landing.on
+  const [names, setNames] = useState(false), self = set.path.kind === 'solo', [draft, setDraft] = useState(''), [talk, setTalk] = useState<{ at?: number; n?: number } | null>(null), team = useTeam(), unread = team?.channels.reduce((n, c) => n + c.unread, 0) ?? 0, [stop, setStop] = useState(''), touring = st.tour || !set.tourSeen, rail = useRail(touring, s.workspaces.length, touring ? stop : null), [, landed] = useState(false), arriving = landing.on
+  useEffect(() => api.on((e) => { if (e.type === 'talk') setTalk({ at: e.channel, n: Date.now() }) }), [api])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => { if (!e.metaKey || e.shiftKey || e.altKey) return; if (e.key === 'k') { e.preventDefault(); show({ kind: 'search' }) } else if (e.key === 'n') { e.preventDefault(); fresh() } else if (e.key === ',') { e.preventDefault(); show({ kind: 'settings' }) } else if (/^[1-9]$/.test(e.key)) { const w = Number(e.key) === 1 ? null : s.workspaces[Number(e.key) - 2]; if (w !== undefined) { e.preventDefault(); go(w?.id ?? null) } } }
     addEventListener('keydown', keys); return () => removeEventListener('keydown', keys)
@@ -78,7 +79,7 @@ export function Shell() {
       <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? CHIEF.name : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} />{!self && <button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button>}</div></header>
         {s.problem && <div className="notice top">{s.problem}</div>}{s.isPublic === true && set.publicFor !== set.repo && !s.problem && <div className="notice top exposed"><span>Anyone on the internet can read this Knowledge Base. Nothing is saved until you choose who can.</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'kb' })}>Choose</button></div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
         <Chat /><Gathered /><Composer draft={draft} setDraft={setDraft} /></main>
-      {self ? null : talk ? <TeamChat team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && set.bubbles.float && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}
+      {self ? null : talk ? <TeamChat key={`${talk.at} ${talk.n}`} team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && set.bubbles.float && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}
       <Panels />
       {arriving && <Landing onDone={() => landed(true)} />}
       {!arriving && (st.tour || !set.tourSeen) && <Tour offer={!st.tour} onDone={endTour} onStop={setStop} />}

@@ -15,6 +15,7 @@ if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST
 equip(app.isPackaged ? join(process.resourcesPath, 'tools') : join(import.meta.dirname, `../../native/tools/${process.platform === 'darwin' ? 'mac' : 'win'}-${process.arch}`))
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA, alone = testing && !process.env.TCA_BY_HAND // A practice run is a test with a person at the keys
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
+if (process.platform === 'win32') app.setAppUserModelId('com.papercamel.knowledgebase') // Without it, Windows shows no notifications
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
 if (alone) app.setActivationPolicy('accessory')
 const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
@@ -64,7 +65,7 @@ app.whenReady().then(async () => {
       copyFileSync(path, to); return basename(dirname(to))
     },
     starter: app.isPackaged ? join(process.resourcesPath, 'starter.tar.gz') : join(import.meta.dirname, '../../resources/starter.tar.gz'),
-    emit: tell, notify: (from, text) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus() }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+    emit: tell, notify: (from, text, channel) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus(); tell({ type: 'talk', channel }) }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }

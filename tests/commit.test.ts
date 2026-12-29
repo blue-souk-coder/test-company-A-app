@@ -7,7 +7,7 @@ import { fakeClaude, git, makeWorld, PAGE, type Block } from './world'
 const now = new Date('2026-12-21T12:00:00Z'), at = '2026-12-21T10:00:00Z'
 const chat = (id: string, workspace: string | null, items: ChatView['items'], more: Partial<ChatView> = {}): ChatView => ({ id, workspace, title: `Chat ${id}`, items, busy: false, updatedAt: at, cost: 0, ...more })
 const said = (text: string) => ({ type: 'user' as const, text }), reply = (text: string) => ({ type: 'assistant' as const, text })
-const team: TeamState = { status: 'ready', repo: '', me: 'casey', people: [], channels: [{ id: 1, name: 'general', unread: 0 }, { id: 2, name: 'Sam Reed', unread: 0, with: 'sam' }], messages: [{ id: 5, channel: 1, login: 'sam', card: { name: 'Sam' }, text: 'Boxes are in', at, cheers: {} }, { id: 6, channel: 2, login: 'sam', card: { name: 'Sam' }, text: 'Between us', at, cheers: {} }] }
+const team: TeamState = { status: 'ready', offline: false, may: true, waiting: [], repo: '', me: 'casey', people: [], channels: [{ id: 1, name: 'general', unread: 0 }, { id: 2, name: 'Sam Reed', unread: 0, with: 'sam' }], messages: [{ id: 5, channel: 1, login: 'sam', card: { name: 'Sam' }, text: 'Boxes are in', at, cheers: {} }, { id: 6, channel: 2, login: 'sam', card: { name: 'Sam' }, text: 'Between us', at, cheers: {} }] }
 const base = { current: null as string | null, spaces: [{ id: 'finance', name: 'Finance' }], team: null as TeamState | null, people: (l: string) => l, marks: { chats: {}, team: {} }, skip: [] as string[], now }
 
 it('looks in every place, keeps private chats apart, and leaves out work that started by itself', () => {

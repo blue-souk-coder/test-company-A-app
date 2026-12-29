@@ -1,38 +1,45 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 
 export type Account = { name: string; type?: 'Organization' }
 type Invite = { id: number; to: string; by: string; level: string; at: string }
-type Repo = { id: number; name: string; open: boolean; people: Record<string, string>; asked: Invite[] }
+type Repo = { id: number; name: string; open: boolean; people: Record<string, string>; asked: Invite[]; about?: string }
 export const KB_ID = 1234567890
 /**
  * Stands in for GitHub with several accounts, organizations and invitations, the way the real one answers: nobody learns that something exists
  * until they may open it, nobody gets in before they say yes, and only an admin may invite. It shares its files with the stand-in for GitHub's command.
  */
 export async function hub(dir: string, start: { accounts: Record<string, Account>; orgs: Record<string, { people: Record<string, 'admin' | 'member'>; plan?: string; may?: boolean }> }) {
-  const { accounts, orgs } = start, repos: Repo[] = [], log: string[] = []; let next = 500, down = false
-  const issues: { repo: number; number: number; title: string; body?: string; state: string; user: { login: string } }[] = [], comments: { id: number; repo: number; n: number; body: string; created_at: string; issue_url: string; user: { login: string }; reactions: object }[] = []
+  const { accounts, orgs } = start, repos: Repo[] = [], log: string[] = [], down = new Set<string>(), tally: Record<string, { all: number; counted: number }> = {}, slips: { who: string; how: 'lost reply' | 'never arrived' }[] = []; let next = 500
+  const issues: { repo: number; number: number; title: string; body?: string; state: string; locked?: boolean; user: { login: string } }[] = [], comments: { id: number; repo: number; n: number; body: string; created_at: string; updated_at: string; issue_url: string; user: { login: string }; reactions: Record<string, number> }[] = []
   const lower = (s: string) => s.toLowerCase(), owner = (r: Repo) => r.name.split('/')[0]!
-  const level = (r: Repo, who: string) => (lower(owner(r)) === lower(who) || orgs[owner(r)]?.people[who] === 'admin' ? 'admin' : r.people[who])
+  const level = (r: Repo, who: string) => (lower(owner(r)) === lower(who) || orgs[owner(r)]?.people[who] === 'admin' ? 'admin' : r.people[who] && !orgs[owner(r)] ? 'push' : r.people[who])
   const save = () => writeFileSync(join(dir, 'hub.json'), JSON.stringify(Object.fromEntries(repos.map((r) => [lower(r.name), Object.fromEntries(Object.keys(accounts).flatMap((a) => (level(r, a) ? [[a, level(r, a)]] : [])))]))))
   /** What GitHub's command has made since. */
   const sync = () => { const at = join(dir, 'created.json'); if (!existsSync(at)) return; for (const m of JSON.parse(readFileSync(at, 'utf8')) as { name: string; by: string; open: boolean }[]) if (!repos.some((r) => r.id === KB_ID)) repos.push({ id: KB_ID, name: m.name, open: m.open, people: { [m.by]: 'admin' }, asked: [] }); save() }
-  const old = (r: Repo, who: string) => ({ id: r.id, full_name: r.name, private: !(r.id === KB_ID ? existsSync(join(dir, 'public')) : r.open), owner: { login: owner(r), type: orgs[owner(r)] ? 'Organization' : 'User' }, permissions: { admin: level(r, who) === 'admin', push: ['admin', 'push'].includes(level(r, who) ?? ''), pull: true } })
+  const old = (r: Repo, who: string) => ({ id: r.id, full_name: r.name, private: !(r.id === KB_ID ? existsSync(join(dir, 'public')) : r.open), description: r.about ?? null, owner: { login: owner(r), type: orgs[owner(r)] ? 'Organization' : 'User' }, permissions: { admin: level(r, who) === 'admin', push: ['admin', 'push'].includes(level(r, who) ?? ''), pull: true } })
   const invite = (i: Invite, r: Repo) => ({ id: i.id, created_at: i.at, expired: Date.now() - Date.parse(i.at) > 7 * 86_400_000, invitee: { login: i.to }, inviter: { login: i.by }, permissions: i.level, repository: { id: r.id, full_name: r.name } })
   const server = createServer((req, res) => {
     let raw = ''; req.on('data', (d) => { raw += d }); req.on('end', () => {
       sync(); const u = new URL(req.url!, 'http://x'), p = u.pathname.slice(1), method = req.method!, body = raw ? JSON.parse(raw) : {}, who = /token-([\w-]+)/.exec(String(req.headers.authorization))?.[1] ?? '', page = Number(u.searchParams.get('page') ?? 1)
-      const out = (status: number, data?: unknown) => { save(); res.writeHead(status, { 'content-type': 'application/json' }).end(data === undefined ? '' : JSON.stringify(data)) }, no = () => out(404, { message: 'Not Found' }), part = (all: unknown[]) => out(200, all.slice((page - 1) * 100, page * 100))
-      log.push(`${who} ${method} ${p}`); if (down) return void res.destroy(); if (!accounts[who]) return out(401, { message: 'Bad credentials' })
+      const count = (tally[who] ??= { all: 0, counted: 0 }); count.all++
+      // Like GitHub, an answer that has not changed says only that, and is not taken from the hourly allowance
+      const out = (status: number, data?: unknown) => {
+        save(); const text = data === undefined ? '' : JSON.stringify(data), tag = `"${createHash('sha1').update(text).digest('hex')}"`
+        if (method === 'GET' && status === 200 && req.headers['if-none-match'] === tag) return void res.writeHead(304, { etag: tag }).end()
+        count.counted++; res.writeHead(status, { 'content-type': 'application/json', ...(method === 'GET' ? { etag: tag } : {}) }).end(text)
+      }, no = () => out(404, { message: 'Not Found' }), part = (all: unknown[]) => out(200, all.slice((page - 1) * 100, page * 100))
+      log.push(`${who} ${method} ${p}`); if (down.has(who) || down.has('*')) return void res.destroy(); if (!accounts[who]) return out(401, { message: 'Bad credentials' })
       if (p === 'user') return out(200, { login: who, id: 7, name: accounts[who]!.name })
       if (p === 'user/memberships/orgs') return part(Object.entries(orgs).filter(([, o]) => o.people[who]).map(([login, o]) => ({ state: 'active', role: o.people[who], organization: { login } })))
       if (p === 'user/repository_invitations') return part(repos.flatMap((r) => r.asked.filter((i) => lower(i.to) === lower(who)).map((i) => invite(i, r))))
       const yes = /^user\/repository_invitations\/(\d+)$/.exec(p); if (yes && method === 'PATCH') { const r = repos.find((x) => x.asked.some((i) => i.id === Number(yes[1]) && lower(i.to) === lower(who))), i = r?.asked.find((x) => x.id === Number(yes[1])); if (!r || !i || invite(i, r).expired) return no(); r.people[who] = i.level; r.asked = r.asked.filter((x) => x !== i); return out(204) }
       const user = /^users\/([\w-]+)$/.exec(p); if (user) { const k = Object.keys({ ...accounts, ...orgs }).find((x) => lower(x) === lower(user[1]!)); return k ? out(200, { login: k, name: accounts[k]?.name ?? k, type: orgs[k] ? 'Organization' : 'User', avatar_url: '' }) : no() }
       const org = /^orgs\/([\w-]+)$/.exec(p); if (org) { const o = orgs[org[1]!]; return o ? out(200, { login: org[1], name: accounts[org[1]!]?.name ?? org[1], members_can_create_private_repositories: o.may !== false, ...(o.people[who] === 'admin' ? { plan: { name: o.plan ?? 'free' } } : {}) }) : no() }
-      const make = /^(?:orgs\/([\w-]+)|user)\/repos$/.exec(p); if (make && method === 'POST') { const name = `${make[1] ?? who}/${body.name}`; if (repos.some((r) => lower(r.name) === lower(name))) return out(422, { message: 'name already exists' }); const r: Repo = { id: next++, name, open: false, people: { [who]: 'admin' }, asked: [] }; repos.push(r); return out(201, old(r, who)) }
+      const make = /^(?:orgs\/([\w-]+)|user)\/repos$/.exec(p); if (make && method === 'POST') { const name = `${make[1] ?? who}/${body.name}`; if (repos.some((r) => lower(r.name) === lower(name))) return out(422, { message: 'name already exists' }); const r: Repo = { id: next++, name, open: false, people: { [who]: 'admin' }, asked: [], about: body.description }; repos.push(r); return out(201, old(r, who)) }
       const byId = /^repositories\/(\d+)$/.exec(p); if (byId) { const r = repos.find((x) => x.id === Number(byId[1])); return r && level(r, who) ? out(200, old(r, who)) : no() }
       const m = /^repos\/([\w.-]+\/[\w.-]+)(?:\/(.*))?$/.exec(p), r = m && repos.find((x) => lower(x.name) === lower(m[1]!) || was.get(lower(m[1]!)) === x.id), mine = r && level(r, who), rest = m?.[2] ?? ''; if (!r || !mine) return no()
       if (!rest) return out(200, old(r, who)); const admin = mine === 'admin'
@@ -48,17 +55,30 @@ export async function hub(dir: string, start: { accounts: Record<string, Account
         const had = r.asked.find((i) => lower(i.to) === lower(k)); if (!had) r.asked.push({ id: next++, to: k, by: who, level: body.permission ?? 'push', at: new Date().toISOString() }); return out(201, {})
       }
       const talk = /^issues\/(\d+)\/comments$/.exec(rest)
-      if (talk && method === 'POST') { const c = { id: comments.length + 1, repo: r.id, n: Number(talk[1]), body: body.body, created_at: new Date().toISOString(), issue_url: `https://api.github.com/x/issues/${talk[1]}`, user: { login: who }, reactions: {} }; comments.push(c); return out(201, c) }
+      const may = ['admin', 'push'].includes(mine), thread = (n: number) => issues.find((i) => i.repo === r.id && i.number === n)
+      if (talk && method === 'POST') {
+        const slip = slips.findIndex((s) => s.who === who), how = slip < 0 ? '' : slips.splice(slip, 1)[0]!.how; if (how === 'never arrived') return void res.destroy()
+        if (!thread(Number(talk[1]))) return no(); if (thread(Number(talk[1]))!.locked && !may) return out(403, { message: 'This conversation is locked' })
+        const at = new Date().toISOString(), c = { id: comments.length + 1, repo: r.id, n: Number(talk[1]), body: body.body, created_at: at, updated_at: at, issue_url: `https://api.github.com/x/issues/${talk[1]}`, user: { login: who }, reactions: {} }; comments.push(c); return how ? void res.destroy() : out(201, c)
+      }
+      const cheer = /^issues\/comments\/(\d+)\/reactions$/.exec(rest); if (cheer && method === 'POST') { const c = comments.find((x) => x.repo === r.id && x.id === Number(cheer[1])); if (!c) return no(); c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201, {}) }
+      const said = /^issues\/comments\/(\d+)$/.exec(rest); if (said && method === 'PATCH') { const c = comments.find((x) => x.repo === r.id && x.id === Number(said[1])); if (!c) return no(); if (c.user.login !== who && !may) return out(403, {}); c.body = body.body; c.updated_at = new Date(Date.now() + 60_000).toISOString(); return out(200, c) }
+      const single = /^issues\/(\d+)$/.exec(rest); if (single && method === 'PATCH') { const i = thread(Number(single[1])); if (!i) return no(); if (i.user.login !== who && !may && ('title' in body || 'body' in body)) return out(403, {}); Object.assign(i, body); return out(200, i) }
       if (talk) return part(comments.filter((c) => c.repo === r.id && c.n === Number(talk[1])))
       if (rest === 'issues/comments') return part(comments.filter((c) => c.repo === r.id).reverse())
       if (rest === 'issues' && method === 'POST') { const i = { repo: r.id, number: issues.filter((x) => x.repo === r.id).length + 1, title: body.title, body: body.body, state: 'open', user: { login: who } }; issues.push(i); return out(201, i) }
-      if (rest === 'issues') return part(issues.filter((i) => i.repo === r.id && i.state === 'open'))
+      if (rest === 'issues') return part(issues.filter((i) => i.repo === r.id && (u.searchParams.get('state') === 'all' || i.state === 'open')))
       return no()
     })
   })
   const was = new Map<string, number>(); save(); await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
   return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, log, orgs, accounts, offline: (v: boolean) => { down = v }, close: () => { server.closeAllConnections(); server.close() },
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, log, orgs, accounts, tally, issues, comments,
+    /** One person's connection, or everyone's. */
+    offline: (v: boolean, who = '*') => { if (v) down.add(who); else down.delete(who) },
+    /** The next message this person sends goes wrong on the way. */
+    slip: (who: string, how: 'lost reply' | 'never arrived') => { slips.push({ who, how }) },
+    close: () => { server.closeAllConnections(); server.close() },
     repo: (name: string) => { sync(); return repos.find((r) => r.name === name) }, titles: () => issues.map((i) => i.title), have: (r: { id?: number; name: string; by: string }) => { repos.push({ id: r.id ?? next++, name: r.name, open: false, people: { [r.by]: 'admin' }, asked: [] }); save() },
     /** An administrator invites somebody to everything, on GitHub's own page. */
     invite: (to: string, by: string) => { for (const r of repos) r.asked.push({ id: next++, to, by, level: 'push', at: new Date().toISOString() }) },
