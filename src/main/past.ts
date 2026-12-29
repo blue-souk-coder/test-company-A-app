@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { join, posix } from 'node:path'
 import { stringify } from 'yaml'
 import { z } from 'zod'
 import type { ConnectionKind, PastFile, PastSource, PastStage, PastView, Proposal } from '../shared/types'
@@ -87,7 +87,7 @@ export function tidy(body: string, o: { path: string; paths: string[]; links: Se
   t = t.replace(/\|\s*\u2014\s*(?=\|)/g, '| none ').replace(/\s*\u2014\s*/g, ', ')
   t = t.replace(/\[([^\]\n]+)\]\(([^)\s]*)[^)]*\)/g, (_, words: string, to: string) => {
     const n = /^file:(\d+)$/.exec(to)?.[1], goal = n ? o.paths[Number(n) - 1] : undefined
-    return goal && goal !== o.path ? `[${words}](${relative(dirname(o.path), goal)})` : o.links.has(to) ? `[${words}](${to})` : words
+    return goal && goal !== o.path ? `[${words}](${posix.relative(posix.dirname(o.path), goal)})` : o.links.has(to) ? `[${words}](${to})` : words
   })
   t = t.split(/(\]\([^)]*\))/).map((x) => (x.startsWith('](') ? x : x.replace(/https?:\/\/[^\s)>\]]+/g, (u) => { const end = /[.,;:!?]+$/.exec(u)?.[0] ?? '', to = u.slice(0, u.length - end.length); return (o.links.has(to) ? `<${to}>` : '') + end }).replace(/<<|>>/g, (m) => m[0]!).replace(/\s*[<(]?(?<![\w@/])[\w.+-]+@[\w-]+(?:\.[\w-]+)+[>)]?/g, '').replace(/\b\d{4}(?:[ -]\d{4}){3}\b|(?<![\w.,-])(?:\+?\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b|(?<![\w/.-])\d{9,}\b/g, '[number left out]'))).join('')
   // A file starts at ## and never skips a level

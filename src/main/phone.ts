@@ -41,7 +41,7 @@ export class Phone {
     const http = createServer((req, res) => {
       if (!isNear(req.socket.remoteAddress)) { res.writeHead(403).end(); return }
       const path = normalize(decodeURIComponent((req.url ?? '/').split('?')[0]!)).replace(/^(\.\.[/\\])+/, '')
-      const file = join(this.d.dir, path === '/' ? 'phone.html' : path)
+      const file = join(this.d.dir, /^[/\\]$/.test(path) ? 'phone.html' : path)
       if (req.method !== 'GET' || !file.startsWith(this.d.dir) || !TYPES[extname(file)] || !existsSync(file)) { res.writeHead(404).end(); return }
       if (this.pairing && !this.found && path === '/' && !this.own(req.socket.remoteAddress)) { this.found = true; this.d.changed() }
       res.writeHead(200, {

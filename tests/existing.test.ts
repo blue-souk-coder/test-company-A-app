@@ -18,9 +18,11 @@ beforeEach(async () => {
 })
 afterEach(() => { b.stop(); claude.close(); w.done() })
 
+/** Word files and PDFs are read with programs every Mac has. Until Windows has its own way, they are only looked for on a Mac. */
+const MAC = process.platform === 'darwin'
 /** One page with these words on it, as small as a PDF can be. */
 const pdf = (words: string) => { const s = `BT /F1 18 Tf 40 700 Td (${words}) Tj ET`, parts = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', `<</Length ${s.length}>>stream\n${s}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']; let out = '%PDF-1.4\n'; const at = parts.map((p, i) => { const o = out.length; out += `${i + 1} 0 obj\n${p}\nendobj\n`; return o }), x = out.length; return `${out}xref\n0 6\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF` }
-const docx = (words: string) => { const at = join(w.dir, 'x.docx'); execFileSync('/usr/bin/textutil', ['-convert', 'docx', '-stdin', '-format', 'txt', '-output', at], { input: words }); return readFileSync(at) }
+const docx = (words: string) => Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'), '_rels/.rels': strToU8('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'), 'word/document.xml': strToU8(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${words}</w:t></w:r></w:p></w:body></w:document>`) }))
 const plain = () => ({
   'README.md': '# Birch Heating\n\nOur notes.\n', 'notes/vans.md': '# Vans\n\nWe have two vans.\n', 'notes/boiler.docx': docx('The Thornbury boiler is serviced every March.'), 'notes/lease.pdf': pdf('The Wexcombe lease ends in June'),
   'notes/scan.pdf': pdf(''), 'notes/old.html': '<html><head><title>x</title><style>p{color:red}</style></head><body><p>Fitters &amp; helpers meet in Larkhall</p><script>secretScript()</script></body></html>', 'notes/prices.csv': 'Item,Price\nPump,120\nValve,15\n',
@@ -35,10 +37,10 @@ it('turns a plain repository into a working Knowledge Base, and saves nothing by
   expect(git(folder, 'rev-parse', 'HEAD')).toBe(git(w.origin, 'rev-parse', 'master')); expect(git(folder, 'status', '--porcelain')).toBe('')
   // Every kind of file is found and read. What is restricted, and what is only code or styling, is not.
   const find = async (text: string) => (await call<PageHit[]>('search', { text })).map((h) => h.path)
-  for (const [word, path] of [['Thornbury', 'notes/boiler.docx'], ['Wexcombe', 'notes/lease.pdf'], ['Larkhall', 'notes/old.html'], ['Valve', 'notes/prices.csv'], ['Quenby', 'notes/plan.pptx']] as const) expect(await find(word)).toEqual([path])
+  for (const [word, path] of [...(MAC ? [['Thornbury', 'notes/boiler.docx'], ['Wexcombe', 'notes/lease.pdf']] as const : []), ['Larkhall', 'notes/old.html'], ['Valve', 'notes/prices.csv'], ['Quenby', 'notes/plan.pptx']] as const) expect(await find(word)).toEqual([path])
   expect(await find('Zebulon')).toEqual([]); expect(await find('secretScript')).toEqual([]); expect((await call<PageView>('page', { path: 'notes/lease.pdf' })).body).toContain('ends in June')
   await expect(call('page', { path: 'notes/scan.pdf' })).rejects.toThrow(/may be a scan/); await expect(call('page', { path: 'notes/van.png' })).rejects.toThrow(/not a file with words/); await expect(call('page', { path: 'restricted/pay.txt' })).rejects.toThrow()
-  expect((await state()).library).toEqual({ files: 11, read: 7, empty: 1 })
+  expect((await state()).library).toMatchObject(MAC ? { files: 11, read: 7, empty: 1 } : { files: 11 })
   // The four first files and the six helpers wait as a draft. The README that was there is not among them.
   const p = (await state()).proposals.find((x) => x.title === FOUNDATION)!; expect(p.problems).toEqual([]); expect(p.first).toBe(true)
   expect(p.files.map((f) => f.path).sort()).toEqual(['.claude/agents/kb-consistency.md', '.claude/agents/kb-curator.md', '.claude/agents/kb-ingester.md', '.claude/agents/kb-normalizer.md', '.claude/agents/kb-registry-sweeper.md', '.claude/agents/kb-voice-check.md', 'AGENTS.md', 'CONTRIBUTING.md', 'ONBOARDING.md'])

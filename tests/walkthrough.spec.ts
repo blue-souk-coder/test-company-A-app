@@ -112,7 +112,7 @@ test('first open: the opening, watched to the end', () => firstOpen('a', async (
   await expect(mac.getByRole('heading', { name: `Meet your new ${CHIEF.title}, ${CHIEF.name}.` })).toBeVisible(); await expect(mac.getByRole('button', { name: 'Get started' })).toBeInViewport({ ratio: 1 })
   await shot(mac, 'mac-meet', 2200)
   await mac.getByRole('button', { name: 'Get started' }).click(); await expect(mac.getByText('Now, let\u2019s win back your time.')).toBeVisible(); await shot(mac, 'mac-lead-in', 1300)
-  await expect(mac.getByText('Step 1 of 7')).toBeVisible()
+  await expect(mac.getByText('Step 1')).toBeVisible()
   // How a new setup looks until the person chooses otherwise: black, with white bubbles
   for (const [k, v] of [['theme', 'dark'], ['ground', 'black'], ['tint', 'white'], ['finish', 'solid']] as const) await expect(mac.locator('html')).toHaveAttribute(`data-${k}`, v)
 }))
@@ -127,7 +127,7 @@ test('first open: setup, the launch and the tour', () => firstOpen('s', async ({
   await mac.getByRole('button', { name: 'Get started' }).click()
 
   // Step 1: what brings them here. Nothing is chosen for them, and going back keeps what they chose.
-  await expect(mac.getByText('Step 1 of 7')).toBeVisible(); await expect(mac.getByRole('button', { name: 'Back' })).toHaveCount(0); await expect(mac.getByRole('button', { name: 'Continue' })).toBeDisabled(); await shot(mac, 'mac-setup-id', 900)
+  await expect(mac.getByText('Step 1')).toBeVisible(); await expect(mac.getByRole('button', { name: 'Back' })).toHaveCount(0); await expect(mac.getByRole('button', { name: 'Continue' })).toBeDisabled(); await shot(mac, 'mac-setup-id', 900)
   // A slip in the ID is caught before anything is asked of GitHub
   await mac.getByLabel('Organization ID').fill('FERN-14SC-0PJ7'); await mac.getByRole('button', { name: 'Continue' }).click(); await expect(mac.getByText('That ID is not quite right')).toBeVisible(); await shot(mac, 'mac-setup-id-wrong')
   await mac.getByRole('button', { name: 'I don\u2019t have one' }).click(); await expect(mac.getByRole('heading', { name: 'How will you use it?' })).toBeVisible(); await expect(mac.getByRole('button', { name: 'Continue' })).toBeDisabled(); await shot(mac, 'mac-setup-who', 900); await mac.getByRole('button', { name: /^I\u2019m setting it up for my organization/ }).click(); await expect(mac.getByRole('button', { name: 'Continue' })).toBeDisabled(); await mac.getByRole('button', { name: 'Operations' }).click(); await shot(mac, 'mac-setup-who-team'); await mac.getByRole('button', { name: 'Continue' }).click()
@@ -237,7 +237,7 @@ test('first open: someone taking over a business, by themselves', () => firstOpe
   await mac.getByRole('button', { name: 'What should I ask the previous owner?' }).click(); await expect(mac.getByText('Where shall we start?')).toBeVisible({ timeout: 20_000 }); expect(JSON.stringify(claude.seen.at(-1)!.system)).toContain('is a starting point, not proof')
   // And it can be changed later
   await openMenu(mac); await mac.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(mac.getByRole('button', { name: 'I own a business' })).toHaveAttribute('aria-pressed', 'true'); await expect(mac.getByRole('button', { name: 'Being taken over' })).toHaveAttribute('aria-pressed', 'true'); await mac.getByLabel('Who uses it').selectOption('assistant'); await shot(mac, 'owner-settings'); await mac.evaluate(() => (window as any).bridge.call('update', { theme: 'light' })); await shot(mac, 'owner-settings-light'); await expect.poll(() => mac.evaluate(async () => (await (window as any).bridge.call('state')).value.settings.path)).toEqual({ kind: 'owner', crew: 'assistant', seat: 'lead' })
+  await expect(mac.getByLabel('My situation')).toHaveValue('owner'); await expect(mac.getByRole('button', { name: 'Being taken over' })).toHaveAttribute('aria-pressed', 'true'); await mac.getByLabel('Who uses it').selectOption('assistant'); await shot(mac, 'owner-settings'); await mac.evaluate(() => (window as any).bridge.call('update', { theme: 'light' })); await shot(mac, 'owner-settings-light'); await expect.poll(() => mac.evaluate(async () => (await (window as any).bridge.call('state')).value.settings.path)).toEqual({ kind: 'owner', crew: 'assistant', seat: 'lead' })
 }))
 
 test('first open: someone who works alone, the shortest way in', () => firstOpen('a', async ({ mac, w, claude, shot }) => {
@@ -255,7 +255,7 @@ test('first open: someone who works alone, the shortest way in', () => firstOpen
   await mac.getByRole('button', { name: /^Create these/ }).click(); await expect(mac.locator('.shell')).toBeVisible({ timeout: 30_000 }); const tour = mac.getByRole('dialog', { name: 'Tour' }); await expect(tour).toBeVisible({ timeout: 15_000 }); await shot(mac, 'alone-tour'); await tour.getByRole('button', { name: 'Start working' }).click()
   // No team chat anywhere, and no ID to hand out
   await expect(mac.locator('[data-tour=team]')).toHaveCount(0); await expect(mac.locator('.bubbles')).toHaveCount(0); await shot(mac, 'alone-home-screen', 1200)
-  await openMenu(mac); await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await expect(mac.getByRole('button', { name: 'I work for myself' })).toHaveAttribute('aria-pressed', 'true'); await expect(mac.getByText('Teammates see')).toHaveCount(0); await shot(mac, 'alone-settings')
+  await openMenu(mac); await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await expect(mac.getByLabel('My situation')).toHaveValue('solo'); await expect(mac.getByText('Teammates see')).toHaveCount(0); await shot(mac, 'alone-settings')
   await mac.getByRole('tab', { name: 'Knowledge Base' }).click(); await expect(mac.getByText('Organization ID')).toHaveCount(0)
 }))
 
@@ -264,7 +264,7 @@ test('first open: someone joining with an Organization ID', () => firstOpen('j',
   await mac.getByLabel('Organization ID').fill('fern 14sc 0pj6'); await mac.getByRole('button', { name: 'Continue' }).click(); await expect(mac.getByRole('heading', { name: 'What do you look after?' })).toBeVisible(); await expect(mac.getByRole('button', { name: /^I own a business/ })).toHaveCount(0); await mac.getByRole('button', { name: 'Marketing' }).click(); await shot(mac, 'join-part'); await mac.getByRole('button', { name: 'Continue' }).click()
   await mac.getByLabel('Your name').fill('Casey Lane'); await mac.getByLabel('Your company').fill('Acme'); await mac.getByRole('button', { name: 'Continue' }).click(); await mac.getByRole('button', { name: 'Continue' }).click()
   // The ID finds it, so there is no link to paste
-  await expect(mac.getByText('Found it')).toBeVisible({ timeout: 20_000 }); await expect(mac.getByLabel("Your company's GitHub link")).toHaveCount(0); await shot(mac, 'join-found'); await expect(mac.getByRole('button', { name: 'Continue' })).toBeEnabled()
+  await expect(mac.getByText('Found it')).toBeVisible({ timeout: 20_000 }); await expect(mac.getByLabel("Your company's GitHub link")).toHaveCount(0); await expect(mac.getByText('FERN-14SC-0PJ6')).toBeVisible(); await shot(mac, 'join-found'); await expect(mac.getByRole('button', { name: 'Continue' })).toBeEnabled()
   // One GitHub will not open says what to do about it, and is looked at again when asked
   for (let i = 0; i < 3; i++) await mac.getByRole('button', { name: 'Back' }).click(); await mac.getByRole('button', { name: 'Back' }).click(); await mac.getByLabel('Organization ID').fill('BIRCH-0000-01AG'); for (let i = 0; i < 4; i++) await mac.getByRole('button', { name: 'Continue' }).click(); await expect(mac.getByText('has not let this account in yet')).toBeVisible({ timeout: 20_000 }); await expect(mac.getByRole('button', { name: 'Continue' })).toBeDisabled(); await mac.getByRole('button', { name: 'Look again' }).click(); await expect(mac.getByText('has not let this account in yet')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'join-not-yet')
   await mac.getByRole('button', { name: 'Use a GitHub link instead' }).click(); await expect(mac.getByLabel("Your company's GitHub link")).toBeVisible()

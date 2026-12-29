@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Setup } from '../src/main/setup'
-import { fromId, toId } from '../src/shared/orgid'
+import { fromId, tidy, toId } from '../src/shared/orgid'
 import type { Settings } from '../src/shared/types'
 import { makeWorld } from './world'
 
@@ -15,6 +15,7 @@ it('starts with a word people know', () => {
 })
 it('forgives how it is typed', () => {
   for (const t of ['fern-14sc-0pj6', ' FERN 14SC 0PJ6 ', '14SC0PJ6', '14SC-0PJ6', 'FERN-I4SC-OPJ6', 'FERN\u201314SC\u20130PJ6', 'fern-l4sc-opj6']) expect(fromId(t), t).toBe(N)
+  expect(tidy(' fern 14sc opj6 ')).toBe(ID); expect(tidy('14sc0pj6')).toBe('14SC-0PJ6')
   for (const t of ['', 'FERN', '14SC-0PJ', 'FERN-14SC-0PJU', 'acme/birch', 'https://github.com/acme/kb', '0000-0000']) expect(fromId(t), t).toBeNull()
 })
 it('catches every single wrong letter, and every two neighbors swapped', () => {

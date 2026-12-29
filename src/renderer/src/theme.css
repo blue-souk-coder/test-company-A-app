@@ -432,6 +432,7 @@ button svg { flex:none }
 .who-for .paths { width:min(700px,calc(100vw - 56px)) }
 /* Three ways to use it, side by side where there is room */
 .who-for .paths.three { width:min(840px,calc(100vw - 56px)); grid-template-columns:repeat(3,1fr) } @media (max-width:700px) { .who-for .paths.three { grid-template-columns:1fr } }
+@media (max-height:760px) and (min-width:800px) { .setup .who-for .heading { margin-inline:-180px } .who-for .paths.three button { padding-block:11px } }
 .pair.one { display:block } .field.code-field { text-align:center; font-size:19px; letter-spacing:.09em; text-transform:uppercase } .code-shown { display:block; font-size:19px; letter-spacing:.09em; text-align:center; user-select:text } .set .code-shown { margin-top:8px; text-align:left; color:var(--ink); font-size:16px }
 @media (max-height:700px) and (max-width:900px) { .chief-in { padding-top:36px; padding-bottom:22px } .seat,.seat .seal { width:104px; height:104px } .chief-says { margin-top:40px } .chief-says ul { margin:26px 0 28px; gap:18px 32px } .chief-says li { padding-top:14px } }
 .paths small { text-wrap:balance }

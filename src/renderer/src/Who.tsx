@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { fromId } from '../../shared/orgid'
+import { fromId, tidy } from '../../shared/orgid'
 import { CREW, CREWS, SEAT, SEATS, type Path } from '../../shared/path'
 import { Icon, type IconName } from './Icon'
 
 /** The very first question. Somebody who was invited has an ID, and everybody else goes on to the next one. */
 export function HasId({ id, onId, onNone, children }: { id: string; onId: (id: string) => void; onNone: () => void; children: React.ReactNode }) {
   const [typed, setTyped] = useState(id), [wrong, setWrong] = useState(false)
-  return <form className="stack" onSubmit={(e) => { e.preventDefault(); if (fromId(typed)) onId(typed.trim().toUpperCase()); else setWrong(true) }}>{children}
+  return <form className="stack" onSubmit={(e) => { e.preventDefault(); if (fromId(typed)) onId(tidy(typed)); else setWrong(true) }}>{children}
     <input className="field code-field" autoFocus spellCheck={false} autoCapitalize="characters" maxLength={24} placeholder="FERN-14SC-0PJ6" aria-label="Organization ID" value={typed} onChange={(e) => { setTyped(e.target.value); setWrong(false) }} />
     {wrong && <p className="found" role="alert">That ID is not quite right. Check each letter and number with the person who gave it to you.</p>}
     <button className="primary big full" disabled={!typed.trim()}>Continue</button><button type="button" className="secondary full" onClick={onNone}>I don’t have one</button></form>

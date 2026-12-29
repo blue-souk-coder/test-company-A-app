@@ -18,3 +18,5 @@ export function fromId(typed: string): number | null {
   const v = [...s.slice(-8).replace(/O/g, '0').replace(/[IL]/g, '1')].map((c) => A.indexOf(c)), d = v.slice(0, 7).reverse(); if (v.includes(-1) || check(d) !== v[7]) return null
   return Number(d.reduceRight((r, x) => r * 32n + BigInt(x), 0n)) || null
 }
+/** The same ID, written the way it was given out. */
+export const tidy = (typed: string) => { const s = typed.toUpperCase().replace(/[^0-9A-Z]/g, ''), n = s.slice(-8).replace(/O/g, '0').replace(/[IL]/g, '1'), word = s.slice(0, -8); return `${word && `${word}-`}${n.slice(0, 4)}-${n.slice(4)}` }

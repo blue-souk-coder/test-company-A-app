@@ -1,6 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { devNull } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -36,6 +35,8 @@ export function say(e: unknown): string {
   return 'Something did not finish. Nothing was lost. Try again in a minute, and if it keeps happening, ask whoever set this up for you.'
 }
 
+/** A file that is not there, so Git reads no settings saved on this computer. Windows has no empty file that Git accepts. */
+const NONE = join(dirname(process.execPath), 'no-settings')
 /** Settings Git gets from the app, over anything saved on this computer or in the folder. A Knowledge Base is files: nothing it holds is ever run. */
 const RULES: [string, string][] = [
   ['core.hooksPath', join(dirname(process.execPath), 'no-hooks')], ['core.fsmonitor', 'false'], ['commit.gpgSign', 'false'], ['core.autocrlf', 'false'], ['core.longpaths', 'true'], ['maintenance.strategy', 'gc'],
@@ -49,7 +50,7 @@ async function env(command: string, opts: Opts) {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(GIT_|GH_|GITHUB_|ELECTRON_RUN_AS_NODE$|PATH$)/i.test(k)) e[k] = v
   e.PATH = process.env.TCA_TEST_PATH ?? (kit ? kit.path : [...(process.env.PATH ?? process.env.Path ?? '').split(delimiter), ...(WIN ? [] : ['/opt/homebrew/bin', '/usr/local/bin'])]).join(delimiter)
   if (command !== 'git' && command !== 'gh') return { ...e, ...opts.env }
-  Object.assign(e, process.env.TCA_TEST_PATH ? {} : kit?.env, { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: devNull, GIT_TEMPLATE_DIR: '', GH_PROMPT_DISABLED: '1', GH_TELEMETRY: 'false', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' })
+  Object.assign(e, process.env.TCA_TEST_PATH ? {} : kit?.env, { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: NONE, GIT_TEMPLATE_DIR: '', GH_PROMPT_DISABLED: '1', GH_TELEMETRY: 'false', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' })
   const rules = [...RULES, ...(kit?.lfs && !process.env.TCA_TEST_PATH ? LFS : [])], token = signed && !opts.plain ? await signed.token() : ''
   if (signed && !opts.plain) e.GH_CONFIG_DIR = signed.dir
   if (token) { e.GH_TOKEN = token; rules.push(['http.https://github.com/.extraHeader', `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`]) }

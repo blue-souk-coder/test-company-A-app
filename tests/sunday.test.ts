@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Backend } from '../src/main/backend'
@@ -18,7 +18,7 @@ import { fakeClaude, git, makeWorld } from './world'
 
 const store = vi.hoisted(() => ({ now: {} as Record<string, unknown> }))
 vi.mock('../src/renderer/src/store', () => ({ useStore: () => store.now, Provider: () => null }))
-const SRC = join(import.meta.dirname, '../src'), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)])).filter((f) => /\.(tsx?|css|html|md)$/.test(f))
+const SRC = join(import.meta.dirname, '../src'), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)])).filter((f) => /\.(tsx?|css|html|md)$/.test(f)).map((f) => f.split(sep).join('/'))
 const said = NOTHING().zone
 
 let w: ReturnType<typeof makeWorld>, claude: Awaited<ReturnType<typeof fakeClaude>>, b: Backend, held: Map<string, string>, calls: { url: URL; method: string }[]
