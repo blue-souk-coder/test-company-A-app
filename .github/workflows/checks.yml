@@ -3,9 +3,9 @@ on: { pull_request: {}, push: { branches: [main] } }
 permissions: { contents: read }
 jobs:
   build-and-test:
-    # A Mac, because the app is a Mac app and some tests use its own document tools
-    runs-on: macos-latest
-    timeout-minutes: 20
+    # Linux, because GitHub often has no Mac free. The one test that needs a Mac is skipped here
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,5 +19,5 @@ jobs:
       # The formatting checker is downloaded on first use. Fetched once here, because npm 10 can break it when several tests download it at the same moment
       - run: npx --yes --package=markdownlint-cli2@0.18.1 -- true
       - run: npm run build
-      # Every unit test. The tests that open the app itself run on a Mac you can see, with npm run test:app
+      # Every unit test but one. That one, and the tests that open the app itself, run on a Mac with npm test and npm run test:app
       - run: npm test
