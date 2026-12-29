@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
 import { seal, toBytes, toText, unseal } from '../src/shared/seal'
-process.env.TCA_TEST_PORT = '47899'
+process.env.TCA_TEST_PORT = '48399'
 const { Phone, PORT } = await import('../src/main/phone')
 
 let phone: InstanceType<typeof Phone>, devices: { id: string; name: string; key: string; seen: string }[], calls: string[]

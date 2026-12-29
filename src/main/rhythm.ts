@@ -2,7 +2,7 @@ import type { OpenItem } from './routines'
 import { fenced, NOTHING, todayHeadings, todayMissing, todayRecords, type Today } from './today'
 import type { Proposal, Workspace } from '../shared/types'
 import { watches } from '../shared/notes'
-import { owns, type Path } from '../shared/path'
+import { handed, owns, type Path } from '../shared/path'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -21,6 +21,8 @@ export const briefDue = (brief: { on: boolean; at: string }, last: string, now: 
 /** What matters most in a morning, for each situation. The headings stay the same for everyone. */
 const EMPHASIS = (p?: Path) => (!p?.kind ? '' : p.kind === 'team'
   ? `\nI work with people at different hours. Say what was finished while I was away, what is waiting on me, and what I am waiting on from someone else, with names and time zones when known.${p.seat === 'lead' ? ' I answer for the whole company, so cover every area, and name the ones with nothing new.' : ' Put my own area first, and other areas only where they change my work.'}\n`
+  : p.kind === 'solo' ? '\nI work for myself. Put first what I have promised to clients and by when, money I am owed or owe, and dates for taxes or insurance. Keep it short enough to act on today. Under "Ideas for today", let one idea save me time.\n'
+  : owns(p) && !handed(p) ? '\nI own this business and already run it. Put first what keeps it running today: jobs and promises to customers, money due in or out, payday, and dates for taxes, licenses, insurance or contracts. Under "Ideas for today", let one idea take something off my hands or get it written down.\n'
   : owns(p) ? '\nI am taking over this business. Put first what keeps it running today: jobs and promises to customers, money due in or out, payday, and dates for taxes, licenses, insurance or contracts. Under "What you may be missing", name the one thing still missing from the handover that matters most. Under "Ideas for today", let one idea help me understand the business better. Explain any term a new owner may not know.\n'
   : '\nI am the assistant to the owner of this business. Put first what I need to do today: customers waiting, the schedule and paperwork that is due. Set apart what needs a decision from the owner.\n')
 

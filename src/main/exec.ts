@@ -42,7 +42,7 @@ const RULES: [string, string][] = [
   ['credential.helper', ''], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/']
 ]
 const LFS: [string, string][] = [['filter.lfs.clean', 'git-lfs clean -- %f'], ['filter.lfs.smudge', 'git-lfs smudge -- %f'], ['filter.lfs.process', 'git-lfs filter-process'], ['filter.lfs.required', 'false']]
-export type Opts = { cwd?: string; timeout?: number; /** Replaces what the app would set. */ env?: Record<string, string>; /** Runs without the GitHub sign-in. */ plain?: boolean }
+export type Opts = { cwd?: string; timeout?: number; /** Replaces what the app would set. */ env?: Record<string, string>; /** Runs without the GitHub sign-in. */ plain?: boolean; /** Handed to the program where someone would type. */ stdin?: string }
 
 async function env(command: string, opts: Opts) {
   const e: Record<string, string> = {}
@@ -75,7 +75,8 @@ export async function run(command: string, args: string[], opts: Opts = {}): Pro
 }
 
 export async function watch(command: string, args: string[], onText: (t: string) => void, opts: Opts = {}): Promise<void> {
-  const child = spawn(...at(command, args), { env: await env(command, opts), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(...at(command, args), { env: await env(command, opts), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  child.stdin.on('error', () => {}); child.stdin.end(opts.stdin ?? '')
   let all = ''
   const take = (d: Buffer) => { all += d; onText(String(d)) }
   child.stdout.on('data', take); child.stderr.on('data', take)

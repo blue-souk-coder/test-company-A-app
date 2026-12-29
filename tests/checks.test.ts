@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { CHECKER, checkFolder } from '../src/main/kb/checks'
 import { style } from '../src/main/kb/style'
@@ -62,4 +62,13 @@ it('checks the formatting inside the app, and never loads rules written as a pro
     put('rule.cjs', code); put('.markdownlint.cjs', code); put('operations/.markdownlint-cli2.cjs', code); put('.markdownlint-cli2.jsonc', JSON.stringify({ config: { MD013: false }, customRules: ['./rule.cjs'], outputFormatters: [['./rule.cjs']], markdownItPlugins: [['./rule.cjs']] })); put('operations/x.md', '# X\n\n\n\nWords\n')
     const said = await style(root, data, ['operations/x.md']); expect(existsSync(ran)).toBe(false); expect(said.join('\n')).toContain('MD012')
   } finally { rmSync(data, { recursive: true, force: true }) }
+})
+it('leaves the guides at the top to a company\u2019s own checker, until one of them keeps to its rules', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'guides-')), put = (p: string, t: string) => { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), t) }
+  try {
+    put('docs/schema/frontmatter.schema.json', JSON.stringify({ required: ['title', 'legal_entity'], properties: { title: { type: 'string' }, legal_entity: { enum: ['birch-llc'] } } })); put('docs/scripts/validate_frontmatter.py', 'print("their own")\n')
+    put('AGENTS.md', '---\ntitle: Rules\n---\n\n# Rules\n'); expect(await checkFolder(d, d)).toEqual([])
+    put('notes/keys.md', '---\ntitle: Keys\n---\n\n# Keys\n'); expect(await checkFolder(d, d)).toEqual([expect.stringMatching(/^notes\/keys\.md: .*legal_entity/)])
+    put('PLAN.md', '---\ntitle: Plan\nlegal_entity: birch-llc\n---\n\n# Plan\n'); expect((await checkFolder(d, d)).join()).toContain('AGENTS.md')
+  } finally { rmSync(d, { recursive: true, force: true }) }
 })

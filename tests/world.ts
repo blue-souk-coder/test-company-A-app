@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 
 // The files every new company starts from, with only invented content in them. Tests never read a real Knowledge Base.
 const STARTER = join(import.meta.dirname, '../resources/starter.tar.gz')
@@ -25,6 +25,8 @@ const [x, y] = a
 if (x === '--version') console.log('gh test')
 else if (x === 'auth' && y === 'token') console.log('stand-in-token')
 else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')
+else if (x === 'api' && y.startsWith('repositories/')) { if (y !== 'repositories/1234567890') { console.error('gh: Not Found (HTTP 404)'); process.exit(1) } console.log('{"id":1234567890,"full_name":"acme/kb"}') }
+else if (x === 'api' && y.startsWith('repos/') && at('--jq') === '.id') console.log('1234567890')
 else if (x === 'api' && y === 'user/orgs') console.log('[{"login":"acmegoods"}]')
 else if (x === 'api' && y.startsWith('users/')) console.log(JSON.stringify({ login: y.slice(6), name: null, type: 'Organization' }))
 else if (x === 'api' && y.endsWith('/readme')) console.log('# Test Company A: Knowledge Base\\n\\nThe home of Acme Goods.')
@@ -89,12 +91,12 @@ export function makeWorld({ shared = true } = {}) {
   execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch', 'main', origin])
   for (const k of ['receive.autogc', 'maintenance.auto']) git(origin, 'config', k, 'false') // Git tidies up in the background after a push, and a copy made at that moment can miss a file
   const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
-  git(dir, 'init', '--quiet', '--initial-branch', 'main', prep); git(prep, 'remote', 'add', 'origin', origin); execFileSync('tar', ['-xzf', STARTER, '-C', prep]); mkdirSync(spaces, { recursive: true })
+  git(dir, 'init', '--quiet', '--initial-branch', 'main', prep); git(prep, 'remote', 'add', 'origin', origin); execFileSync(process.platform === 'win32' ? join(process.env.SystemRoot!, 'System32/tar.exe') : 'tar', ['-xzf', STARTER, '-C', prep]); mkdirSync(spaces, { recursive: true })
   for (const f of readdirSync(spaces)) if (f !== 'README.md') rmSync(join(spaces, f))
   if (shared) cpSync(join(import.meta.dirname, 'fixtures/workspaces'), spaces, { recursive: true })
   git(prep, 'add', '-A', '-f'); git(prep, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'Workspaces for the test'); git(prep, 'push', '--quiet', 'origin', 'HEAD:main')
   writeFileSync(join(bin, 'gh'), GH, { mode: 0o755 })
-  const PATH = `${bin}:${process.env.PATH}`
+  const PATH = [bin, process.env.PATH].join(delimiter)
   process.env.TCA_TEST_PATH = PATH; process.env.TCA_TEST_HOME = home; process.env.TCA_WORLD = dir
   const clone = (name = 'test-company-A-KB') => {
     const to = join(home, name)

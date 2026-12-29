@@ -1,23 +1,32 @@
 name: checks
-on: { pull_request: {}, push: { branches: [main] } }
+on: { pull_request: {}, push: { branches: [main, 'build/**'] } }
 permissions: { contents: read }
+concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   build-and-test:
-    # Linux, because GitHub often has no Mac free. The one test that needs a Mac is skipped here
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # On each kind of computer the app is for, and on Linux, which is the quickest to answer
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
+      # A Knowledge Base keeps its line endings, so the files its tests read must keep theirs
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      # The Knowledge Base's own checks are written in Python and need two libraries
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/python"
-          "$RUNNER_TEMP/python/bin/pip" install --quiet 'pyyaml>=6,<7' 'jsonschema>=4.20,<5'
+      # The checks inside the app are compared with the ones GitHub runs, which are written in Python and need two libraries
+      - shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/python"
+          bin="$RUNNER_TEMP/python/bin"; [ -d "$bin" ] || bin="$RUNNER_TEMP/python/Scripts"
+          "$bin/python" -m pip install --quiet 'pyyaml>=6,<7' 'jsonschema>=4.20,<5'
           echo "KB_VENV=$RUNNER_TEMP/python" >> "$GITHUB_ENV"
-      # The formatting checker is downloaded on first use. Fetched once here, because npm 10 can break it when several tests download it at the same moment
-      - run: npx --yes --package=markdownlint-cli2@0.18.1 -- true
+      # Git, Git LFS and GitHub's command, as they travel inside the app
+      - if: runner.os != 'Linux'
+        run: node scripts/tools.mjs
+      - run: node scripts/licenses.mjs
       - run: npm run build
-      # Every unit test but one. That one, and the tests that open the app itself, run on a Mac with npm test and npm run test:app
+      # The sign-in GitHub lends this run can only read this repository. One test uses it to prove the app leaves other sign-ins alone
       - run: npm test
+        env: { TCA_REAL_TOKEN: "${{ runner.os != 'Linux' && github.token || '' }}" }

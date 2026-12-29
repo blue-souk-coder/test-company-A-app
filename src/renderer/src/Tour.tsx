@@ -88,7 +88,7 @@ const TOPICS: [string, string][] = [
   ['How do I use it on my iPhone?', 'Open Settings, then iPhone, and choose Connect an iPhone. Join the same Wi-Fi as your Mac, point the iPhone camera at the code, and tap the link. Then tap Share and Add to Home Screen to keep it like an app. You can use both at the same time. Your Mac needs to be awake with this app open.'],
   ['Can it see my email or bank?', 'Only if you connect them in Settings, under Connections. It can read them and never send, change or pay for anything. You choose which workspaces can use each one.'],
   ['Who can read team chat?', 'Channels are read by everyone in the chat. A message to one person is locked, so only the two of you can read it.'],
-  ['Can I change what I said brings me here?', 'Yes. Open Settings, then You. New chats and briefs follow it from then on. Your workspaces and files stay as they are.'],
+  ['Can I change how I said I use it?', 'Yes. Open Settings, then You. New chats and briefs follow it from then on. Your workspaces and files stay as they are.'],
   ['Can I change a workspace later?', 'Yes, all of it. Open the workspace and choose Workspace settings. Change its name, description, documents and rules, or have the description written again.'],
   ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved files are seen by everyone with access to the Knowledge Base.'],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
@@ -97,9 +97,11 @@ const WORDS: [string, string][] = [['Knowledge Base', 'All the files your compan
 /** What each of the two asks first. */
 const START: Record<string, [string, string][]> = {
   owner: [['I just took over. Where do I begin?', `Ask "What should I ask the previous owner?" while that person can still answer. If this Knowledge Base was made during setup, it has a handover checklist under Operations. Fill in one row at a time, or say what you found and let ${CHIEF.name} draft the change.`], ['Can it tell me which taxes and licenses apply?', 'It can keep the list, the dates and your questions, and show what the records say. An accountant or a lawyer decides what applies to your business.']],
+  runs: [['I already know this business. Where do I begin?', `With what only you know. Ask "Write down how we do something" and explain one job the way you would to a new person. ${CHIEF.name} turns it into a file you can approve.`], ['Can it tell me which taxes and licenses apply?', 'It can keep the list, the dates and your questions, and show what the records say. An accountant or a lawyer decides what applies to your business.']],
+  solo: [['It is only me. What is this for?', `Keeping what you would otherwise hold in your head: what you promised, what you are owed, and what is due. Tell ${CHIEF.name} what happened today, and approve the file it drafts.`], ['Can I bring other people in later?', 'Yes. Invite them to your Knowledge Base on GitHub, then open Settings, You, and change how you use it.']],
   team: [['How do we work without more meetings?', `Have ${CHIEF.name} write a handoff for what you did today, and commit it. A teammate elsewhere can ask what changed while they were away, and carry on from there.`]]
 }
 export function Help({ onTour }: { onTour: () => void }) {
   const { s } = useStore()
-  return <Sheet title="Help"><button className="secondary full" onClick={onTour}>Take the tour</button><h3>Common questions</h3><div className="faq">{[...(START[s.settings.path.kind] ?? []), ...TOPICS].map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div><h3>Words you will see</h3><dl>{WORDS.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl></Sheet>
+  return <Sheet title="Help"><button className="secondary full" onClick={onTour}>Take the tour</button><h3>Common questions</h3><div className="faq">{[...(START[s.settings.path.kind === 'owner' && s.settings.path.runs ? 'runs' : s.settings.path.kind] ?? []), ...TOPICS.filter(([q]) => s.settings.path.kind !== 'solo' || q !== 'Who can read team chat?')].map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div><h3>Words you will see</h3><dl>{WORDS.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl></Sheet>
 }

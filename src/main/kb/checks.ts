@@ -35,6 +35,12 @@ async function text(at: string): Promise<string> {
 }
 const rulesAt = (root: string, rel: string): Rules | null => { try { return JSON.parse(readFileSync(join(root, rel), 'utf8')) as Rules } catch { return null } }
 
+/** A company's own checker may leave the guides at the top alone. It looks at them when one that is already there keeps to the rules. */
+const covers = (root: string, schema: Rules) => readdirSync(root).some((f) => {
+  if (!f.endsWith('.md') || SKIP.includes(f) || LOOSE.includes(f)) return false
+  try { return !faultsIn(readSettings(readFileSync(join(root, f), 'utf8')).meta, schema).length } catch { return false }
+})
+
 /**
  * What is wrong with the files in `dir`, by the rules saved in `root`. Everything here is read, and nothing in either folder is run.
  */
@@ -51,7 +57,7 @@ export async function checkFolder(root: string, dir: string): Promise<string[]> 
       if (!(own && e.message === 'no frontmatter' && existsSync(join(root, rel)) && !readFileSync(join(root, rel), 'utf8').startsWith('---'))) wrong.push(`${rel}: ${e.message}`)
       continue
     }
-    wrong.push(...faultsIn(meta, schema).map((f) => `${rel}: ${inWords(f)}`))
+    if (!own || rel.includes('/') || covers(root, schema)) wrong.push(...faultsIn(meta, schema).map((f) => `${rel}: ${inWords(f)}`))
     const id = key(meta.id)
     if (!own && heading(body) !== (meta.title ?? null)) wrong.push(`${rel}: the # heading must match title`)
     if (ids.has(id) && !(own && id === null)) wrong.push(`${rel}: duplicate id, also in ${ids.get(id)}`)

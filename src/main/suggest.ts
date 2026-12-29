@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { writeNotes } from '../shared/notes'
-import { owns, type Crew, type Path, type Seat } from '../shared/path'
+import { handed, owns, type Crew, type Path, type Seat } from '../shared/path'
 import { STONES, SYMBOLS, type StoneName, type SymbolName, type Workspace } from '../shared/types'
 
 /** Turns "what I work on" into workspace drafts. A person reviews every one before it exists. */
@@ -41,6 +41,9 @@ Join areas where a business of this size would, so that every area has a home an
 Never state that a particular tax, filing, license or law applies to them. Say it will be found, listed and checked with their accountant or lawyer. Never suggest writing down a password.
 
 Before you answer, test each workspace: would it read the same for a business in a different trade? If so, make it more particular.`
+/** The same, for a business that is not changing hands, and for one person alone. */
+const RUNNING = WHOLE.replace('This person is taking it over from its previous owner and answers for all of it', 'This person owns it, already runs it and answers for all of it').replace('- the handover: what the previous owner knew, promised and left behind, and what is still missing', '- how things are done: what is only in the owner\'s head and should be written down')
+const BY_ONE = WHOLE.replace('recommend 5 or 6 workspaces', 'recommend 3 or 4 workspaces').replace('This person is taking it over from its previous owner and answers for all of it', 'This person works for themselves and does all of it alone').replace('- the handover: what the previous owner knew, promised and left behind, and what is still missing\n', '').replace('- the schedule, and whoever does the work', '- their own schedule and deadlines').replace('- people and payroll, or how the owner is paid when there is nobody else\n', '')
 const EXACT = `- from: 1 to 3 short phrases copied exactly, word for word, from what they wrote about their role, that this workspace answers. If you cannot find one, do not recommend the workspace.`, OPEN = '- from: 1 to 3 short phrases copied exactly, word for word, from what they wrote about their role, that this workspace answers. Use an empty list when they wrote nothing about this area, and then let "why" say plainly which part of running the business it covers.'
 const EACH = (from: string, folders: string) => `Put the most useful first. Do not overlap. For each:
 ${from}
@@ -70,9 +73,9 @@ const LEAD = 'This person answers for the whole company. Make the first workspac
 /** What Claude is asked, for this person's situation. */
 export function designer(p?: Path, adding = false): string {
   if (!p?.kind) return SYSTEM
-  const whole = owns(p) && !adding, over = !adding && p.kind === 'team' && p.seat === 'lead', read = p.kind === 'team' ? READ : READ.replace('a small company of 2 to 10 people', 'a small, established business that is changing hands. Its new owner may be alone, have one assistant, or have a small team')
-  const more = p.kind === 'owner' ? CREW_ADDS[p.crew] : over ? `${APART} ${LEAD}` : p.seat === 'lead' ? APART : `${APART} Their area is given in <situation>. Leave the other areas to the people who hold them.`
-  return `${read}\n\n${whole ? WHOLE : OWN_PART}\n\n# This person\n\n${more}\n\n${EACH(whole ? OPEN : EXACT, over ? '2 to 4 (up to 8 for the overview)' : '2 to 4')}`
+  const whole = owns(p) && !adding, over = !adding && p.kind === 'team' && p.seat === 'lead', read = p.kind === 'team' ? READ : READ.replace('a small company of 2 to 10 people', p.kind === 'solo' ? 'one person who works for themselves, with no team' : handed(p) ? 'a small, established business that is changing hands. Its new owner may be alone, have one assistant, or have a small team' : 'a small, established business. Its owner already runs it, and may be alone, have one assistant, or have a small team')
+  const more = p.kind === 'solo' ? CREW_ADDS.alone : p.kind === 'owner' ? CREW_ADDS[p.crew] : over ? `${APART} ${LEAD}` : p.seat === 'lead' ? APART : `${APART} Their area is given in <situation>. Leave the other areas to the people who hold them.`
+  return `${read}\n\n${whole ? (p.kind === 'solo' ? BY_ONE : handed(p) ? WHOLE : RUNNING) : OWN_PART}\n\n# This person\n\n${more}\n\n${EACH(whole ? OPEN : EXACT, over ? '2 to 4 (up to 8 for the overview)' : '2 to 4')}`
 }
 
 const clip = (n: number) => z.string().transform((s) => s.replace(/\s*\u2014\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n)).pipe(z.string().min(1))
@@ -117,6 +120,13 @@ const OWNER: Plain[] = [
   ['Money & Payroll', 'See what comes in, what goes out, and who needs to be paid.', 'Invoices, bills, the bank and payday. It prepares a monthly summary in plain words, and points out what is unpaid and what is due.', 'chart', ['finance', 'people'], ['Monthly money summary', 'Payday checklist'], ['Unpaid invoices', 'Bills and paydays coming up'], ['Explain last month in plain words']],
   ['Taxes & Licenses', 'Keep every filing, permit and policy in one list with its date.', 'Registration, taxes, permits, insurance and contracts. It keeps the list and the dates, and prepares questions for your accountant or lawyer.', 'scales', ['legal', 'finance', 'governance'], ['List of dates and filings', 'Questions for the accountant'], ['Dates that are coming up'], ['List what I should check with an accountant']]
 ]
+/** For an owner who already runs it, what is only in their head comes before any handover. */
+const WRITTEN: Plain = ['How We Work', 'Get what is in your head written down, one piece at a time.', 'How things are done here, so the business does not depend on one person remembering. It turns what you explain into short instructions, and shows what is not written down yet.', 'book', ['operations', 'governance', 'people'], ['How-to for one job', 'List of what to write down next'], ['Work only one person knows how to do'], ['Help me write down how we do a job']]
+const SOLO: Plain[] = [
+  ['Client Work', 'Keep track of clients, quotes and what you have promised.', 'The people you work for and what each one is waiting on. It drafts quotes and follow-ups, and keeps track of what was promised.', 'people', ['market', 'product', 'business'], ['Client quote', 'Follow-up note'], ['Work promised and not yet done'], ['Write a quote for a client']],
+  ['My Week', 'Plan the week around the work that matters.', 'Your days and weeks, laid out for one person. It prepares the week ahead and a short list for each day.', 'calendar', ['operations', 'meetings'], ['Week ahead', 'Daily list'], ['Things without a date'], ['Help me plan this week']],
+  ['Money & Taxes', 'See what you are owed, what you owe, and what to set aside.', 'Invoices, bills and tax dates in one place. It prepares a monthly summary in plain words, and points out what is unpaid and what is due.', 'chart', ['finance', 'legal'], ['Monthly money summary', 'List of tax dates'], ['Unpaid invoices', 'Dates that are coming up'], ['Explain last month in plain words']]
+]
 const HELPER: Plain[] = [
   ['Customer Desk', 'Answer customers and keep track of what they were told.', 'The calls, messages and questions that reach you first. It drafts replies and keeps track of what was promised.', 'chat', ['market', 'product'], ['Reply to a customer', 'Call notes'], ['Customers waiting for an answer'], ['Help me answer a customer']],
   ['Job Schedule', 'Keep the calendar and the jobs in order.', 'The week and who goes where. It prepares the schedule and points out what has no date yet.', 'calendar', ['operations', 'meetings'], ['Week ahead', 'Daily job list'], ['Jobs without a date'], ['Help me lay out this week']],
@@ -131,7 +141,7 @@ const AREA: Record<Seat, Plain> = {
 }
 /** Starting points for each situation, so nobody is stuck without a key or a connection. */
 export function plain(p?: Path): Draft[] {
-  const all = !p?.kind ? [PLANS, CLIENTS, MONEY] : p.kind === 'owner' ? owns(p) ? OWNER : HELPER : [AREA[p.seat], HANDOFFS, p.seat === 'other' ? CLIENTS : PLANS]
+  const all = !p?.kind ? [PLANS, CLIENTS, MONEY] : p.kind === 'solo' ? SOLO : p.kind === 'owner' ? !owns(p) ? HELPER : handed(p) ? OWNER : [WRITTEN, ...OWNER.slice(1)] : [AREA[p.seat], HANDOFFS, p.seat === 'other' ? CLIENTS : PLANS]
   return all.map(([name, purpose, about, symbol, reads, items, watch, asks], i) => ({ name, purpose, symbol, stone: PALETTE[i]!, members: ['everyone'], reads: reads.map((f) => `${f}/`), always: ['Show which file each fact came from.', 'Say plainly when something is missing.'], never: ['Guess at a number, a name or a date.'], recurring: [], save_prompts: 'when-finished', notes: writeNotes(name, { about, items: [...items], asks: [...asks], watch: [...watch] }) }))
 }
 

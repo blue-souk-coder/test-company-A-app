@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:app": "playwright test",
     "listen": "mkdir -p native/bin && xcrun swiftc -O -target arm64-apple-macos13.0 native/listen.swift -o native/bin/listen",
-    "dist": "npm run build && npm run listen && electron-builder --mac"
+    "parts": "node scripts/tools.mjs && node scripts/licenses.mjs",
+    "dist": "npm run build && npm run listen && npm run parts && electron-builder --mac"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

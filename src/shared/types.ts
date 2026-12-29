@@ -141,7 +141,7 @@ export type AppState = {
   past: PastView | null
   /** Files waiting to be worked on. */
   books: Book[]
-  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null
+  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null; /** What someone joining types in. Empty for a person on their own, and until GitHub has answered. */ orgId: string
   /** Setups that were set aside, on this Mac. */
   earlier: number
   drafting: Drafting[]
@@ -206,6 +206,8 @@ export type Api = {
   routine(p: { id: 'meetings' | 'sweep'; on: boolean; now?: boolean }): Promise<ChatView | null>
   chatStop(p: { id: string }): Promise<void>
   /** Opens a file made in a chat, in whichever app the Mac uses for it. */
+  /** Opens the list of what travels inside the app, and the license of each part. */
+  licenses(): Promise<void>
   madeOpen(p: { chat: string; id: string }): Promise<void>
   /** Asks where to keep a copy, and gives back the folder's name, or null when the person changed their mind. */
   madeSave(p: { chat: string; id: string }): Promise<string | null>
@@ -269,6 +271,8 @@ export type Api = {
   github(): Promise<{ login: string | null; company: string }>
   githubSignIn(): Promise<{ login: string }>
   checkRepo(p: { link: string }): Promise<RepoCheck>
+  /** The same, by Organization ID. */
+  checkId(p: { id: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>
   /** Who can read the Knowledge Base on GitHub. Only from a person's click, on the Mac. */
   visibility(p: { isPublic: boolean; sure: boolean }): Promise<void>

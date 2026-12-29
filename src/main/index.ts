@@ -56,6 +56,7 @@ app.whenReady().then(async () => {
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
     reach: testing ? async () => (existsSync(join(dataDir, 'firewall')) ? 'blocked' : 'ok') : undefined,
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace('https://api.github.com', process.env.TCA_TEST_GITHUB!), init)) as typeof fetch : undefined,
+    licenses: async () => { if (!testing) await shell.openPath(app.isPackaged ? join(process.resourcesPath, 'licenses.txt') : join(import.meta.dirname, '../../native/licenses.txt')) },
     studio, openFile: async (path) => { if (testing) return; const why = await shell.openPath(path); if (why) throw new Error('This Mac has no app that opens this kind of file. Save a copy and open it elsewhere.') },
     saveFile: async (path, name) => {
       let to = join(testing ? dataDir : app.getPath('downloads'), name)

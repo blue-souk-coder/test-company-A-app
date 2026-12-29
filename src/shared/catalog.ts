@@ -51,7 +51,7 @@ const ORDER: Record<'owner' | 'team', Group[]> = {
   team: ['files', 'projects', 'startup', 'banks', 'books', 'spending', 'customers', 'paid', 'marketing', 'selling', 'shipping', 'people', 'legal', 'jobs']
 }
 const FIRST = { owner: ['quickbooks', 'gmail', 'calendar', 'gusto', 'square', 'drive', 'stripe', 'dropbox', 'mercury'], team: ['gmail', 'calendar', 'notion', 'mercury', 'github', 'linear', 'drive', 'stripe', 'granola', 'quickbooks'] }
-const side = (p?: Path) => (p?.kind === 'owner' ? 'owner' : 'team')
+const side = (p?: Path) => (p?.kind === 'owner' || p?.kind === 'solo' ? 'owner' : 'team')
 export const groups = (p?: Path) => ORDER[side(p)].map((id) => ({ id, ...GROUPS[id] }))
 const bare = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()} `
 /** Names that are also everyday words, which prove nothing in a sentence about someone's work. */

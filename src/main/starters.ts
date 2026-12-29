@@ -1,4 +1,4 @@
-import type { Path } from '../shared/path'
+import { handed, type Path } from '../shared/path'
 
 /** One first file for a new company, about the thing its people need most. Everything empty says so, and nothing is assumed. The names, ids and dates are the template's own, which the setup script swaps for the company's. */
 const page = (id: string, title: string, summary: string, tags: string, body: string) => `---
@@ -85,5 +85,5 @@ Not decided yet. Agree on how long to wait for an answer, and who decides when s
 Not decided yet. A good starting point is to meet only for what a written note could not settle.`)
 
 export function starterFile(p?: Path): { path: string; text: string } | null {
-  return p?.kind === 'owner' ? { path: 'operations/handover-checklist.md', text: HANDOVER } : p?.kind === 'team' ? { path: 'operations/working-across-time-zones.md', text: HOURS } : null
+  return handed(p) ? { path: 'operations/handover-checklist.md', text: HANDOVER } : p?.kind === 'team' ? { path: 'operations/working-across-time-zones.md', text: HOURS } : null
 }

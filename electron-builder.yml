@@ -3,9 +3,14 @@ productName: Knowledge Base
 artifactName: Knowledge-Base-${version}-${arch}.${ext}
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
-extraResources: [{ from: native/bin/listen, to: listen }, { from: resources/starter.tar.gz, to: starter.tar.gz }]
+extraResources:
+  - { from: resources/starter.tar.gz, to: starter.tar.gz }
+  - { from: 'native/tools/${os}-${arch}', to: tools }
+  - { from: native/licenses.txt, to: licenses.txt }
+  - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }
 electronLanguages: [en]
 mac:
+  extraResources: [{ from: native/bin/listen, to: listen }]
   category: public.app-category.productivity
   icon: build/icon.icns
   target: [dmg]

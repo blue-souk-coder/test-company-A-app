@@ -21,14 +21,14 @@ export class SignIn {
   }
 
   /** Signs in on GitHub's own page. `how` is only for the proof in tests, where nobody can press a button. */
-  async begin(onCode: (code: string) => void, how: string[] = ['--web', '--scopes', 'repo,workflow'], input?: Record<string, string>): Promise<void> {
-    mkdirSync(this.o.dir, { recursive: true }); const home = mkdtempSync(join(this.o.dir, 'sign-in-')), apart = { GH_CONFIG_DIR: home, ...(process.platform === 'win32' ? {} : { HOME: home }), ...input }
+  async begin(onCode: (code: string) => void, how: string[] = ['--web', '--scopes', 'repo,workflow'], stdin?: string): Promise<void> {
+    mkdirSync(this.o.dir, { recursive: true }); const home = mkdtempSync(join(this.o.dir, 'sign-in-')), apart = { GH_CONFIG_DIR: home, ...(process.platform === 'win32' ? {} : { HOME: home }) }
     const theirs = process.platform === 'win32' ? await who() : null; let all = '', sent = false
     try {
       await watch('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--insecure-storage', ...how], (t) => {
         all += t; const code = /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(all)?.[1]
         if (code && !sent) { sent = true; onCode(code) }
-      }, { plain: true, env: apart })
+      }, { plain: true, env: apart, stdin })
       const token = tokenIn(readFileSync(join(home, 'hosts.yml'), 'utf8')); if (!token) throw new Error('GitHub did not confirm the sign-in. Try again.')
       this.o.vault.set(NAME, token)
     } finally {
