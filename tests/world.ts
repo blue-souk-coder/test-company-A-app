@@ -5,9 +5,10 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-// The template as it was with only invented content in it. Tests never read what a person has saved since.
-const TEMPLATE_ONLY = '9375902'
-const KB = resolve(process.env.KB_REPO ?? join(import.meta.dirname, '../../test-company-A-KB'))
+// The files every new company starts from, with only invented content in them. Tests never read a real Knowledge Base.
+const STARTER = join(import.meta.dirname, '../resources/starter.tar.gz')
+// The checks are written in Python. Their two libraries come from here when it exists, and from the computer's own Python when it does not
+const PYTHON = resolve(process.env.KB_VENV ?? join(import.meta.dirname, '../../test-company-A-KB/.venv'))
 export const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
 /** Stands in for the GitHub command. "Merging" squashes the branch into main, as GitHub would. */
@@ -81,22 +82,20 @@ export function makeWorld({ shared = true } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))
   const origin = join(dir, 'origin.git'), bin = join(dir, 'bin'), home = join(dir, 'kb'), data = join(dir, 'data')
   for (const d of [bin, home, data]) mkdirSync(d)
-  execFileSync('git', ['clone', '--quiet', '--bare', '--single-branch', '--branch', 'main', KB, origin])
+  execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch', 'main', origin])
   for (const k of ['receive.autogc', 'maintenance.auto']) git(origin, 'config', k, 'false') // Git tidies up in the background after a push, and a copy made at that moment can miss a file
-  const tip = git(KB, 'rev-parse', process.env.KB_REF ?? TEMPLATE_ONLY)
-  git(origin, 'update-ref', 'refs/heads/main', tip); git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   const prep = join(dir, 'prep'), spaces = join(prep, '.claude/workspaces')
-  git(dir, 'clone', '--quiet', origin, prep); mkdirSync(spaces, { recursive: true })
+  git(dir, 'init', '--quiet', '--initial-branch', 'main', prep); git(prep, 'remote', 'add', 'origin', origin); execFileSync('tar', ['-xzf', STARTER, '-C', prep]); mkdirSync(spaces, { recursive: true })
   for (const f of readdirSync(spaces)) if (f !== 'README.md') rmSync(join(spaces, f))
   if (shared) cpSync(join(import.meta.dirname, 'fixtures/workspaces'), spaces, { recursive: true })
-  git(prep, 'add', '-A'); git(prep, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'Workspaces for the test'); git(prep, 'push', '--quiet', 'origin', 'HEAD:main')
+  git(prep, 'add', '-A', '-f'); git(prep, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'Workspaces for the test'); git(prep, 'push', '--quiet', 'origin', 'HEAD:main')
   writeFileSync(join(bin, 'gh'), GH, { mode: 0o755 })
   const PATH = `${bin}:${process.env.PATH}`
   process.env.TCA_TEST_PATH = PATH; process.env.TCA_TEST_HOME = home; process.env.TCA_WORLD = dir
   const clone = (name = 'test-company-A-KB') => {
     const to = join(home, name)
     git(dir, 'clone', '--quiet', origin, to)
-    if (existsSync(join(KB, '.venv'))) symlinkSync(join(KB, '.venv'), join(to, '.venv'))
+    if (existsSync(PYTHON)) symlinkSync(PYTHON, join(to, '.venv'))
     git(to, 'config', 'core.hooksPath', '.githooks')
     return to
   }
