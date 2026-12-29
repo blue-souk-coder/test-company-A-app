@@ -100,6 +100,11 @@ describe('joining with an Organization ID', () => {
     g.age('theo-lind'); expect(await theo.call<JoinView>('joinLook', { id })).toEqual({ state: 'expired', login: 'theo-lind', by: 'Nadia Osei' }); expect((await nadia.call<PersonState[]>('orgPeople')).find((p) => p.login === 'theo-lind')!.state).toBe('expired')
     await nadia.call('orgInvite', { login: 'theo-lind' }); expect((await theo.call<JoinView>('joinLook', { id })).state).toBe('invited')
   }, 60_000)
+  it('asks GitHub again when the line drops once, says so when it stays down, and never sends a change twice', async () => {
+    const { GitHub, NO_NET } = await import('../src/main/github'), sent: string[] = [], line = (drops: number) => new GitHub(async () => 't', (async (_: string, i: RequestInit) => { sent.push(i.method!); if (drops-- > 0) throw new TypeError('fetch failed'); return new Response('{"ok":1}') }) as unknown as typeof fetch)
+    expect(await line(1).call('user')).toEqual({ status: 200, data: { ok: 1 } }); await expect(line(2).call('user')).rejects.toThrow(NO_NET); sent.length = 0; await expect(line(1).call('x', { method: 'PUT' })).rejects.toThrow(NO_NET); expect(sent).toEqual(['PUT'])
+    const { id } = await launched(), theo = computer('theo-lind'); g.offline(true); await expect(theo.call('joinEnter', { id })).rejects.toThrow(NO_NET); g.offline(false); await expect(theo.call('joinEnter', { id })).rejects.toThrow('GitHub has not let this account in yet')
+  }, 60_000)
   it('still works when setup was never finished, or the file is broken or too new', async () => {
     const { id } = await launched(), theo = computer('theo-lind'); await theo.call('joinAccept', { id }); expect((await theo.call<Joined>('joinEnter', { id })).state).toBe('set')
     for (const [text, state] of [['{ broken', 'unreadable'], ['{"format":9}', 'newer']] as const) { w.colleague(ORG_FILE, text); expect(await theo.call<Joined>('joinEnter', { id })).toMatchObject({ state, org: null, you: null }); expect((await theo.call<AppState>('state')).problem).toBeNull() }

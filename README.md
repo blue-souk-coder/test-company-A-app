@@ -20,6 +20,7 @@ One administrator does the full setup once: the organization, its home on GitHub
 - What the administrator chose is in `.claude/organization.json`, checked by `src/shared/org.ts`. It never holds a key. After launch it changes only through a draft that an administrator approves, and GitHub decides who is one.
 - Settings, Organization shows people, invitations and what each person receives. Somebody who already uses the app alone can choose **Turn this into an organization** in Settings, You.
 - `src/main/org.ts` does the work and `src/main/github.ts` talks to GitHub. `tests/hub.ts` stands in for GitHub with several accounts. None of this has been run against a real GitHub organization or a real Google Workspace yet.
+- `npm run practice` opens the app against those stand-ins, for a person to set up a made-up organization and join it by hand. Nothing is created or sent.
 
 ## Workspaces
 

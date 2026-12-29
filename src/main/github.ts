@@ -4,7 +4,9 @@ export class GitHub {
   constructor(private token: () => Promise<string>, private web: typeof fetch = fetch) {}
   async call<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<Answer<T>> {
     const token = await this.token().catch(() => ''); if (!token) return { status: 401, data: null as T }
-    const r = await this.web(`https://api.github.com/${path}`, { method: init.method ?? 'GET', redirect: 'follow', signal: AbortSignal.timeout(20_000), body: init.body ? JSON.stringify(init.body) : undefined, headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'knowledge-base-app', authorization: `Bearer ${token}` } }).catch(() => { throw new Error(NO_NET) })
+    const ask = () => this.web(`https://api.github.com/${path}`, { method: init.method ?? 'GET', redirect: 'follow', signal: AbortSignal.timeout(20_000), body: init.body ? JSON.stringify(init.body) : undefined, headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'knowledge-base-app', authorization: `Bearer ${token}` } })
+    // A line that dropped while nobody was using it is tried once more. Only for a question: something that changes GitHub is never sent twice.
+    const r = await ask().catch((e: Error) => { if (init.method && init.method !== 'GET' || e.name === 'TimeoutError') throw e; return ask() }).catch(() => { throw new Error(NO_NET) })
     return { status: r.status, data: await r.json().catch(() => null) as T }
   }
   /** Every page of a list, up to a thousand entries. */

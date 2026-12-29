@@ -11,13 +11,13 @@ import { Secrets } from './secrets'
 import { studio } from './studio'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD', 'TCA_BY_HAND']) delete process.env[k]
 equip(app.isPackaged ? join(process.resourcesPath, 'tools') : join(import.meta.dirname, `../../native/tools/${process.platform === 'darwin' ? 'mac' : 'win'}-${process.arch}`))
-const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA
+const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA, alone = testing && !process.env.TCA_BY_HAND // A practice run is a test with a person at the keys
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
-if (testing) app.setActivationPolicy('accessory')
-const aside = () => { const main = screen.getPrimaryDisplay(), other = testing ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
+if (alone) app.setActivationPolicy('accessory')
+const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
 if (!app.requestSingleInstanceLock()) app.quit()
 
 let win: BrowserWindow | null = null
@@ -34,8 +34,8 @@ function open() {
     backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
-  if (testing) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
-  win.once('ready-to-show', () => (testing ? win?.showInactive() : win?.show()))
+  if (alone) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
+  win.once('ready-to-show', () => (alone ? win?.showInactive() : win?.show()))
   win.on('focus', () => void backend.check())
   win.on('closed', () => { win = null })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

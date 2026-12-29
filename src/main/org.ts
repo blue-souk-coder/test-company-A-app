@@ -235,7 +235,7 @@ export class Organization {
   }
   /** Opens it on this computer, and says what the administrator already filled in for this person. */
   async enter(id: string): Promise<Joined> {
-    const at = await this.look(id); if (at.state !== 'ready') throw new Error('GitHub has not let this account in yet')
+    const at = await this.look(id); if (at.state !== 'ready') throw new Error(at.state === 'offline' ? NO_NET : 'GitHub has not let this account in yet')
     for (const i of this.chatOf(await this.mine() ?? [], at.repo)) await this.d.github.call(`user/repository_invitations/${i.id}`, { method: 'PATCH' })
     const s = this.d.settings(); if (!same(s.repo, at.repo) || !existsSync(s.folder)) await this.d.open(at.repo); await this.d.refresh()
     return this.joined()

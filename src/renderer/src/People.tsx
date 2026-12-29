@@ -50,7 +50,7 @@ export function PeopleList({ people, org, onChange }: { people: Person[]; org: s
   const [form, setForm] = useState<'add' | 'paste' | number | null>(people.length ? null : 'add'), taken = (not?: number) => people.filter((_, i) => i !== not).map((p) => p.login).filter(Boolean)
   return <div className="stack people-list">
     {people.length > 0 && <div className="rows"><div>{people.map((p, i) => form === i ? <PersonForm key={`${i}f`} person={p} taken={taken(i)} onDone={() => setForm(null)} save={(n) => { onChange(people.map((x, j) => (j === i ? n : x))); setForm(null) }} /> : <Row key={p.login || p.name} p={p} org={org} onEdit={() => setForm(i)} onRemove={() => onChange(people.filter((_, j) => j !== i))} />)}</div></div>}
-    {form === 'add' ? <PersonForm taken={taken()} onDone={() => setForm(null)} save={(p) => { onChange([...people, p]); setForm(null) }} /> : form === 'paste' ? <PastePeople taken={people} onDone={() => setForm(null)} onAdd={(p) => { onChange([...people, ...p]); setForm(null) }} />
+    {form === 'add' ? <><PersonForm taken={taken()} onDone={() => setForm(null)} save={(p) => { onChange([...people, p]); setForm(null) }} />{!people.length && <div className="asides"><button type="button" onClick={() => setForm('paste')}>Paste a list of people</button></div>}</> : form === 'paste' ? <PastePeople taken={people} onDone={() => setForm(null)} onAdd={(p) => { onChange([...people, ...p]); setForm(null) }} />
       : <div className="asides"><button type="button" onClick={() => setForm('add')}>Add a person</button><button type="button" onClick={() => setForm('paste')}>Paste a list of people</button></div>}</div>
 }
 /** What somebody does, said once when their title and their area are the same word. */
