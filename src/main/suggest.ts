@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { writeNotes } from '../shared/notes'
+import type { Suggestion } from '../shared/org'
 import { handed, owns, type Crew, type Path, type Seat } from '../shared/path'
 import { STONES, SYMBOLS, type StoneName, type SymbolName, type Workspace } from '../shared/types'
 
@@ -144,6 +145,9 @@ export function plain(p?: Path): Draft[] {
   const all = !p?.kind ? [PLANS, CLIENTS, MONEY] : p.kind === 'solo' ? SOLO : p.kind === 'owner' ? !owns(p) ? HELPER : handed(p) ? OWNER : [WRITTEN, ...OWNER.slice(1)] : [AREA[p.seat], HANDOFFS, p.seat === 'other' ? CLIENTS : PLANS]
   return all.map(([name, purpose, about, symbol, reads, items, watch, asks], i) => ({ name, purpose, symbol, stone: PALETTE[i]!, members: ['everyone'], reads: reads.map((f) => `${f}/`), always: ['Show which file each fact came from.', 'Say plainly when something is missing.'], never: ['Guess at a number, a name or a date.'], recurring: [], save_prompts: 'when-finished', notes: writeNotes(name, { about, items: [...items], asks: [...asks], watch: [...watch] }) }))
 }
+
+/** One starting point for each area of work, and one everybody receives. */
+export const forAreas = (areas: Seat[]): Suggestion[] => { const all = plain({ kind: 'team', crew: 'alone', seat: 'lead' }), trim = ({ members: _, recurring: __, save_prompts: ___, ...w }: Draft) => w; return [...[...new Set(areas)].map((area) => ({ area, ...trim(plain({ kind: 'team', crew: 'alone', seat: area })[0]!) })), { area: 'everyone' as const, ...trim(all[1]!) }].map((w, i) => ({ ...w, stone: PALETTE[i % PALETTE.length]! })) }
 
 export type Describe = { name: string; purpose: string; about: string; tools: string[]; items: string[]; watch: string[] }
 export const DESCRIBE = `You write the short description shown inside one workspace of a company's Knowledge Base app. The assistant there reads the company's files, writes documents, and asks before anything is saved. It can read from other apps only if the person has connected them.

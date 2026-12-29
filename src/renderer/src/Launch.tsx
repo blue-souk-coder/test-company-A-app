@@ -61,22 +61,22 @@ function launching(pen: Pen, live: Live) {
   }
   c.restore()
 }
-export type Work = { goal: number; fresh: boolean; tools: number; failed: string | null; notes: string[]; importing: boolean }
+export type Work = { goal: number; fresh: boolean; tools: number; failed: string | null; notes: string[]; importing: boolean; /** Setting up a whole organization: its people take the place of the tools. */ team?: string }
 export function Launch({ work, onRetry, onBack, onDone }: { work: Work; onRetry: () => void; onBack: () => void; onDone: () => void }) {
   const live = useRef<Live>({ goal: 0, shown: 0, t: 0, rang: [], whole: Infinity }), [part, setPart] = useState(0), [leaving, setLeaving] = useState(false), left = useRef(false); live.current.goal = work.goal
   const [el, at] = useScene((n) => { launching(n, live.current); const l = live.current, now = l.shown >= 1 && n.t - l.whole > 2.2 ? 3 : l.shown >= PARTS[1]! ? 2 : l.shown >= PARTS[0]! ? 1 : 0; if (now !== part) setPart(now) }, [0.4, BEGIN], 9)
   const leave = () => { if (left.current) return; left.current = true; setLeaving(true); setTimeout(onDone, calm() ? 0 : 650) }
-  const built = <ul className="built" role="progressbar" aria-label="Building your Knowledge Base" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(work.goal * 100)}>{['GitHub', 'This Mac', 'Your tools'].map((x, i) => <li key={x} className={part > i ? 'done' : part === i ? 'now' : ''}>{x}</li>)}</ul>
+  const built = <ul className="built" role="progressbar" aria-label="Building your Knowledge Base" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(work.goal * 100)}>{['GitHub', 'This Mac', work.team ? 'Your people' : 'Your tools'].map((x, i) => <li key={x} className={part > i ? 'done' : part === i ? 'now' : ''}>{x}</li>)}</ul>
   const says = [
     [work.fresh ? 'Creating your repository on GitHub.' : 'Opening your repository on GitHub.', 'Where your work is kept safe, with its history.'],
     ['Making your copy on this Mac.', 'It stays up to date by itself from now on.'],
-    work.tools ? ['Connecting your tools.', 'Each one is checked, and only ever read.'] : ['Bringing it into tune.', 'No tools yet. You can add them any time in Settings.']
+    work.team ? ['Bringing your people in.', 'The team chat first, then an invitation for each person.'] : work.tools ? ['Connecting your tools.', 'Each one is checked, and only ever read.'] : ['Bringing it into tune.', 'No tools yet. You can add them any time in Settings.']
   ][Math.min(part, 2)]!
   return <div className={leaving ? 'story launch leaving' : 'story launch'}><canvas ref={el} aria-hidden="true" /><div role="status">
     {work.failed !== null ? words('failed', 'That did not finish.', work.failed || 'Something stopped it. Nothing was lost.', <div className="launch-next"><button className="quiet" onClick={onBack}>Go back</button><button className="primary big" autoFocus onClick={onRetry}>Try again</button></div>)
       : at === 0 ? words('out', `Six specialists set out for ${CHIEF.name}.`, 'They build your Knowledge Base, one part at a time.')
         : at === 1 && part < 3 ? <>{words(part, says[0]!, says[1])}{built}</>
-          : at === 1 && words('ready', 'Your Knowledge Base is ready.', work.importing ? 'Your history is being read now. You approve what is kept.' : 'Next, let\u2019s set up how you work with it.', <>{work.notes.map((x) => <p key={x} className="fine">{x}</p>)}<button className="primary big" autoFocus onClick={leave}>Set up my experience</button></>)}</div></div>
+          : at === 1 && words('ready', work.team ? `${work.team} is ready.` : 'Your Knowledge Base is ready.', work.team ? 'Next, the ID your people use to join.' : work.importing ? 'Your history is being read now. You approve what is kept.' : 'Next, let\u2019s set up how you work with it.', <>{work.notes.map((x) => <p key={x} className="fine">{x}</p>)}<button className="primary big" autoFocus onClick={leave}>{work.team ? 'See your Organization ID' : 'Set up my experience'}</button></>)}</div></div>
 }
 
 // The last movement: the workspaces gather around the Chief of Staff, everyone takes their place, and the figure dissolves into the app.

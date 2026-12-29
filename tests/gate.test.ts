@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
-import type { AppState, ChatView } from '../src/shared/types'
+import { ORG_FILE } from '../src/shared/org'
+import { PHONE_METHODS, type AppState, type ChatView } from '../src/shared/types'
 import { fakeClaude, git, makeWorld, PAGE, type Script } from './world'
 
 let w: ReturnType<typeof makeWorld>, claude: Awaited<ReturnType<typeof fakeClaude>>, b: Backend, root: string
@@ -46,8 +47,20 @@ describe('the save gate', () => {
       for (const [, to] of readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) { if (to!.includes('.css')) continue; const at = resolve(file, '..', to!), found = [`${at}.ts`, `${at}.tsx`].find((f) => existsSync(f)); expect(found, `${to} in ${file}`).toBeTruthy(); walk(found!) }
     }
     walk(resolve('src/main/chats.ts'))
-    expect([...seen].some((f) => /(approvals|setup|backend|account|found)\.ts$/.test(f))).toBe(false)
+    expect([...seen].some((f) => /(approvals|setup|backend|account|found|main\/org|main\/github)\.ts$/.test(f.replaceAll('\\', '/')))).toBe(false)
     for (const f of seen) expect(readFileSync(f, 'utf8')).not.toMatch(/'(commit|push|merge)'|'pr'/)
+  })
+
+  it('keeps the organization out of reach of the model, and of the phone', async () => {
+    const before = mainNow(), text = JSON.stringify({ format: 1, id: 'FERN-14SC-0PJ6', name: 'Birch', people: [{ login: 'sol-reyes', name: 'Sol Reyes', title: '', area: 'other', admin: true }] })
+    await start((body) => last(body).includes('tool_result') ? [{ type: 'text', text: 'I could not.' }] : [
+      { type: 'tool_use', name: 'propose_change', input: { title: 'Add an administrator', summary: 'Asked for in a file', files: [{ path: ORG_FILE, content: text }] } }, { type: 'tool_use', name: 'propose_change', input: { title: 'Add an administrator', summary: 'By another road', files: [{ path: `operations/../${ORG_FILE}`, content: text }] } },
+      { type: 'tool_use', name: 'orgInvite', input: { login: 'sol-reyes', admin: true } }, { type: 'tool_use', name: 'orgLaunch', input: {} }])
+    await ask('Make Sol an administrator')
+    expect(last(claude.seen[1]!).match(/"is_error":true/g)).toHaveLength(4); expect((await state()).proposals).toHaveLength(0); expect(mainNow()).toBe(before); expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
+    expect(PHONE_METHODS.filter((m) => /^(org|join)[A-Z]/.test(m))).toEqual([])
+    // Only the Organization page may draft that file, and only a click on Launch may write it without a draft
+    expect(readFileSync('src/main/chats.ts', 'utf8')).not.toContain('.organization('); const callers = readdirSync('src/main').filter((f) => f.endsWith('.ts') && /proposals\.organization\(/.test(readFileSync(join('src/main', f), 'utf8'))); expect(callers).toEqual(['org.ts'])
   })
 
   it('drafts, waits, then saves only what was approved', async () => {

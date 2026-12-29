@@ -1,3 +1,4 @@
+import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
 import type { SignName } from './signs'
 import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
@@ -29,13 +30,13 @@ export type Workspace = {
   mine?: boolean
 }
 
-export type ProposalFile = { path: string; title: string; isNew: boolean; body: string }
+export type ProposalFile = { path: string; title: string; isNew: boolean; body: string; /** What changed in the organization, in words. */ turns?: { add: boolean; text: string }[] }
 export type ProposalStatus = 'ready' | 'saving' | 'checking' | 'needs-founders' | 'saved' | 'discarded' | 'stuck'
 export type Proposal = {
   /** The first files of a repository that had no rulebook, exactly as the app ships them. */
   first?: true
   id: string; title: string; summary: string; chatId: string | null; files: ProposalFile[]; diff: string; hash: string
-  rules: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
+  rules: boolean; /** Changes something that binds everyone in the organization. */ policy?: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
 }
 
 export type Deliverable = { id: string; title: string; body: string; workspace?: string | null; state: 'asking' | 'waiting' | 'quiet' | 'kept' | 'declined'
@@ -141,7 +142,7 @@ export type AppState = {
   past: PastView | null
   /** Files waiting to be worked on. */
   books: Book[]
-  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null; /** What someone joining types in. Empty for a person on their own, and until GitHub has answered. */ orgId: string
+  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null; /** What someone joining types in. Empty for a person on their own, and until GitHub has answered. */ orgId: string; org: OrgView
   /** Setups that were set aside, on this Mac. */
   earlier: number
   drafting: Drafting[]
@@ -155,7 +156,7 @@ export type AppState = {
 export type PageHit = { path: string; title: string; excerpt: string; status: string; line: number }
 export type PageView = { path: string; title: string; body: string; owner: string; status: string; updated: string; warnings: string[] }
 export type StepLine = { id: string; label: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'note'; detail?: string }
-export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null; /** Nothing is in it yet, so it gets the starter files. */ empty?: boolean; /** The first files and helpers it does not have yet. */ lacks?: string[] }
+export type RepoCheck = { ok: boolean; repo: string; message: string; folder: string; canSave: boolean; company: string; isPublic: boolean | null; /** Nothing is in it yet, so it gets the starter files. */ empty?: boolean; /** The first files and helpers it does not have yet. */ lacks?: string[]; /** It is set up as an organization already. */ set?: true }
 /** Work that is not in the Knowledge Base yet, grouped by where it was done. */
 export type WorkSource = { id: string; kind: 'session' | 'chief' | 'space' | 'team' | 'private'; name: string; count: number; chats: number }
 export type CommitRun = { chat: string; busy: boolean; failed: boolean; doing: string; said: string; drafts: string[]; left: number }
@@ -275,8 +276,34 @@ export type Api = {
   checkId(p: { id: string }): Promise<RepoCheck>
   connect(p: { repo: string }): Promise<void>
   /** Who can read the Knowledge Base on GitHub. Only from a person's click, on the Mac. */
-  visibility(p: { isPublic: boolean; sure: boolean }): Promise<void>
+  visibility(p: { isPublic: boolean; sure: boolean; /** The people and services of an organization may be read too. */ named?: boolean }): Promise<void>
   createCompany(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean; /** An empty repository that is already on GitHub. Without it, a new one is made. */ repo?: string }): Promise<void>
+  /** Keeps what the administrator has filled in so far, on this computer. Without anything to keep, it only begins. */
+  orgSave(p: Partial<Omit<OrgDraft, 'done' | 'began'>>): Promise<void>
+  orgDrop(): Promise<void>
+  /** Leaves setup for the app, and remembers what was put off. */
+  orgFinish(): Promise<void>
+  orgHomes(): Promise<Home[]>
+  /** Whether a GitHub username belongs to somebody, and who. */
+  orgPerson(p: { login: string }): Promise<{ login: string; name: string; picture: string } | null>
+  /** Creates, shares and sends everything the review showed. Pressed again, it carries on where it stopped. */
+  orgLaunch(): Promise<{ id: string; notes: string[] }>
+  /** Starting points for each area of work, and one for everyone. */
+  orgSuggest(p: { areas: Path['seat'][] }): Promise<Suggestion[]>
+  orgPeople(): Promise<PersonState[]>
+  orgInvite(p: { login: string; /** Given the right to look after it. Left out, the organization file says. */ admin?: boolean }): Promise<void>
+  /** Takes away a person's access on GitHub. The file that lists them is changed apart from this. */
+  orgShut(p: { login: string }): Promise<void>
+  /** Drafts a change to the organization file, for an administrator to look over and approve. */
+  orgChange(p: { edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces'>>; named?: boolean }): Promise<Proposal>
+  orgGoogleDone(): Promise<void>
+  orgCheck(): Promise<void>
+  joinLook(p: { id: string }): Promise<JoinView>
+  /** Says yes to the invitations that belong to this ID. */
+  joinAccept(p: { id: string }): Promise<void>
+  joinEnter(p: { id: string }): Promise<Joined>
+  /** The little a new person says about themselves, and the workspaces for their area. */
+  joinDone(p: { name: string; title: string; area: Path['seat'] }): Promise<void>
   setKey(p: { key: string; space?: string; owner?: Settings['keyOwner'] }): Promise<{ needsWorkspace: boolean }>
   removeKey(): Promise<void>
   phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove' | 'check' | 'firewall'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>

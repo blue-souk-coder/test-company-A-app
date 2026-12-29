@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { ORG_FILE } from '../../shared/org'
 
 const HIDDEN = ['.git', '.githooks', '.venv', 'node_modules', 'restricted']
 const RULES = [/^AGENTS\.md$/i, /(^|\/)CLAUDE\.md$/i, /^\.claude\//i, /^\.github\//i, /^docs\/schema\//i, /^governance\/policies\//i]
@@ -37,6 +38,7 @@ export function writablePath(root: string, given: string) {
 }
 
 export const isHidden = (name: string) => HIDDEN.includes(name.toLowerCase())
-export const isRules = (rel: string) => RULES.some((r) => r.test(rel))
+/** The organization file is in the same folder as the rules, and says for itself which of its changes bind everyone. */
+export const isRules = (rel: string) => rel !== ORG_FILE && RULES.some((r) => r.test(rel))
 export const inScope = (rel: string, reads: string[] | null) =>
   !reads || !rel.includes('/') || [...reads, ...ALWAYS_OPEN].some((r) => rel.startsWith(r))

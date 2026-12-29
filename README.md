@@ -10,7 +10,16 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
 4. Nothing else needs installing. Git, GitHub's helper and the checks are inside the app, and it leaves any tools and sign-ins already on the computer alone.
-5. Enter your **Organization ID**, or choose **I don't have one** and say how you will use it: working for yourself (five steps), owning a business, or setting it up for an organization (seven). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+5. Enter your **Organization ID**, or choose **I don't have one** and say how you will use it: working for yourself (five steps), owning a business (seven), or setting it up for an organization (see below). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+
+## Organizations
+
+One administrator does the full setup once: the organization, its home on GitHub, the Claude policy, Google, the apps people receive, the people themselves, and a workspace or two for each area. Everything is kept as it is filled in, and nothing is created or sent before **Launch**. It ends with an **Organization ID** and a welcome message to send. Everyone else types the ID, accepts the invitation inside the app, adds their own Claude key, and is in.
+
+- The ID is an address, not a password. Somebody who was not invited learns nothing from it, not even the organization's name.
+- What the administrator chose is in `.claude/organization.json`, checked by `src/shared/org.ts`. It never holds a key. After launch it changes only through a draft that an administrator approves, and GitHub decides who is one.
+- Settings, Organization shows people, invitations and what each person receives. Somebody who already uses the app alone can choose **Turn this into an organization** in Settings, You.
+- `src/main/org.ts` does the work and `src/main/github.ts` talks to GitHub. `tests/hub.ts` stands in for GitHub with several accounts. None of this has been run against a real GitHub organization or a real Google Workspace yet.
 
 ## Workspaces
 

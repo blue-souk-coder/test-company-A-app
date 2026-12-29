@@ -1,8 +1,9 @@
 import type { Proposal } from '../shared/types'
 import { CHIEF } from '../shared/chief'
+import { ORG_FILE, readOrg } from '../shared/org'
 import { CommandError, run } from './exec'
 import type { Proposals, Stored } from './kb/proposals'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { exclusive, trunk } from './kb/repo'
 
@@ -12,7 +13,7 @@ import { exclusive, trunk } from './kb/repo'
  * and tests/gate.test.ts fails if that ever changes.
  */
 export class Approvals {
-  constructor(private proposals: Proposals, private who: () => { name: string; email: string }, private onSaved: () => void, private readers: { open: () => Promise<boolean | null>; chosen: () => boolean }) {}
+  constructor(private proposals: Proposals, private who: () => { name: string; email: string }, private onSaved: () => void, private readers: { open: () => Promise<boolean | null>; chosen: () => boolean; /** GitHub's answer to whether this person runs the organization. */ admin: () => Promise<boolean | null>; /** Said yes to naming people and services where anyone can read them. */ named: () => boolean }) {}
 
   async approve(input: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal> {
     const p = this.proposals.get(input.id)
@@ -25,6 +26,7 @@ export class Approvals {
       }
       if (p.problems.length) throw new Error('This draft still has something to fix')
       if (now.rules && !input.rulesConfirmed) throw new Error('This changes the shared rules. Confirm that whoever signs off on rules has agreed first.')
+      if (now.policy && !input.rulesConfirmed) throw new Error('This changes a rule for everyone in the organization. Confirm it first.')
       this.proposals.update(p, { status: 'saving', note: undefined, approved: undefined })
       try { await this.send(p) } catch (e) {
         const note = plain(e)
@@ -40,10 +42,11 @@ export class Approvals {
     const open = await this.readers.open()
     if (open === null) throw new Error(OFFLINE)
     if (open && !this.readers.chosen()) throw new Error(PUBLIC)
+    if (p.files.some((f) => f.path === ORG_FILE)) await this.organization(p, open)
     const { name, email } = this.who(), main = await trunk(p.dir)
     const me = ['-c', `user.name=${name}`, '-c', `user.email=${email}`]
     if ((await git('status', '--porcelain')).trim() || (await git('rev-parse', 'HEAD')).trim() === p.base) {
-      await git(...me, 'commit', '--quiet', '-m', p.title, '-m', `Why: ${p.summary}`, '-m', `Approved by ${name} in the desktop app. ${p.first ? 'The first files, as they come with the app.' : 'Drafted by the Chief of Staff.'}`)
+      await git(...me, 'commit', '--quiet', '-m', p.title, '-m', `Why: ${p.summary}`, '-m', `Approved by ${name} in the desktop app. ${p.files.some((f) => f.path === ORG_FILE) ? 'Changed on the Organization page.' : p.first ? 'The first files, as they come with the app.' : 'Drafted by the Chief of Staff.'}`)
     }
     await git('fetch', '--quiet', 'origin')
     try { await git(...me, 'rebase', '--quiet', `origin/${main}`) } catch {
@@ -68,9 +71,17 @@ export class Approvals {
     this.proposals.update(p, { status: 'checking', sentAt: new Date().toISOString(), waits: left ? undefined : (await git('rev-parse', 'HEAD')).trim() })
   }
 
+  /** The organization file is an administrator's to change, and GitHub says who that is, at the moment it is sent. */
+  private async organization(p: Stored, open: boolean) {
+    const admin = await this.readers.admin(); if (admin === null) throw new Error(OFFLINE)
+    if (!admin) throw new Error('Only an administrator can change the organization. Nothing was sent.')
+    const r = readOrg(readFileSync(join(p.dir, ORG_FILE), 'utf8')); if (!('org' in r)) throw new Error('The organization file would not be readable. Nothing was sent.')
+    if (open && (r.org.people.length || r.org.connections.length) && !this.readers.named()) throw new Error('Anyone on the internet can read this Knowledge Base, and nobody here has agreed to name people and services in it. Nothing was sent.')
+  }
+
   /** Sends again what a person already approved and the connection dropped. A draft that changed since is left alone. */
   async retry() {
-    for (const p of this.proposals.raw().filter((x) => x.status === 'stuck' && x.approved && x.approved === x.hash && !x.rules)) await this.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }).catch(() => {})
+    for (const p of this.proposals.raw().filter((x) => x.status === 'stuck' && x.approved && x.approved === x.hash && !x.rules && !x.policy)) await this.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }).catch(() => {})
   }
 
   /** Follows sent changes until GitHub has merged them. It merges only the exact version a person approved, and only once every check has passed. */

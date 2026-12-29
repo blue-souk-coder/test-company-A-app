@@ -3,11 +3,13 @@ import { CHIEF } from '../../shared/chief'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { bindsAll, ORG_FILE, readOrg, type Org } from '../../shared/org'
+import { inWords as orgWords, turns } from '../../shared/orgwords'
 import type { Proposal } from '../../shared/types'
 import { run } from '../exec'
 import { JsonFile } from '../store'
 import { split, titleOf } from './pages'
-import { inScope, isRules, writablePath } from './paths'
+import { inScope, isRules, safePath, writablePath } from './paths'
 import { checkFolder } from './checks'
 import { exclusive, trunk } from './repo'
 import { style } from './style'
@@ -20,6 +22,7 @@ export const ProposeInput = z.object({
 })
 
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,})/
+const orgIn = (text: string): Org | null => { const r = readOrg(text); return 'org' in r ? r.org : null }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'change'
 
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
@@ -40,17 +43,22 @@ export class Proposals {
   }
   /** Drafts for another company wait until that company is connected again. */
   raw() { return this.file.value.filter((p) => !p.repo || p.repo === this.repo()) }
+  moved(from: string, to: string) { for (const p of this.file.value) if (p.repo === from) p.repo = to; this.file.save() }
   belong(repo: string) { for (const p of this.file.value) p.repo ??= repo; this.file.save() }
   update(p: Stored, patch: Partial<Stored>) { Object.assign(p, patch); this.file.save(); this.changed() }
 
-  async draft(input: z.infer<typeof ProposeInput>, chatId: string | null, reads: string[] | null): Promise<Stored> {
+  /** The one file that is not words. Only the Organization page and setup call this, never a chat, and it still waits for a person's yes like any draft. */
+  organization(x: { title: string; summary: string; content: string; id?: string }): Promise<Stored> { return this.make({ title: x.title, summary: x.summary, files: [{ path: ORG_FILE, content: x.content }], ...(x.id ? { proposal_id: x.id } : {}) }, null, null, true) }
+  draft(input: z.infer<typeof ProposeInput>, chatId: string | null, reads: string[] | null): Promise<Stored> { return this.make(input, chatId, reads, false) }
+  private async make(input: z.infer<typeof ProposeInput>, chatId: string | null, reads: string[] | null, own: boolean): Promise<Stored> {
     return exclusive(async () => {
       const root = this.root()
       const old = input.proposal_id ? this.get(input.proposal_id) : null
       // A chat for the whole company may put any draft right. One inside a workspace keeps to its own.
       if (old && ((old.chatId !== chatId && reads !== null) || old.url || !['ready', 'stuck'].includes(old.status))) throw new Error('That draft can no longer be changed. Start a new one')
+      const place = (at: string, path: string) => (own && path === ORG_FILE ? safePath(at, path) : writablePath(at, path))
       for (const f of input.files) {
-        const { rel, full } = writablePath(root, f.path)
+        const { rel, full } = place(root, f.path)
         if (existsSync(full) && !inScope(rel, reads)) throw new Error(`${rel} is outside this workspace. Suggest choosing ${CHIEF.name} in the side menu and asking there`)
       }
       let p = old
@@ -67,7 +75,7 @@ export class Proposals {
       }
       try {
         for (const f of input.files) {
-          const { full } = writablePath(p.dir, f.path)
+          const { full } = place(p.dir, f.path)
           mkdirSync(dirname(full), { recursive: true })
           writeFileSync(full, f.content.endsWith('\n') ? f.content : `${f.content}\n`)
         }
@@ -87,14 +95,15 @@ export class Proposals {
     await run('git', ['add', '-A'], { cwd: p.dir })
     const diff = await run('git', ['diff', '--cached', '--no-ext-diff', '--no-color', '--full-index', '--no-renames', p.base], { cwd: p.dir })
     const names = (await run('git', ['diff', '--cached', '--name-status', '--no-renames', '-z', p.base], { cwd: p.dir })).split('\0').filter(Boolean)
-    const files: Proposal['files'] = []
+    const files: Proposal['files'] = []; let policy = false
     for (let i = 0; i + 1 < names.length; i += 2) {
       const path = names[i + 1]!
       const raw = existsSync(join(p.dir, path)) ? readFileSync(join(p.dir, path), 'utf8') : ''
+      if (path === ORG_FILE) { const now = orgIn(raw), was = orgIn(await run('git', ['show', `${p.base}:${path}`], { cwd: p.dir }).catch(() => '')); policy = bindsAll(was, now); files.push({ path, title: 'Your organization', isNew: names[i] === 'A', body: now ? orgWords(now) : 'This file cannot be read.', ...(was && now ? { turns: turns(was, now) } : {}) }); continue }
       const { meta, body } = split(raw)
       files.push({ path, title: titleOf(path, meta, body), isNew: names[i] === 'A', body })
     }
-    return { diff, files, rules: files.some((f) => isRules(f.path)), hash: createHash('sha256').update(diff).digest('hex') }
+    return { diff, files, rules: files.some((f) => isRules(f.path)), policy, hash: createHash('sha256').update(diff).digest('hex') }
   }
 
   /** Holds a draft to the rules, with the app's own checks. The files are only read. */
@@ -108,6 +117,7 @@ export class Proposals {
       })().catch((e) => { console.error(e); out.push('The files could not be checked') }),
       style(p.dir, this.dataDir, pages).then((l) => { out.push(...l.slice(0, 12)) }, (e) => { console.error(e); out.push('The formatting check could not run') })
     ])
+    if (paths.includes(ORG_FILE) && !(existsSync(join(p.dir, ORG_FILE)) && orgIn(readFileSync(join(p.dir, ORG_FILE), 'utf8')))) out.push('The organization file would not be readable')
     for (const f of pages) {
       const mine = diff.split(/^diff --git /m).find((d) => d.includes(` b/${f}\n`)) ?? ''
       if (/^\+(?!\+\+).*\u2014/m.test(mine)) out.push(`${f}: replace the em-dashes`)

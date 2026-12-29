@@ -143,6 +143,13 @@ export class Team {
   /** Only from a person's click. Always private, whatever the Knowledge Base is. */
   async start(): Promise<void> {
     const [owner, name] = this.repo.split('/') as [string, string]
+    // One that a first try left half made is finished, not made again
+    const old = await this.call(`repos/${this.repo}`)
+    if (old.status === 200) {
+      if (!(old.data as { private?: boolean }).private) throw new Error('There is already a public repository where the team chat would go, so nothing was set up')
+      const there = await this.call(`repos/${this.repo}/issues?state=open&sort=created&direction=asc&per_page=100`), titles = ((there.status === 200 ? there.data : []) as Issue[]).map((i) => i.title)
+      if (!titles.includes(PEOPLE)) await this.channel(PEOPLE, undefined, true); if (!titles.includes('general')) await this.channel('general'); await this.look(); return
+    }
     const body = { name, private: true, has_wiki: false, has_projects: false, description: 'Team chat for the Knowledge Base app' }
     const r = await this.call(owner.toLowerCase() === this.d.me().toLowerCase() ? 'user/repos' : `orgs/${owner}/repos`, { method: 'POST', body })
     if (r.status === 422) throw new Error('A team chat already exists, but this GitHub account cannot open it. Ask whoever set it up to invite you.')
@@ -161,8 +168,8 @@ export class Team {
     const r = await this.call(`repos/${this.repo}/collaborators/${encodeURIComponent(login)}`, { method: 'PUT', body: { permission: 'triage' } })
     if (r.status >= 300) throw new Error('GitHub did not send the invitation')
   }
-  async channel(name: string, symbol?: SignName): Promise<number> {
-    if (/^(people|private)\b/i.test(name.trim()) && this.channels.length) throw new Error('Choose another name for that channel')
+  async channel(name: string, symbol?: SignName, hall = false): Promise<number> {
+    if (!hall && /^(people|private)\b/i.test(name.trim()) && this.channels.length) throw new Error('Choose another name for that channel')
     const r = await this.call(`repos/${this.repo}/issues`, { method: 'POST', body: { title: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'channel', ...(symbol ? { body: wear(symbol) } : {}) } })
     if (r.status !== 201) throw new Error('The chat could not be added')
     await this.look()

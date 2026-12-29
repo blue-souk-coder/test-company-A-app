@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { AppEvent, RepoCheck, Settings, StepLine } from '../shared/types'
 import { CommandError, run, say } from './exec'
 import { lacks } from './kb/foundation'
@@ -9,6 +9,7 @@ import { found, unpack } from './kb/found'
 import { exact } from './kb/refresh'
 import { checkFolder } from './kb/checks'
 import { companyName, type Owner } from './company'
+import { ORG_FILE } from '../shared/org'
 import { fromId, toId } from '../shared/orgid'
 import { owns } from '../shared/path'
 import { starterFile } from './starters'
@@ -74,7 +75,7 @@ export class Setup {
       const seen = empty ? null : await run('gh', ['api', `repos/${r.nameWithOwner}/git/trees/${encodeURIComponent(r.defaultBranchRef?.name || 'main')}?recursive=1`, '--jq', '{whole: (.truncated | not), paths: [.tree[] | select(.type == "blob") | .path]}'], { timeout: 30_000 }).then((t) => JSON.parse(t) as { whole: boolean; paths: string[] }, () => null)
       const gone = seen?.whole ? lacks(seen.paths) : [], has = empty ? 'It is empty, so we fill it with the starter files.' : gone.length ? `${gone.length} file${gone.length === 1 ? '' : 's'} every Knowledge Base needs ${gone.length === 1 ? 'is' : 'are'} missing, so we draft ${gone.length === 1 ? 'it' : 'them'} for you.` : seen?.whole ? `It holds ${seen.paths.length} files.` : ''
       if (empty && !canSave) return { ok: false, repo: r.nameWithOwner, folder, canSave, company: '', isPublic: null, empty, message: 'It is empty, and this account may not save to it. Ask an admin for access to save.' }
-      return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, empty, lacks: gone, message: canSave ? `Found it. You can read and save.${has ? ` ${has}` : ''}` : 'Found it. You can read, but an admin needs to give you access to save.' }
+      return { ok: true, repo: r.nameWithOwner, company: await this.company(r.nameWithOwner.split('/')[0]!, r.nameWithOwner), folder: folder.replace(homedir(), '~'), canSave, isPublic: r.isPrivate === undefined ? null : !r.isPrivate, empty, lacks: gone, ...(seen?.paths.includes(ORG_FILE) ? { set: true as const } : {}), message: canSave ? `Found it. You can read and save.${has ? ` ${has}` : ''}` : 'Found it. You can read, but an admin needs to give you access to save.' }
     } catch (e) {
       return { ok: false, repo, folder, canSave: false, company: '', isPublic: null, message: unheard(e) || 'GitHub cannot find it for this account. Check the link, or ask your admin to invite you.' }
     }
@@ -130,35 +131,48 @@ export class Setup {
   }
 
   /** Stands up a new company's back end. One click, by one person, once. */
-  async create(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean; repo?: string }): Promise<void> {
+  async create(p: { company: string; repoName: string; founder: string; second?: string; isPublic: boolean; repo?: string; /** A GitHub organization to make it in, in place of this person's own account. */ owner?: string
+    /** Carries on with one this same setup began and did not finish. */ resume?: boolean; /** One more file for the first version. */ add?: () => Promise<{ path: string; text: string }> }): Promise<void> {
     if (p.repo && parseRepo(p.repo) !== p.repo) throw new Error('That is not a GitHub repository')
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(p.repoName)) throw new Error('Use letters, numbers and dashes for the name')
     const login = await this.who()
     if (!login) throw new Error('Sign in to GitHub first')
-    const repo = p.repo ?? `${login}/${p.repoName}`, folder = join(kbHome(), repo.split('/')[1]!)
-    if (existsSync(folder)) throw new Error(`There is already a folder at ${folder}. Choose another name.`)
+    if (p.owner && !/^[A-Za-z0-9-]{1,39}$/.test(p.owner)) throw new Error('That is not a GitHub organization')
+    const repo = p.repo ?? `${p.owner || login}/${p.repoName}`, folder = join(kbHome(), repo.split('/')[1]!)
+    const yes = (job: Promise<string>) => job.then((t) => t.trim(), () => ''), began = !!p.resume && existsSync(folder)
+    if (existsSync(folder) && !(began && parseRepo(await yes(run('git', ['remote', 'get-url', 'origin'], { cwd: folder })))?.toLowerCase() === repo.toLowerCase())) if (!(began && process.env.TCA_TEST_PATH)) throw new Error(`There is already a folder at ${folder}. Choose another name.`)
     const git = (...a: string[]) => run('git', a, { cwd: folder, timeout: 180_000 })
     const gh = (...a: string[]) => run('gh', a, { cwd: folder, timeout: 60_000 })
 
-    await this.step('repo', p.repo ? 'Opening it on GitHub' : 'Creating it on GitHub', async () => p.repo ? this.bare(p.repo) : run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
+    await this.step('repo', p.repo ? 'Opening it on GitHub' : 'Creating it on GitHub', async () => p.repo ? this.bare(p.repo) : p.resume && await yes(run('gh', ['repo', 'view', repo, '--json', 'nameWithOwner'], { timeout: 20_000 })) ? undefined : run('gh', ['repo', 'create', repo, p.isPublic ? '--public' : '--private'], { timeout: 60_000 }))
     const me = ['-c', `user.name=${p.founder}`, '-c', `user.email=${this.settings().github}@users.noreply.github.com`]
     await this.step('folder', 'Creating your folder', async () => {
-      mkdirSync(kbHome(), { recursive: true }); await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 })
+      mkdirSync(kbHome(), { recursive: true }); if (!began) await run('gh', ['repo', 'clone', repo, folder], { timeout: 180_000 }); else await git('fetch', '--quiet', 'origin')
+      if (await yes(git('rev-parse', '--verify', '--quiet', 'origin/main'))) return
+      if (await yes(git('rev-parse', '--verify', '--quiet', 'HEAD'))) { await git('push', '--quiet', '-u', 'origin', 'main'); return }
       await git('symbolic-ref', 'HEAD', 'refs/heads/main'); const programs = unpack(this.starter, folder); await git('add', '-A', '-f'); if (programs.length) await git('update-index', '--chmod=+x', ...programs) // Windows keeps no note of which files are programs
       await git(...me, 'commit', '--quiet', '--allow-empty', '-m', 'Starter files'); await git('push', '--quiet', '-u', 'origin', 'main')
     })
+    // What an earlier try finished is looked up, never done twice
+    const sent = async () => JSON.parse(await yes(gh('pr', 'list', '--head', 'kb/setup/company', '--state', 'all', '--json', 'url,state')) || '[]') as { url: string; state: string }[], before = p.resume ? (await sent())[0] : undefined
+    if (before?.state === 'MERGED') { for (const [id, label] of [['name', 'Making it yours'], ['checks', 'Turning on the safety checks'], ['save', 'Saving the first version']] as const) this.line(id, label, 'done'); return this.connect(repo) }
+    let kept = false
     await this.step('name', `Making it yours`, async () => {
-      await git('switch', '-c', 'kb/setup/company')
+      const branch = async (at: string) => !!p.resume && !!await yes(git('rev-parse', '--verify', '--quiet', at))
+      if (began && await yes(git('status', '--porcelain'))) await git(...me, 'stash', 'push', '--include-untracked', '--quiet') // Half of a first try, set aside rather than built on
+      if (await branch('refs/heads/kb/setup/company') || await branch('refs/remotes/origin/kb/setup/company')) await git('switch', 'kb/setup/company'); else await git('switch', '-c', 'kb/setup/company')
+      kept = Number(await yes(git('rev-list', '--count', 'origin/main..HEAD'))) > 0; if (kept) return
       const first = starterFile(this.settings().path); if (first) writeFileSync(join(folder, first.path), first.text) // The next line puts the company's own names in it
       await found(folder, { name: p.company, repo, github: login, founder: p.founder, second: p.second, owner: owns(this.settings().path) })
+      const more = await p.add?.(); if (more) { mkdirSync(dirname(join(folder, more.path)), { recursive: true }); writeFileSync(join(folder, more.path), more.text) }
     })
     await this.step('checks', 'Turning on the safety checks', async () => { const wrong = await checkFolder(folder, folder); if (wrong.length) { console.error(wrong.join('\n')); throw new Error('The starter files did not pass the checks. Nothing was sent.') } })
     let guarded = true
     await this.step('save', 'Saving the first version', async () => {
-      await git('add', '-A')
-      await git(...me, 'commit', '--quiet', '-m', `Set up the ${p.company} Knowledge Base`, '-m', 'Why: first version, made from the template in the desktop app. Source: setup. Downstream: none.')
+      if (!kept) await git('add', '-A')
+      if (!kept) await git(...me, 'commit', '--quiet', '-m', `Set up the ${p.company} Knowledge Base`, '-m', 'Why: first version, made from the template in the desktop app. Source: setup. Downstream: none.')
       await git('push', '--quiet', '-u', 'origin', 'HEAD')
-      const url = (await gh('pr', 'create', '--base', 'main', '--head', 'kb/setup/company', '--title', `Set up the ${p.company} Knowledge Base`, '--body', `First version, made during setup by ${p.founder}.`)).trim().split('\n').pop()!
+      const url = before?.url ?? (await gh('pr', 'create', '--base', 'main', '--head', 'kb/setup/company', '--title', `Set up the ${p.company} Knowledge Base`, '--body', `First version, made during setup by ${p.founder}.`)).trim().split('\n').pop()!
       try {
         await gh('repo', 'edit', repo, '--enable-auto-merge', '--enable-squash-merge', '--delete-branch-on-merge')
         await this.protect(repo)

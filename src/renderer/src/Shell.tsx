@@ -6,6 +6,7 @@ import { CommitButton } from './Commit'
 import { Icon, IconButton } from './Icon'
 import { Intro } from './Intro'
 import { Landing, landing } from './Launch'
+import { OrgSetup } from './OrgSetup'
 import { Panels } from './Panels'
 import { lift } from './Pulse'
 import { Setup } from './Setup'
@@ -60,6 +61,7 @@ export function Shell() {
   useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, ...(set.setupDone || set.before ? { face: FORMER } : {}) } })) }, [unmet])
   if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <Setup />
+  if (panel?.kind === 'org') return <OrgSetup upgrade onLeave={() => show(null)} />
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
   return (

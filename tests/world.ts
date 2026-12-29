@@ -22,6 +22,18 @@ const prs = fs.existsSync(PRS) ? JSON.parse(fs.readFileSync(PRS)) : []
 const MAIN = git('symbolic-ref', '--short', 'HEAD')
 const at = (n) => a[a.indexOf(n) + 1]
 const [x, y] = a
+// With several people in one test, each has their own GitHub account, and what they may open is decided by the stand-in for GitHub itself
+const WHO = process.env.TCA_WHO || 'test-user', HUB = W + '/hub.json', MADE = W + '/created.json', hub = fs.existsSync(HUB) ? JSON.parse(fs.readFileSync(HUB)) : null, made = fs.existsSync(MADE) ? JSON.parse(fs.readFileSync(MADE)) : []
+if (hub) {
+  const name = x === 'repo' ? a[2] : x === 'api' && y.startsWith('repos/') ? y.split('/').slice(1, 3).join('/') : '', mine = made.some((m) => m.name === name && m.by === WHO), level = mine ? 'admin' : (hub[(name || '').toLowerCase()] || {})[WHO]
+  if (x === 'auth' && y === 'token') { console.log('token-' + WHO); process.exit(0) }
+  if (x === 'api' && y === 'user') { console.log(JSON.stringify({ login: WHO, id: 7 })); process.exit(0) }
+  if (x === 'repo' && y === 'create') { if (fs.existsSync(W + '/no-create')) { console.error('HTTP 403: You need admin access to the organization'); process.exit(1) } made.push({ name: a[2], by: WHO, open: a.includes('--public') }); fs.writeFileSync(MADE, JSON.stringify(made)); process.exit(0) }
+  if (name && !level) { console.error('GraphQL: Could not resolve to a Repository (HTTP 404)'); process.exit(1) }
+  if (x === 'repo' && y === 'view') { console.log(JSON.stringify({ nameWithOwner: name, viewerPermission: level === 'admin' ? 'ADMIN' : 'WRITE', isPrivate: !fs.existsSync(W + '/public'), isEmpty: !git('for-each-ref', 'refs/heads'), defaultBranchRef: { name: MAIN } })); process.exit(0) }
+  if (x === 'pr' && y === 'create' && fs.existsSync(W + '/break')) { fs.rmSync(W + '/break'); console.error('error connecting to api.github.com'); process.exit(1) }
+  if (x === 'pr' && y === 'list') { console.log(JSON.stringify(prs.map((p, i) => ({ ...p, url: 'https://github.com/test/kb/pull/' + (i + 1) })).filter((p) => p.head === at('--head')))); process.exit(0) }
+}
 if (x === '--version') console.log('gh test')
 else if (x === 'auth' && y === 'token') console.log('stand-in-token')
 else if (x === 'api' && y === 'user') console.log('{"login":"test-user","id":1}')

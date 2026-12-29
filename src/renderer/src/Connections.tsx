@@ -7,6 +7,7 @@ import { BookTile, Bring } from './Books'
 import { Icon, type IconName } from './Icon'
 import { BringHistory } from './History'
 import { Places } from './Places'
+import { ReadyApps } from './ReadyApps'
 import { useStore } from './store'
 
 type Kind = { name: string; icon: IconName; line: string; help: string; link?: string; key?: string; url?: string }
@@ -98,6 +99,7 @@ export function Connections({ setup }: { setup?: boolean }) {
       : adding ? <div className="tile"><Top icon={isGoogle(adding) ? 'plug' : SERVICES[adding].icon} name={isGoogle(adding) ? 'Google' : SERVICES[adding].name} line={isGoogle(adding) ? 'One sign-in for all of it' : SERVICES[adding].line} /><div className="tile-more">{isGoogle(adding) ? <AddGoogle key={adding} first={adding} onDone={added} /> : <Add key={adding} kind={adding} onDone={added} onFile={() => { setBringing(CATALOG.find((c) => c.kind === adding) ?? null); setAdding(null) }} />}</div></div>
       : <>
         <label className="find"><Icon name="search" size={18} /><input type="search" value={text} maxLength={60} spellCheck={false} aria-label="Find your app or bank" placeholder="Find your app or bank" onChange={(e) => setText(e.target.value)} /></label>
+        {!shown && !setup && !!s.org.org?.connections.some((c) => !has(c.kind)) && <><h3>Ready for you to sign in</h3><ReadyApps kinds={s.org.org.connections.map((c) => c.kind).filter((k) => !has(k))} by={s.org.org.by?.name ?? 'Your administrator'} /></>}
         {!shown && <><Bring className="spread">{(reading) => <><span className="paper"><Icon name="file" /></span><span className="grow"><strong>{reading ? 'Reading it' : 'I have a spreadsheet'}</strong><small>Excel, CSV, or a file from your bank. See what it could become.</small></span></>}</Bring>
           {s.books.map((b) => <BookTile key={b.id} b={b} later={!!setup} />)}
           <h3>Suggested for you</h3><div className="services">{suggested(s.settings.path, `${about.company} ${about.work}`, (c) => !!c.kind && has(c.kind)).map(card)}</div>
