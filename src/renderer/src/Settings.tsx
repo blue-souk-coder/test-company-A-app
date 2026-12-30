@@ -11,7 +11,7 @@ import { Plate } from './Pulse'
 import { COLORS, lookFor, nameOf, EVERY, Seal, SHARED } from './Seal'
 import { OrgPage, TurnInto } from './OrgPage'
 import { PersonPicker } from './Person'
-import { sketch } from './sketches'
+import { isPlate, proof, sketch } from './sketches'
 import { useStore, type SettingsPart } from './store'
 import { soft } from './Team'
 import { KEEP, PC, WINDOWS } from '../../shared/computer'
@@ -94,14 +94,16 @@ function ChatLook({ look, change }: { look: Bubbles; change: (b: Bubbles) => voi
     <Line title="Finish"><Choice k="finish" all={FINISHES} /></Line><Line title="Corners"><Choice k="shape" all={SHAPES} /></Line></Rows>
 }
 const SCENES: [string, [Backdrop, string][]][] = [
-  ['Topography', [['hills', 'Hills'], ['ridges', 'Ridges'], ['river', 'River valley'], ['islands', 'Islands']]], ['Cymatics', [['plate', 'Sand plate'], ['mandala', 'Rosette'], ['ripples', 'Overtones']]],
-  ['Claude', [['symbol', 'Echo'], ['strands', 'Fine lines'], ['sparks', 'Scattered']]], ['Landscapes', [['mountains', 'Mountains'], ['ocean', 'Ocean'], ['garden', 'Garden'], ['sky', 'Night sky']]],
-  ['National parks', [['zion', 'Zion'], ['yosemite', 'Yosemite'], ['arches', 'Arches'], ['canyon', 'Grand Canyon']]], ['Cottage and wildlife', [['cottage', 'Cottage'], ['deer', 'Deer'], ['eagle', 'Eagle'], ['cardinal', 'Cardinal']]]
+  ['Topography', [['hills', 'Hills'], ['ridges', 'Ridges'], ['river', 'River valley'], ['islands', 'Islands']]],
+  ['Space', [['hole', 'Black hole'], ['eclipse', 'Eclipse'], ['dawn', 'Edge of the Earth'], ['saturn', 'Saturn'], ['galaxy', 'Galaxy'], ['pulsar', 'Pulsar']]],
+  ['Nature', [['aurora', 'Northern lights'], ['lake', 'Still lake'], ['mist', 'Misty hills'], ['meadow', 'Meadow'], ['tree', 'Winter tree'], ['sea', 'Moonlit sea'], ['dunes', 'Dunes'], ['rain', 'Rain on water'], ['still', 'Kitchen table']]],
+  ['Abstract and minimalist', [['silk', 'Silk'], ['veils', 'Smoke'], ['drift', 'Currents'], ['sphere', 'Sphere'], ['circle', 'Brush circle'], ['raked', 'Raked sand']]]
 ]
 /** One drawing, small. They are drawn one after another, so opening Settings never waits for all of them. */
 function Scene({ name, turn }: { name: Backdrop; turn: number }) {
-  const [d, setD] = useState('')
-  useEffect(() => { const t = setTimeout(() => setD(sketch(name)), 60 + turn * 45); return () => clearTimeout(t) }, [name, turn])
+  const { s } = useStore(), light = s.settings.theme === 'light', ground = s.settings.ground, plate = isPlate(name), [d, setD] = useState(''), at = useRef<HTMLCanvasElement>(null)
+  useEffect(() => { const t = setTimeout(() => { if (plate) { proof(at.current!, name, light); at.current!.dataset.drawn = '' } else if (name !== 'none') setD(sketch(name)) }, 60 + turn * 45); return () => clearTimeout(t) }, [name, turn, plate, light, ground])
+  if (plate) return <canvas ref={at} width={432} height={324} aria-hidden="true" />
   return <svg viewBox="0 800 1040 780" aria-hidden="true">{d && (name === 'hills' ? [1, 1.27, 1.58, 1.94, 2.38] : [0]).map((k) => <path key={k} d={d} transform={k ? `translate(60 1300) scale(${k}) translate(-60 -600)` : undefined} vectorEffect="non-scaling-stroke" />)}</svg>
 }
 function Backdrops({ at, change }: { at: Backdrop; change: (b: Backdrop) => void }) {

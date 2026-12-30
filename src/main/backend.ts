@@ -5,7 +5,7 @@ import { stringify } from 'yaml'
 import nacl from 'tweetnacl'
 import { z } from 'zod'
 import { SIGNS, signFor } from '../shared/signs'
-import { BACKDROPS, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type StepLine, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { BACKDROPS, REDRAWN, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type StepLine, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
 import { advance, commitRequest, gather, newWork, type Found, type Marks } from './commit'
 import { Approvals } from './approvals'
 import { Connections } from './connections'
@@ -133,6 +133,7 @@ export class Backend {
 
   constructor(private o: { care?: Care; licenses?: () => Promise<void> | void; dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string, channel: number) => void; /** Whether somebody is using this computer now. */ awake?: () => boolean; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
+    { const b: string = this.settings.value.backdrop; if (!(BACKDROPS as readonly string[]).includes(b)) this.settings.value.backdrop = REDRAWN[b] ?? 'hills' }
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
     this.devices = new JsonFile(join(o.dataDir, 'phones.json'), { on: false, list: [] as Device[] })

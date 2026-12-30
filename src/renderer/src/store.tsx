@@ -34,7 +34,7 @@ export function Provider({ api, phone, children, waiting }: { api: Client; phone
   useEffect(() => { if (s) document.documentElement.dataset.theme = s.settings.theme }, [s?.settings.theme])
   useEffect(() => { if (s) document.documentElement.dataset.icons = s.settings.orbs.tint }, [s?.settings.orbs.tint])
   useEffect(() => { if (s) { const { tint, finish, shape } = s.settings.bubbles; Object.assign(document.documentElement.dataset, { tint, finish, shape }) } }, [s?.settings.bubbles])
-  useEffect(() => { if (s && !phone) hang(s.settings.backdrop) }, [s?.settings.backdrop])
+  useEffect(() => { if (s && !phone) hang(s.settings.backdrop, s.settings.theme === 'light') }, [s?.settings.backdrop, s?.settings.theme])
   useEffect(() => { if (s) Object.assign(document.documentElement.dataset, { ground: s.settings.ground, sand: s.settings.sand }) }, [s?.settings.ground, s?.settings.sand])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
 
