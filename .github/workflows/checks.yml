@@ -135,3 +135,16 @@ jobs:
       - run: npm ci
       - run: npm run build && npm run listen && npm run parts
       - run: sh scripts/proof-mac.sh
+
+  # For now: what Windows does when the app is opened again right after it was cut off
+  reopen:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx install-electron --no
+      - run: node scripts/reopen.mjs

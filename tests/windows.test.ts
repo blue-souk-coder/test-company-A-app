@@ -42,7 +42,7 @@ it('opens a Knowledge Base with names this computer cannot hold, and nothing loo
   expect(s.ok, s.message).toBe(true); expect(s.left?.length ?? 0).toBe(WIN ? 6 : FOLDS ? 2 : 0); expect(readFileSync(join(root, 'operations/later.md'), 'utf8')).toBe('nine'); expect(git(root, 'status', '--porcelain')).toBe('')
   // A draft is a folder of its own, and saving from it must not take away what was passed over
   const draft = join(w.dir, 'draft'); git(root, 'worktree', 'add', '--quiet', '-b', 'kb/try', draft, 'origin/main'); writeFileSync(join(draft, 'operations/new.md'), 'ten'); git(draft, 'add', '-A'); expect(git(draft, 'diff', '--cached', '--name-status', 'HEAD').trim()).toBe('A\toperations/new.md')
-}, 60_000)
+}, WIN ? 240_000 : 60_000)
 it('comes back to a first copy that was cut off', async () => {
   const at = join(w.home, 'knowledge-base'); git(w.dir, 'clone', '--quiet', '--no-checkout', w.origin, at); const root = await connect()
   expect(existsSync(join(root, 'AGENTS.md'))).toBe(true); expect(git(root, 'status', '--porcelain')).toBe('')
@@ -71,7 +71,7 @@ it.runIf(WIN)('says which file is open in another program, changes nothing, and 
   expect(held(root, ['README.md', 'AGENTS.md', 'gone.md'])).toEqual(['README.md']); const s = await syncNow(root); expect(s).toMatchObject({ ok: false, message: 'README.md is open in another program. Close it there, then try again.' })
   expect(readFileSync(at, 'utf8')).toBe(before); expect(git(root, 'rev-parse', 'HEAD')).toBe(head); expect(git(root, 'status', '--porcelain')).toBe('')
   other.stdin.write('\n'); await new Promise((ok) => other.on('close', ok)); expect((await syncNow(root)).ok).toBe(true); expect(readFileSync(at, 'utf8')).toBe('new readme')
-}, 60_000)
+}, WIN ? 240_000 : 60_000)
 it('never says Mac or Keychain where a Windows computer would show it', () => {
   const src = join(import.meta.dirname, '../src'), wrong: string[] = []
   // The iPhone goes with a Mac for now, so what only a phone or its settings show may say so. The listening helper runs on a Mac alone

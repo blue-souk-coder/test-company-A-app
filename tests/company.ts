@@ -16,7 +16,7 @@ export async function computer({ w, g, claude }: World, login: string, port: num
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) })
   let n = 0; const shot = async (name: string, wait = 800) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${tag}-${login.split('-')[0]}-${String(++n).padStart(2, '0')}-${name}.png`), timeout: patient(10_000) }) }
   if (!opened) {
-    await expect(page.locator('.intro:not(.unseen)')).toBeAttached({ timeout: patient(20_000) }); await page.getByRole('button', { name: 'Open', exact: true }).click(); await page.getByRole('button', { name: 'Continue' }).click({ timeout: patient(25_000) })
+    await expect(page.locator('.intro:not(.unseen)')).toBeAttached({ timeout: patient(20_000) }); await page.getByRole('button', { name: 'Open', exact: true }).click({ timeout: patient(25_000) }); await page.getByRole('button', { name: 'Continue' }).click({ timeout: patient(25_000) })
     const started = page.getByRole('button', { name: 'Get started' }); while (!await started.isVisible()) { await page.getByRole('button', { name: 'Next' }).click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(150) } await started.click()
   }
   return { app, page, errors, shot, press: (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click() }

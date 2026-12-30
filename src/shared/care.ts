@@ -5,7 +5,7 @@ export const TOLD: Record<Told, { title: string; ask: string; hint: string }> = 
   broken: { title: 'Something broke', ask: 'What happened?', hint: 'I pressed Commit and nothing moved.' },
   idea: { title: 'I have an idea', ask: 'What would help?', hint: 'It would be good if I could\u2026' },
   think: { title: 'What do you think of this?', ask: 'Anything to add?', hint: 'What worked, and what did not.' },
-  request: { title: 'Request a connection', ask: 'Which service, and what would you use it for?', hint: 'Klaviyo, to see how each email campaign did.' },
+  request: { title: 'Request a connection', ask: 'Which service, and what would you use it for?', hint: 'Its name, and what you would like to look up.' },
   crash: { title: 'What were you doing?', ask: 'What were you doing?', hint: 'I had just opened Settings.' }
 }
 export const RATINGS = ['I like it', 'It is all right', 'Not for me'] as const
