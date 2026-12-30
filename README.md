@@ -1,6 +1,6 @@
 # Knowledge Base: desktop app
 
-Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on your Mac and your iPhone. Sunday reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
+Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a Mac or a Windows computer, and on your iPhone beside a Mac. Sunday reads the Knowledge Base, answers from it, and drafts new files. Nothing is saved until a person presses **Approve and save**.
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
@@ -11,6 +11,20 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
 4. Nothing else needs installing. Git, GitHub's helper and the checks are inside the app, and it leaves any tools and sign-ins already on the computer alone.
 5. Enter your **Organization ID**, or choose **I don't have one** and say how you will use it: working for yourself (five steps), owning a business (seven), or setting it up for an organization (see below). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+
+### On Windows
+
+Windows 10 and later, 64-bit. `npm run dist:win` builds the installer, `Knowledge-Base-<version>-x64.exe`, on a Mac or on Windows. It installs for one person and asks for no password. It is not signed yet, so Windows shows a warning first: choose **More info**, then **Run anyway**.
+
+- An administrator can do the whole setup there. [Try it on a Windows computer](docs/windows-check.md) is a one-page check for a person. Until somebody has done it, treat Windows as untried: machines press the buttons in GitHub Actions, and cannot say how it feels.
+- Keys are kept in Windows' own protected storage, for that person's account. If it is not available, nothing is saved.
+- The iPhone page is switched off on Windows, because nobody has proven it there with a real firewall and a real phone. Dictation is Windows' own: the Windows key and H.
+- **Names.** A new file gets a name every computer can hold. If a Knowledge Base already has one that this computer cannot, such as `a:b.md` on Windows, or two that differ only in capitals, that file is left out here, stays safe on GitHub, and is listed in Settings, Knowledge Base. `src/main/kb/names.ts` decides.
+- **A file open in another program** is said so before anything moves. An update that was cut off halfway finishes by itself the next time.
+
+### On a Mac with an Intel processor
+
+`npm run dist:intel` builds it. It has been opened on an Apple silicon Mac through Apple's translation, and not yet on an Intel Mac.
 
 ## Organizations
 
@@ -24,6 +38,8 @@ One administrator does the full setup once: the organization, its home on GitHub
 - **The file from Google** travels the same way, once an administrator has set Google up. It names the app to Google. It opens nobody's mail.
 - **When somebody leaves,** what was shared is removed from their computer the next time the app there is online, and the Organization page lists the keys to replace. Nothing can take back a key that somebody already had. Someone who is given a key could copy it.
 - **Handing over** asks GitHub who can still get in: owners, members, guests, waiting invitations and the Knowledge Base's own machine keys. It says that all is well only when GitHub answered every part. It does not look at apps installed on the GitHub organization.
+- **Several administrators.** Have at least two, and make both of them owners of the organization on GitHub. The app reminds a lone one. Each shared connection belongs to the administrator who shared it, and stops when they stop being one.
+- **Swapping administrators,** under Changing administrators, puts one person in another's place and keeps those connections going. The new one is let in first and finishes it on their own computer. The app checks each step with GitHub. Only GitHub's website can change who owns the organization, so the app opens it and checks again. The Claude Console and the Google Cloud project are outside the app and are handed over there. `src/main/swap.ts` does it, and `tests/swap.test.ts` tries to misuse it.
 - `src/main/shared.ts` does the locking and checking. `tests/shared.test.ts` holds a test for each way of attacking it.
 - `src/main/org.ts` does the work and `src/main/github.ts` talks to GitHub. `tests/hub.ts` stands in for GitHub with several accounts. None of this has been run against a real GitHub organization or a real Google Workspace yet.
 - `npm run practice` opens the app against those stand-ins, for a person to set up a made-up organization and join it by hand. Nothing is created or sent. `npm run practice:chat` opens two people side by side, to try the team chat and share a made-up key.
@@ -114,7 +130,7 @@ Each placed workspace then brings in what is new once a day, starting 45 minutes
 
 ## Team chat
 
-Team chat lives in a private GitHub repository beside the Knowledge Base, made when an organization is launched, or when somebody working without one turns it on. Everyone who joins is let in by the app, with no invitation to find. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is on the Mac only. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
+Team chat lives in a private GitHub repository beside the Knowledge Base, made when an organization is launched, or when somebody working without one turns it on. Everyone who joins is let in by the app, with no invitation to find. Everyone in the chat can read its channels. A message to one person is encrypted, so only the two of you can read it. The three latest chats rest as bubbles in the top right corner and fade while you work; **All chats** opens the rest. Settings, Appearance changes the color, finish and corners of chat bubbles, or hides the floating ones. You choose whether teammates see your name, title and company. It is not on the iPhone. Add a chat with the plus in the team chat window. It takes a symbol from its name (Claude chooses when the name does not say, and is told only the name), and there are 60 to pick from. Whoever made a chat, or an admin, can change its symbol or delete it. A deleted chat leaves everyone's app, and its closed issue stays on GitHub.
 
 - **People** shows the whole organization from the administrator's list, and says who has not joined yet.
 - A message written offline waits in the app, marked, and goes once when the connection returns, even if the app was closed in between. One that GitHub refuses keeps its words, with **Try again** and **Edit**.
@@ -154,7 +170,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 
 - The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Claude.
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
-- Your Claude key is encrypted with the Mac's Keychain. Chats stay on the Mac, unencrypted, in your user folder.
+- Your Claude key is encrypted with the Mac's Keychain, or Windows' protected storage. Chats stay on the computer, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
 - The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
 - Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
@@ -165,9 +181,10 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app from source |
-| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Uses the app's own starter files, never a real Knowledge Base. Needs Python with `pyyaml` and `jsonschema`: it looks in `../test-company-A-KB/.venv`, or set `KB_VENV`. GitHub runs them on Linux, Mac and Windows on every change. Reading PDF and Word files, and dictation, are only tested on a Mac |
-| `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome |
-| `npm run dist` | Builds the installer |
+| `npm test` | Save gate, setup, workspaces, daily schedule, phone and path tests. Uses the app's own starter files, never a real Knowledge Base. Needs Python with `pyyaml` and `jsonschema`: it looks in `../test-company-A-KB/.venv`, or set `KB_VENV`. GitHub runs them on Linux, Mac and Windows on every change. Dictation is only tested on a Mac |
+| `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome. GitHub runs it on Windows too, and keeps the pictures for a week |
+| `npm run dist` | Builds the installer for this kind of Mac. `dist:win` and `dist:intel` build the others |
+| `npm run opens -- <program> <folder>` | Opens a finished copy as a new person would, and says what works |
 
 `src/main/approvals.ts` is the only file that commits, pushes or opens a pull request during normal use. `src/main/setup.ts` does so once, when someone starts a new company. `tests/gate.test.ts` fails if the chat code can reach either path.
 

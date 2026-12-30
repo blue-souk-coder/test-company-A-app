@@ -10,7 +10,7 @@ extraResources:
   - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }
 electronLanguages: [en]
 mac:
-  extraResources: [{ from: native/bin/listen, to: listen }]
+  extraResources: [{ from: 'native/bin/${arch}/listen', to: listen }]
   category: public.app-category.productivity
   icon: build/icon.icns
   target: [dmg]

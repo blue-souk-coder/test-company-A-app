@@ -73,3 +73,19 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: "dist/*.exe\nshots", retention-days: 14 }
+
+  # A Mac with an Intel processor: built, then opened from the finished copy
+  intel-mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:intel
+      - run: sh scripts/one-kind.sh 'dist/mac/Knowledge Base.app' x86_64
+      - run: node scripts/opens.mjs "$PWD/dist/mac/Knowledge Base.app/Contents/MacOS/Knowledge Base" shots still
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: intel-mac, path: shots, retention-days: 7, if-no-files-found: ignore }

@@ -18,7 +18,7 @@ const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA, alone = testing 
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
 if (process.platform === 'win32') app.setAppUserModelId('com.papercamel.knowledgebase') // Without it, Windows shows no notifications
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
-if (alone) app.setActivationPolicy('accessory')
+if (alone) app.setActivationPolicy?.('accessory')
 const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
   if (app.isPackaged && dataDir === join(app.getPath('appData'), app.getName())) bringAlong(join(app.getPath('appData'), 'Test Company A'), dataDir)
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   const tell = (e: AppEvent) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }
-  const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin/listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
+  const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin', process.arch, 'listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
   app.on('before-quit', () => listener.quit())
   backend = new Backend({
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.

@@ -17,7 +17,7 @@
     "practice:chat": "npm run build && playwright test --config tests/practice.config.ts -g chat",
     "listen": "sh scripts/listen.sh",
     "parts": "node scripts/tools.mjs && node scripts/licenses.mjs",
-    "dist": "npm run build && npm run listen && npm run parts && electron-builder --mac",
+    "dist": "npm run build && npm run listen && npm run parts && electron-builder --mac && sh scripts/one-kind.sh 'dist/mac-arm64/Knowledge Base.app' arm64",
     "dist:intel": "npm run build && npm run listen && node scripts/tools.mjs mac x64 && node scripts/licenses.mjs && electron-builder --mac --x64",
     "dist:win": "npm run build && node scripts/tools.mjs win x64 && node scripts/licenses.mjs && electron-builder --win --x64",
     "opens": "node scripts/opens.mjs"

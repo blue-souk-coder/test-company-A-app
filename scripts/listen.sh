@@ -1,6 +1,6 @@
 #!/bin/sh
-# The part that listens while someone dictates, for both kinds of Mac in one file.
+# The part that listens while someone dictates, one for each kind of Mac. They stay apart, because macOS warns about an app that has anything for Intel inside it.
 set -e
-mkdir -p native/bin; made=$(mktemp -d)
-for kind in arm64 x86_64; do xcrun swiftc -O -target "$kind-apple-macos13.0" native/listen.swift -o "$made/$kind"; done
-lipo -create "$made/arm64" "$made/x86_64" -output native/bin/listen; rm -r "$made"
+mkdir -p native/bin/arm64 native/bin/x64
+xcrun swiftc -O -target arm64-apple-macos13.0 native/listen.swift -o native/bin/arm64/listen
+xcrun swiftc -O -target x86_64-apple-macos13.0 native/listen.swift -o native/bin/x64/listen
