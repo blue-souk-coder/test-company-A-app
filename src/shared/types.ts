@@ -1,3 +1,4 @@
+import type { CareView, KeptReport, PartAsked, Rating, Told } from './care'
 import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
 import type { Handover, SharedView, Swap } from './shared'
@@ -137,6 +138,7 @@ export type Settings = {
   pulls: Record<string, Pull>
 }
 export type AppState = {
+  /** The app's own updates, feedback and crash reports. Never on the phone. */ care: CareView | null
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
   proposals: Proposal[]; chats: ChatSummary[]; spent: number; where: 'mac' | 'phone'
   /** How much of the repository has been read, and how many of the first files and helpers it still lacks. */
@@ -335,6 +337,20 @@ export type Api = {
   removeKey(): Promise<void>
   phone(p: { action: 'status' | 'on' | 'off' | 'pair' | 'remove' | 'check' | 'firewall'; id?: string; useAddress?: boolean }): Promise<PhoneInfo>
   openExternal(p: { url: string }): Promise<void>
+  /** Looks for a new version now, and restarts into one that is ready. Only ever from a click. */
+  updateLook(): Promise<void>
+  updateAuto(p: { on: boolean }): Promise<void>
+  updateRestart(): Promise<void>
+  /** Shows exactly what would be sent, or sends it. */
+  tell(p: { kind: Told; text: string; rating?: Rating; screen: string; about?: PartAsked; name?: string; email?: string; picture?: string; send: boolean; id?: string; at?: string }): Promise<{ id: string; at: string; text: string; done?: 'sent' | 'kept' | 'mail' | 'copied'; picture?: string }>
+  tellPicture(): Promise<{ picture: string }>
+  tellAsk(p: { on?: boolean; seen?: PartAsked }): Promise<void>
+  crashAnswer(p: { yes: boolean }): Promise<void>
+  crashTold(): Promise<void>
+  /** Something in the window failed. It is made safe before it is written down. */
+  crashed(p: { name: string; message: string; stack: string }): Promise<void>
+  kept(): Promise<KeptReport[]>
+  keptDrop(p: { id: string }): Promise<void>
 }
 export type Method = keyof Api
 /** What a paired phone may ask for. Setup, the key, settings and pairing stay on the Mac. */

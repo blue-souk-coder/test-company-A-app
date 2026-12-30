@@ -1,0 +1,5 @@
+# A release: signed, and put on GitHub as a draft that a person publishes. The signing itself comes from the accounts named in docs/updates.md.
+extends: 'file:./electron-builder.yml'
+publish: { provider: github, owner: blue-souk-coder, repo: test-company-A-app, releaseType: draft }
+mac: { target: [dmg, zip] } # The Mac updates itself from the .zip
+releaseInfo: { releaseNotesFile: build/release-notes.md }

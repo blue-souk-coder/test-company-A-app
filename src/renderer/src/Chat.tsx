@@ -1,3 +1,4 @@
+import { holding, usedFirst } from './Care'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
@@ -120,7 +121,7 @@ const MADE = { pdf: 'PDF', document: 'Word document', spreadsheet: 'Spreadsheet'
 /** A file made in this chat. It opens in the Mac's own apps, and a copy goes wherever the person says. */
 function MadeFile({ made: m }: { made: Made }) {
   const { chat, api, act, phone } = useStore(), [kept, setKept] = useState(''), id = { chat: chat!.id, id: m.id }
-  return <div className="card made-file"><span className="paper" data-kind={m.kind}><Icon name={m.kind === 'spreadsheet' ? 'chartbars' : m.kind === 'slides' ? 'panel' : 'page'} size={21} /></span><span className="grow"><strong>{m.title}</strong><small role="status">{kept ? `Saved in ${kept}` : phone ? `${MADE[m.kind]}, ready on your Mac` : MADE[m.kind]}</small></span>{!phone && <><button className="quiet" onClick={() => void act(async () => { const to = await api.madeSave(id); if (to) setKept(to) })}>Save a copy</button><button className="secondary" onClick={() => void act(() => api.madeOpen(id))}>Open</button></>}</div>
+  return <div className="card made-file"><span className="paper" data-kind={m.kind}><Icon name={m.kind === 'spreadsheet' ? 'chartbars' : m.kind === 'slides' ? 'panel' : 'page'} size={21} /></span><span className="grow"><strong>{m.title}</strong><small role="status">{kept ? `Saved in ${kept}` : phone ? `${MADE[m.kind]}, ready on your Mac` : MADE[m.kind]}</small></span>{!phone && <><button className="quiet" onClick={() => void act(async () => { const to = await api.madeSave(id); if (to) { setKept(to); usedFirst('files') } })}>Save a copy</button><button className="secondary" onClick={() => void act(() => api.madeOpen(id))}>Open</button></>}</div>
 }
 /** Finished work. The question about keeping it is asked once, for the whole session. */
 function Work({ id }: { id: string }) {
@@ -155,6 +156,7 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   const { chat, send, api, act, s, phone, workspace } = useStore()
   const ref = useRef<HTMLTextAreaElement>(null), [sending, setSending] = useState(false), [files, setFiles] = useState<{ id: string; name: string; about: string; offers: Offer[] }[]>([]), [reading, setReading] = useState(false), pick = useRef<HTMLInputElement>(null)
   const add = async (list: FileList | null) => { if (!list?.length) return; setReading(true); for (const f of [...list].slice(0, 5 - files.length)) { const got = await act(async () => api.attach({ name: f.name, data: await asData(f) })); if (got) setFiles((x) => [...x, got]) } setReading(false); ref.current?.focus() }
+  useEffect(() => { holding.files = files.length + (reading ? 1 : 0) }, [files.length, reading]); useEffect(() => () => { holding.files = 0 }, [])
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return

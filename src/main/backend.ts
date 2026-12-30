@@ -48,6 +48,12 @@ import { Organization } from './org'
 import { forAreas } from './suggest'
 import { DraftPatch, forArea, LISTED, LOGIN, PersonSchema, SuggestionSchema, POLICIES } from '../shared/org'
 import { JsonFile } from './store'
+import { KINDS_TOLD, PARTS_ASKED, RATINGS, type CareView, type PartAsked } from '../shared/care'
+import type { Reports } from './reports'
+import type { Updates } from './updates'
+
+/** The app looking after itself. Left out in tests that are about something else. */
+export type Care = { version: string; reports: Reports; updates: Updates; auto: { get: () => boolean; set: (on: boolean) => void }; picture: () => Promise<string> }
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
@@ -86,7 +92,10 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   mend: z.object({ id }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional(), owner: z.enum(['company', 'own']).optional() }),
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
-  openExternal: z.object({ url: z.string().max(2000) })
+  openExternal: z.object({ url: z.string().max(2000) }),
+  tell: z.object({ kind: z.enum(KINDS_TOLD), text: z.string().max(4000), rating: z.enum(RATINGS).optional(), screen: z.string().max(60), about: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional(), name: z.string().max(80).optional(), email: z.string().trim().max(120).regex(/^$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/, 'That email address does not look right').optional(), picture: z.string().max(8_000_000).startsWith('data:image/png;base64,').optional(), send: z.boolean(), id: z.string().regex(/^[0-9a-f]{32}$/).optional(), at: z.iso.datetime().optional() }),
+  tellAsk: z.object({ on: z.boolean().optional(), seen: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional() }), crashAnswer: z.object({ yes: z.boolean() }), updateAuto: z.object({ on: z.boolean() }),
+  crashed: z.object({ name: z.string().max(80), message: z.string().max(4000), stack: z.string().max(20_000) }), keptDrop: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) })
 }
 
 const WORKSPACE_ID = /^wrkspc_[A-Za-z0-9]+$/
@@ -122,7 +131,7 @@ export class Backend {
   private foundation: JsonFile<{ done: string[] }>
   private library: AppState['library'] = null; private reading: Promise<void> | null = null
 
-  constructor(private o: { licenses?: () => Promise<void> | void; dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string, channel: number) => void; /** Whether somebody is using this computer now. */ awake?: () => boolean; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
+  constructor(private o: { care?: Care; licenses?: () => Promise<void> | void; dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string, channel: number) => void; /** Whether somebody is using this computer now. */ awake?: () => boolean; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
@@ -155,6 +164,7 @@ export class Backend {
       moved: (from, to) => { this.proposals.moved(from, to); this.team.moved(from, to); this.shared.moved(from, to); const r = this.talk.value.read; if (r[from]) { r[to] = r[from]; delete r[from]; this.talk.save() } const f = this.foundation.value; f.done = f.done.map((r) => (r === from ? to : r)); this.foundation.save() }
     })
     this.swaps = new Swaps({ github: new GitHub(token, o.web), orgs: this.orgs, shared: this.shared, repo: () => this.settings.value.repo, me: () => this.settings.value.github.replace(/^\d+\+/, ''), org: () => this.orgs.view().org })
+    if (o.care) o.care.reports.hide = () => this.names()
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
   private emit(e: AppEvent) { this.o.emit(e); this.phone?.broadcast(e) }
@@ -211,6 +221,15 @@ export class Backend {
     }).finally(() => this.emit({ type: 'state' }))
     await this.refresh()
   }
+  /** What a restart would interrupt, in words for the person who asked for it. */
+  working(): string | null {
+    if (this.chats.list().some((c) => this.chats.view(c.id).busy)) return 'An answer is still being written. Restart when it is finished.'
+    if (this.proposals.raw().some((p) => p.status === 'saving')) return 'A commit is on its way to GitHub. Restart in a moment.'
+    return this.orgs.running ? 'Your organization is still being set up. Restart when it is finished.' : null
+  }
+  /** Names a crash report must not carry, whatever else happens. */
+  private names() { const s = this.settings.value, { org } = this.orgs.view(); return [s.name, s.company, s.team, s.repo, s.folder, s.github.replace(/^\d+\+/, ''), ...this.mine.value.list.map((w) => w.name), ...(org ? [org.name, ...org.people.flatMap((p) => [p.name, p.login])] : [])].filter(Boolean) }
+  private care(): CareView | null { const c = this.o.care; return c ? { version: c.version, update: c.updates.view(), ...c.reports.view() } : null }
   stop() { this.team.stop(); this.timers.forEach(clearInterval); this.phone.off() }
 
   async refresh(): Promise<SyncState> {
@@ -470,7 +489,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    void this.orgId(); return { org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    void this.orgId(); return { care: where === 'mac' ? this.care() : null, org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -507,7 +526,7 @@ export class Backend {
     const schema = inputs[method]
     const parsed = schema ? schema.safeParse(params) : null
     if (parsed && !parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'That does not look right')
-    const p = parsed?.data as never
+    const p = parsed?.data as never, care = () => { if (!this.o.care) throw new Error('Not available here'); return this.o.care }
     const api: { [M in Method]: (p: Parameters<Api[M]>[0]) => unknown } = {
       state: () => this.state(where),
       // Someone who has just finished setup gets a first brief tomorrow, not one about an empty day.
@@ -669,7 +688,10 @@ export class Backend {
         if (x!.action === 'check') { const reach = this.phone.status().on ? await this.phone.reach() : undefined; return { ...this.phone.status(), reach } }
         return this.phone.status()
       },
-      openExternal: (x) => { if (!/^https:\/\//.test(x!.url)) throw new Error('Only secure web links can be opened'); this.o.openExternal(x!.url) }
+      openExternal: (x) => { if (!/^https:\/\//.test(x!.url)) throw new Error('Only secure web links can be opened'); this.o.openExternal(x!.url) },
+      updateLook: () => care().updates.look(), updateRestart: () => care().updates.restart(), updateAuto: (x) => { care().auto.set(x!.on); this.emit({ type: 'state' }) },
+      tell: (x) => care().reports.tell(x!), tellPicture: async () => ({ picture: await care().picture() }), tellAsk: (x) => care().reports.ask(x!), crashAnswer: (x) => care().reports.answer(x!.yes), crashTold: () => care().reports.told(), crashed: (x) => care().reports.fault(x!, 'window'),
+      kept: () => care().reports.list(), keptDrop: (x) => care().reports.drop(x!.id)
     }
     if (!Object.hasOwn(api, method)) throw new Error('Unknown request')
     return (await api[method](p)) ?? null

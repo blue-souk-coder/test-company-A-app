@@ -1,7 +1,7 @@
 import type { Proposal } from '../shared/types'
 import { CHIEF } from '../shared/chief'
 import { ORG_FILE, readOrg } from '../shared/org'
-import { CommandError, run } from './exec'
+import { CommandError, locked, run } from './exec'
 import type { Proposals, Stored } from './kb/proposals'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -116,6 +116,7 @@ const OFFLINE = 'No connection to GitHub. Your draft is safe, and it will be sen
 function plain(e: unknown): string {
   const text = e instanceof CommandError ? e.output : (e as Error).message
   if (/could not resolve host|network|timed out|unable to access(?!.*returned error: 40)/i.test(text)) return OFFLINE
+  if (locked(text)) return 'Another program was using one of the files. Your draft is safe. Approve it again in a minute.'
   if (/permission|403|not found/i.test(text) && e instanceof CommandError) return 'GitHub says this account cannot save here. Ask an admin for access.'
   return (e as Error).message
 }

@@ -58,7 +58,7 @@ Spreadsheets (.xlsx, .xlsm, .csv, .tsv) and bank files (.ofx, .qfx, .qbo, .qif, 
 
 The sign-ins added in 0.99.3 were checked against each service's published details, not with real accounts.
 
-Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** opens a public GitHub page with your request filled in.
+Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** tells the people who make the app, privately.
 
 The app only reads. It cannot send, change or pay for anything, and it asks each service only for permission to read where the service offers that. With an MCP service it uses only the tools that service marks as read-only. Keys stay in the Mac's Keychain, unless an administrator shares one.
 
@@ -176,6 +176,13 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
 - Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
+
+## Updates, feedback and crashes
+
+- **Updates** download quietly and wait for **Restart to update**. Only a signed copy updates itself, so today's test copies do not. [How versions are published, and how to go back one](docs/updates.md).
+- **The bubble in the corner** takes what broke, an idea or an opinion, and shows exactly what is sent. It never goes to a public page.
+- **Crash reports** are off until a person says yes. They say where in the app's own code something failed, and nothing anyone wrote. [What leaves the computer, and where it goes](docs/feedback.md).
+- **After a crash** the app opens with unsent words and drafts in place. After two in a row at the start, it opens without the graphics card.
 
 ## For developers
 

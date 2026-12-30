@@ -18,7 +18,7 @@ export const faults = (page: Page, middle: string[], scrolls: boolean) => page.e
   }
   // Words over words
   const flat = words.filter((e) => /^(H1|H2|H3|P|BUTTON)$/.test(e.tagName) && !e.closest('.scroll,.sheet,.setup-mid') && !words.some((o) => o !== e && o.contains(e))).map((e) => ({ e, i: inked(e)! })).filter((x) => x.i)
-  for (const [n, a] of flat.entries()) for (const b of flat.slice(n + 1)) if (a.i.l < b.i.r - 2 && b.i.l < a.i.r - 2 && a.i.t < b.i.b - 3 && b.i.t < a.i.b - 3) out.push(`${name(a.e)} touches ${name(b.e)}`)
+  for (const [n, a] of flat.entries()) for (const b of flat.slice(n + 1)) if (a.e.closest('.care-card') === b.e.closest('.care-card') /* A card lies over the screen on purpose */ && ![a.e, b.e].some((e) => e.matches('.care-card form>.primary')) /* It stays in reach while its card scrolls */ && a.i.l < b.i.r - 2 && b.i.l < a.i.r - 2 && a.i.t < b.i.b - 3 && b.i.t < a.i.b - 3) out.push(`${name(a.e)} touches ${name(b.e)}`)
   const said = document.querySelector('.story-words')?.getBoundingClientRect(), foot = document.querySelector('.story-dots button')?.getBoundingClientRect(); if (said && foot && foot.top + foot.height / 2 - said.bottom < 14) out.push(`the words come within ${Math.round(foot.top + foot.height / 2 - said.bottom)} of the dots`)
   return [...new Set(out)]
 }, [middle, scrolls] as const)

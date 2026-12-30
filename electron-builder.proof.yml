@@ -1,0 +1,5 @@
+# Only for scripts/updates.mjs, which proves on GitHub's computers that one version can replace another. Never given to anyone.
+extends: 'file:./electron-builder.yml'
+publish: { provider: generic, url: 'http://127.0.0.1:8765' }
+mac: { target: [dir] }
+win: { signtoolOptions: { publisherName: [Knowledge Base Proof] } }

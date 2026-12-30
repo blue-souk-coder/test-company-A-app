@@ -1,3 +1,4 @@
+import { tellUs } from './Care'
 import { useRef, useState } from 'react'
 import { CHIEF, named } from '../../shared/chief'
 import { CATALOG, find, groups, suggested, type Card } from '../../shared/catalog'
@@ -70,14 +71,6 @@ function Add({ kind, onDone, onFile }: { kind: ConnectionKind; onDone: (made?: s
     <div className="actions"><button type="button" className="quiet" onClick={() => onDone()}>Cancel</button><button className="primary" disabled={!ready || busy}>{busy ? byPage ? `Waiting for ${k.name}` : 'Checking' : byPage ? `Sign in to ${k.name}` : 'Check and connect'}</button></div></form>
 }
 
-/** Asking goes through GitHub, where the person sees every word before sending it. */
-function Request({ onDone }: { onDone: () => void }) {
-  const { api, act } = useStore(), [name, setName] = useState(''), [why, setWhy] = useState('')
-  const go = () => void act(async () => { await api.openExternal({ url: `https://github.com/blue-souk-coder/test-company-A-app/issues/new?${new URLSearchParams({ title: `Connection request: ${name.trim()}`, body: why.trim() })}` }); onDone() })
-  return <form className="stack connect-form" onSubmit={(e) => { e.preventDefault(); go() }}><label>Service<input className="field" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Klaviyo, Shopify, QuickBooks" /></label><label>What you would use it for<input className="field" maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="See how each email campaign did" /></label>
-    <p className="help">This opens a GitHub page with your request filled in, and you send it there. The page is public, so leave out anything private. In a hurry? Bring a file from it today, or connect it yourself under For advanced technical teams.</p><div className="actions"><button type="button" className="quiet" onClick={onDone}>Cancel</button><button className="primary" disabled={!name.trim()}>Open the request</button></div></form>
-}
-
 /** How to bring a file from a service that cannot connect, or did not. */
 function FromFile({ card, onDone }: { card: Card; onDone: () => void }) {
   return <div className="stack connect-form"><ol className="steps">{card.steps.map((t) => <li key={t}>{t}</li>)}</ol>{card.soon && <p className="help">Signing in to {card.name} is not ready here yet. A file works today.</p>}
@@ -85,7 +78,7 @@ function FromFile({ card, onDone }: { card: Card; onDone: () => void }) {
 }
 
 export function Connections({ setup }: { setup?: boolean }) {
-  const { s, api, act } = useStore(), [adding, setAdding] = useState<ConnectionKind | 'request' | null>(null), [bringing, setBringing] = useState<Card | null>(null), [open, setOpen] = useState<string | null>(null), [placing, setPlacing] = useState<string | null>(null), [text, setText] = useState(''), [group, setGroup] = useState<Group | null>(null)
+  const { s, api, act } = useStore(), [adding, setAdding] = useState<ConnectionKind | null>(null), [bringing, setBringing] = useState<Card | null>(null), [open, setOpen] = useState<string | null>(null), [placing, setPlacing] = useState<string | null>(null), [text, setText] = useState(''), [group, setGroup] = useState<Group | null>(null)
   const has = (k: ConnectionKind) => !['api', 'mcp'].includes(k) && s.connections.some((c) => c.kind === k), offer = (k: ConnectionKind) => <button key={k} type="button" onClick={() => setAdding(k)}><Icon name={SERVICES[k].icon} /><span><strong>{SERVICES[k].name}</strong><small>{SERVICES[k].line}</small></span></button>
   const names = (c: Connection) => (c.workspaces === null ? 'All workspaces' : s.workspaces.filter((w) => c.workspaces!.includes(w.id)).map((w) => w.name).join(', ') || `Only ${named()}`)
   const added = (made?: string) => { setAdding(null); if (made) { setText(''); setGroup(null) } if (made && !setup && s.settings.setupDone && (s.workspaces.length || s.hasKey)) setPlacing(made) }
@@ -100,7 +93,6 @@ export function Connections({ setup }: { setup?: boolean }) {
     {(given.length > 0 || waits.length > 0) && <h3>Shared by your organization</h3>}{given.map(tile)}{waits.map((w) => <div key={w.id} className="tile"><Top icon="history" name={w.name} line={`Waiting for ${w.by} to share this. It arrives by itself.`} /></div>)}
     {(given.length > 0 || waits.length > 0) && own.length > 0 && <h3>Your own</h3>}{own.map(tile)}
     {bringing ? <div className="tile"><Top icon={bringing.kind ? SERVICES[bringing.kind].icon : ICONS[bringing.group]} name={bringing.name} line={bringing.line} /><div className="tile-more"><FromFile card={bringing} onDone={() => setBringing(null)} /></div></div>
-      : adding === 'request' ? <div className="tile"><Top icon="plus" name="Request a connection" line="Tell us what is missing" /><div className="tile-more"><Request onDone={() => setAdding(null)} /></div></div>
       : adding ? <div className="tile"><Top icon={isGoogle(adding) ? 'plug' : SERVICES[adding].icon} name={isGoogle(adding) ? 'Google' : SERVICES[adding].name} line={isGoogle(adding) ? 'One sign-in for all of it' : SERVICES[adding].line} /><div className="tile-more">{isGoogle(adding) ? <AddGoogle key={adding} first={adding} onDone={added} /> : <Add key={adding} kind={adding} onDone={added} onFile={() => { setBringing(CATALOG.find((c) => c.kind === adding) ?? null); setAdding(null) }} />}</div></div>
       : <>
         <label className="find"><Icon name="search" size={18} /><input type="search" value={text} maxLength={60} spellCheck={false} aria-label="Find your app or bank" placeholder="Find your app or bank" onChange={(e) => setText(e.target.value)} /></label>
@@ -112,7 +104,7 @@ export function Connections({ setup }: { setup?: boolean }) {
         {shown && !found && <div className="kind"><button type="button" className="quiet" onClick={() => setGroup(null)}><Icon name="back" size={16} />All kinds</button><h3>{GROUPS[group!].name}</h3></div>}
         {shown && shown.length > 0 && <div className="services">{shown.map(card)}</div>}
         {shown && <p className="help center">{shown.length ? 'Do not see yours?' : `Nothing here is called \u201c${text.trim()}\u201d.`} Bring a file from it, or ask for it.</p>}
-        <div className="asides">{shown && <Bring>{(reading) => (reading ? 'Reading it' : 'Bring a file')}</Bring>}<button type="button" onClick={() => setAdding('request')}>Request another</button></div>
+        <div className="asides">{shown && <Bring>{(reading) => (reading ? 'Reading it' : 'Bring a file')}</Bring>}<button type="button" onClick={() => tellUs('request')}>Request another</button></div>
         {!shown && <details className="technical"><summary><Icon name="code" size={17} />For advanced technical teams<Icon name="back" size={14} /></summary><div className="services">{TECHNICAL.filter((k) => !has(k)).map(offer)}</div></details>}</>}
     {!setup && s.connections.length > 0 && <section className="bring"><h3>Bring in your history</h3><p className="help">Every tool is read at once, and what they agree on becomes one set of files for you to look over.</p><BringHistory /></section>}
     <p className="help assure">Connections only read. They cannot send, change or pay for anything. Keys stay in {KEEP}, unless an administrator shares one with people they choose, and what is read is sent to Claude to answer you.</p></div>

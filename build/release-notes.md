@@ -1,0 +1,3 @@
+- Tell us what broke or what would help, from the small bubble in the corner
+- The app keeps itself up to date, and asks before it restarts
+- After a crash, your words are still there

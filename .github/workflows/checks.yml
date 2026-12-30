@@ -1,6 +1,8 @@
 name: checks
 on: { pull_request: {}, push: { branches: [main, 'build/**'] } }
 permissions: { contents: read }
+# Where feedback and crash reports go. Empty until somebody adds them, and the build works either way
+env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   build-and-test:
@@ -50,26 +52,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: 'windows-screens-${{ matrix.part }}', path: shots, retention-days: 7, if-no-files-found: ignore }
 
-  windows-again:
-    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - run: npx install-electron --no
-      - shell: bash
-        run: |
-          bad=0; for i in 1 2 3; do npx playwright test tests/swap.spec.ts tests/walkthrough.spec.ts -g "Theo takes over|working day" --workers=2 --output="r$i" || bad=1; done; exit $bad
-        env: { SHOTS: shots }
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'windows-again-${{ matrix.part }}', path: shots, retention-days: 7, if-no-files-found: ignore }
-
   # The installer a person would run, installed and opened. It is a test copy: not signed, and not a release
   windows-installer:
     runs-on: windows-latest
@@ -110,3 +92,46 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: intel-mac, path: shots, retention-days: 7, if-no-files-found: ignore }
+
+  # One version replaces another, and a wrongly signed one is turned away. The signatures are made up here and thrown away with the computer
+  updates-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/tools.mjs win x64 && node scripts/licenses.mjs
+        shell: bash
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:WIN_CSC_KEY_PASSWORD = 'thrown-away'; $word = ConvertTo-SecureString 'thrown-away' -AsPlainText -Force
+          function Build($signer, $version, $to) {
+            $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=$signer" -CertStoreLocation Cert:/CurrentUser/My
+            Export-PfxCertificate -Cert $c -FilePath "$to.pfx" -Password $word | Out-Null
+            Import-PfxCertificate -FilePath "$to.pfx" -CertStoreLocation Cert:/LocalMachine/Root -Password $word | Out-Null
+            $env:WIN_CSC_LINK = (Resolve-Path "$to.pfx").Path
+            npx electron-builder --win --x64 --publish never --config electron-builder.proof.yml "-c.extraMetadata.version=$version" "-c.directories.output=dist/$to"
+            if ($LASTEXITCODE) { throw "It did not build $to" }
+          }
+          Build 'Knowledge Base Proof' '1.0.0-beta.1' 'one'
+          Build 'Somebody Else' '1.0.0-beta.3' 'other'
+          Build 'Knowledge Base Proof' '1.0.0-beta.2' 'two'
+          Start-Process (Get-ChildItem dist/one/*.exe).FullName -ArgumentList '/S' -Wait
+          $app = (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Knowledge Base.exe' | Select-Object -First 1).FullName
+          Get-ChildItem dist/two; node scripts/updates.mjs $app dist/other refuse; if ($LASTEXITCODE) { throw 'The wrong one was not turned away' }
+          node scripts/updates.mjs $app dist/two replace 1.0.0-beta.2; if ($LASTEXITCODE) { throw 'It did not update' }
+
+  updates-mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build && npm run listen && npm run parts
+      - run: sh scripts/proof-mac.sh

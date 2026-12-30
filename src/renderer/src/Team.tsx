@@ -1,3 +1,5 @@
+import { TellIcon, usedFirst } from './Care'
+import { keptMap } from './kept'
 import { Crowd, Seen } from './Seen'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SIGNS, signFor, signTitle, type SignName } from '../../shared/signs'
@@ -35,7 +37,7 @@ export function useTeam() {
 }
 
 /** What was typed and not sent, for each chat, so closing the chat or looking at another loses nothing. */
-const typed = new Map<string, string>()
+const typed = keptMap('unsent-team')
 /** Opens from the top right corner. Words between people, kept apart from the Knowledge Base. */
 export function TeamChat({ team, start, onClose }: { team: TeamState | null; start?: number; onClose: () => void }) {
   const { api, act, s } = useStore(), [at, setAt] = useState<number | null>(start ?? null), [drafts, setDrafts] = useState(0), [busy, setBusy] = useState(false), [view, setView] = useState<'chat' | 'people' | 'channel' | 'edit'>('chat'), [symbol, setSymbol] = useState<SignName | null>(null), [sure, setSure] = useState(false), [name, setName] = useState(''), [invites, setInvites] = useState<string[] | null>(null), end = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null)
@@ -50,9 +52,9 @@ export function TeamChat({ team, start, onClose }: { team: TeamState | null; sta
   useLayoutEffect(() => { const box = end.current?.closest('.team-body'); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 90) end.current?.scrollIntoView({ block: 'end' }) }, [cheered, team?.offline])
   useEffect(() => setSure(false), [view, channel?.id])
   const work = (job: () => Promise<unknown>) => { setBusy(true); void act(job).finally(() => setBusy(false)) }
-  const send = async () => { const words = text.trim(); if (!words || !channel) return; field.current?.blur(); field.current?.focus(); setText(''); const ok = await act(async () => { await api.teamPost({ channel: channel.id, text: words }); return true }); if (!ok && !typed.get(spot)) setText(words) }
+  const send = async () => { const words = text.trim(); if (!words || !channel) return; field.current?.blur(); field.current?.focus(); setText(''); const ok = await act(async () => { await api.teamPost({ channel: channel.id, text: words }); usedFirst('team'); return true }); if (!ok && !typed.get(spot)) setText(words) }
   const take = (w: Unsent) => void act(async () => { const words = await api.teamTake({ id: w.id }); setText([text.trim(), words].filter(Boolean).join('\n')); field.current?.focus() })
-  const close = <button className="icon" aria-label="Close team chat" title="Close" onClick={onClose}><Icon name="close" /></button>
+  const close = <><TellIcon /><button className="icon" aria-label="Close team chat" title="Close" onClick={onClose}><Icon name="close" /></button></>
   if (team?.status !== 'ready') return <section className="team" role="dialog" aria-label="Team chat"><header><h2>Team chat</h2>{close}</header><div className="team-empty"><span className="paper"><Icon name="chat" size={22} /></span>
     {!team || team.status === 'unknown' ? <p>Looking for your team</p> : team.status === 'offline' ? <><strong>Chat is out of reach</strong><p>Check the internet. This reconnects by itself.</p></> : !team.may ? <><strong>The team chat is not open to you</strong><p>{team.of?.by || 'Your administrator'} can add you. It opens here by itself after that.</p></> : <><strong>Talk to your team, right here</strong><p>Someone sets this up once for the whole company. It makes a private space on GitHub called {team.repo.split('/')[1]}. If a teammate already did, ask them to invite you, and it opens here by itself.</p><button className="primary" disabled={busy} onClick={() => work(() => api.teamStart())}>{busy ? 'Setting up' : 'Set up team chat'}</button></>}</div></section>
   const people = team.people.filter((p) => p.login !== team.me), here = team.people.filter((p) => p.here).length, general = !!channel && channel.name === 'general' && !channel.with

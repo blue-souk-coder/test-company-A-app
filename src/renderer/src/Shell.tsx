@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHIEF, named } from '../../shared/chief'
 import { Bubbles } from './Bubbles'
+import { CareCorner, screenOf, UpdateReady } from './Care'
+import { useKept } from './kept'
 import { Chat, Composer } from './Chat'
 import { CommitButton } from './Commit'
 import { Icon, IconButton } from './Icon'
@@ -53,7 +55,7 @@ export function Gathered() {
 
 export function Shell() {
   const st = useStore(), { s, workspace, chat, panel, show, go, fresh, api, act } = st, set = s.settings, waiting = useWaiting()
-  const [names, setNames] = useState(false), self = set.path.kind === 'solo', [draft, setDraft] = useState(''), [talk, setTalk] = useState<{ at?: number; n?: number } | null>(null), team = useTeam(), unread = team?.channels.reduce((n, c) => n + c.unread, 0) ?? 0, [stop, setStop] = useState(''), touring = st.tour || !set.tourSeen, rail = useRail(touring, s.workspaces.length, touring ? stop : null), [, landed] = useState(false), arriving = landing.on
+  const [names, setNames] = useState(false), self = set.path.kind === 'solo', [draft, setDraft] = useKept('unsent'), [talk, setTalk] = useState<{ at?: number; n?: number } | null>(null), team = useTeam(), unread = team?.channels.reduce((n, c) => n + c.unread, 0) ?? 0, [stop, setStop] = useState(''), touring = st.tour || !set.tourSeen, rail = useRail(touring, s.workspaces.length, touring ? stop : null), [, landed] = useState(false), arriving = landing.on
   useEffect(() => api.on((e) => { if (e.type === 'talk') setTalk({ at: e.channel, n: Date.now() }) }), [api])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => { if (!held(e) || e.shiftKey || e.altKey) return; if (e.key === 'k') { e.preventDefault(); show({ kind: 'search' }) } else if (e.key === 'n') { e.preventDefault(); fresh() } else if (e.key === ',') { e.preventDefault(); show({ kind: 'settings' }) } else if (/^[1-9]$/.test(e.key)) { const w = Number(e.key) === 1 ? null : s.workspaces[Number(e.key) - 2]; if (w !== undefined) { e.preventDefault(); go(w?.id ?? null) } } }
@@ -63,8 +65,8 @@ export function Shell() {
   const unmet = !set.looks.chief
   useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, ...(set.setupDone || set.before ? { face: FORMER } : {}) } })) }, [unmet])
   if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
-  if (!set.setupDone) return <Setup />
-  if (panel?.kind === 'org') return <OrgSetup upgrade onLeave={() => show(null)} />
+  if (!set.setupDone) return <><Setup /><CareCorner screen="Setup" /></>
+  if (panel?.kind === 'org') return <><OrgSetup upgrade onLeave={() => show(null)} /><CareCorner screen="Organization setup" /></>
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
   return (
@@ -78,11 +80,12 @@ export function Shell() {
           <div className="grip" role="separator" aria-orientation="horizontal" aria-label="Menu height" aria-valuenow={Math.round(rail.part * 100)} aria-valuemin={0} aria-valuemax={100} tabIndex={0} title="Drag to resize. Double-click to fold or open." {...rail.grip}><i /></div>
         </div>
       </nav>
-      <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? CHIEF.name : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} />{!self && <button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button>}</div></header>
+      <main className={workspace ? 'page' : 'page chiefs'}><header className="drag bar"><span>{chat ? workspace?.name ?? CHIEF.name : ''}</span><div className="bar-end">{chat && <button className="new" onClick={fresh}><Icon name="plus" size={16} />New chat</button>}<UpdateReady /><CommitButton on={panel?.kind === 'commit'} onClick={() => toggle('commit')} />{!self && <button data-tour="team" className={talk ? 'talk-button on' : 'talk-button'} aria-label={unread ? `Team chat: ${unread}` : 'Team chat'} title="Team chat" onClick={() => setTalk(talk ? null : {})}><Icon name="chats" size={25} />{!!unread && <span className="count" key={unread}>{unread}</span>}</button>}</div></header>
         {s.problem && <div className="notice top">{s.problem}</div>}{s.isPublic === true && set.publicFor !== set.repo && !s.problem && <div className="notice top exposed"><span>Anyone on the internet can read this Knowledge Base. Nothing is saved until you choose who can.</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'kb' })}>Choose</button></div>}{s.shared.swap && !s.problem && s.shared.swap.to.login.toLowerCase() === s.settings.github.replace(/^\d+\+/, '').toLowerCase() && <div className="notice top exposed"><span>{s.shared.swap.from.name} is putting you in charge of your organization.</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'org' })}>See the steps</button></div>}{s.shared.asks.length > 0 && !s.problem && <div className="notice top exposed"><span>{s.shared.asks.length === 1 ? `${s.shared.asks[0]!.name} is waiting for something you share.` : `${s.shared.asks.length} computers are waiting for something you share.`}</span><button className="secondary" onClick={() => show({ kind: 'settings', at: 'org' })}>Look</button></div>}{!s.sync.ok && !s.problem && <div className="notice top">I could not refresh the Knowledge Base, so answers may be a little out of date.</div>}
         <Chat /><Gathered /><Composer draft={draft} setDraft={setDraft} /></main>
       {self ? null : talk ? <TeamChat key={`${talk.at} ${talk.n}`} team={team} start={talk.at} onClose={() => setTalk(null)} /> : !panel && set.bubbles.float && <Bubbles team={team} onOpen={(at) => setTalk({ at })} />}
       <Panels />
+      {!arriving && !touring && <CareCorner screen={screenOf(panel, !!talk)} under={!!panel || !!talk} calm={!panel && !talk && !draft.trim() && !chat?.busy} />}
       {arriving && <Landing onDone={() => landed(true)} />}
       {!arriving && (st.tour || !set.tourSeen) && <Tour offer={!st.tour} onDone={endTour} onStop={setStop} />}
     </div></Crowd.Provider>

@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AppEvent, Method } from '../shared/types'
 import { Backend } from './backend'
+import { caring, gently } from './care'
 import { equip, say } from './exec'
 import { Listener } from './listen'
 import { bringAlong } from './moved'
@@ -12,7 +13,7 @@ import { studio } from './studio'
 import { PC, WINDOWS } from '../shared/computer'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD', 'TCA_BY_HAND', 'TCA_TEST_OS']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD', 'TCA_BY_HAND', 'TCA_TEST_OS', 'TCA_TEST_REPORTS']) delete process.env[k]
 equip(app.isPackaged ? join(process.resourcesPath, 'tools') : join(import.meta.dirname, `../../native/tools/${process.platform === 'darwin' ? 'mac' : 'win'}-${process.arch}`))
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA, alone = testing && !process.env.TCA_BY_HAND // A practice run is a test with a person at the keys
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
@@ -20,10 +21,12 @@ if (process.platform === 'win32') app.setAppUserModelId('com.papercamel.knowledg
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
 if (alone) app.setActivationPolicy?.('accessory')
 const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
-if (!app.requestSingleInstanceLock()) app.quit()
+if (!app.requestSingleInstanceLock()) app.exit() // A second copy leaves at once, before it touches anything the first one uses
+gently(app.getPath('userData'))
 
 let win: BrowserWindow | null = null
 let backend: Backend
+let care: Awaited<ReturnType<typeof caring>>
 const dev = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
 const page = dev ?? pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 const ours = (url: string) => (dev ? url.startsWith(dev) : url.split(/[?#]/)[0] === page)
@@ -44,6 +47,7 @@ function open() {
   if (alone) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
   win.once('ready-to-show', () => (alone ? win?.showInactive() : win?.show()))
   win.on('focus', () => void backend.check())
+  care.watch(win)
   win.on('closed', () => { win = null })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e, url) => { if (!ours(url)) e.preventDefault() })
@@ -63,7 +67,9 @@ app.whenReady().then(async () => {
   const tell = (e: AppEvent) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }
   const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin', process.arch, 'listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
   app.on('before-quit', () => listener.quit())
+  care = await caring({ dir: dataDir, testing, window: () => win, changed: () => tell({ type: 'state' }), working: () => backend.working() })
   backend = new Backend({
+    care,
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
     reach: testing ? async () => (existsSync(join(dataDir, 'firewall')) ? 'blocked' : 'ok') : undefined,
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace(/^https:\/\/(api\.github\.com|[\w-]+\.example)(?=\/|$)/, (_, h: string) => process.env.TCA_TEST_GITHUB! + (h === 'api.github.com' ? '' : '/example')), init)) as typeof fetch : undefined,

@@ -65,8 +65,14 @@ function at(command: string, args: string[]): [string, string[]] {
   return [command === 'git' ? kit?.git ?? 'git' : command === 'gh' ? kit?.gh ?? 'gh' : command, args]
 }
 
+/** Another program, such as a virus scanner, had one of Git's own files open. Git changed nothing, and a moment later it can. */
+export const locked = (output: string) => /(unable to|cannot|could not|failed to) (create|lock|unlink|write|open|rename)[^\n]*(\.lock|\.git[\\/]|ref)[^\n]*(file exists|permission denied|resource busy|being used)|unable to (append to|write) [^\n]*(\.git[\\/]|file)[^\n]*permission denied/i.test(output.replace(/\r?\n(?=\S)/g, ' '))
 /** Runs a program directly. There is never a shell, so arguments are only ever arguments. */
 export async function run(command: string, args: string[], opts: Opts = {}): Promise<string> {
+  for (const wait of command === 'git' && !args.includes('clone') /* A half-made copy cannot simply be asked for again */ ? [200, 600, 1500] : []) try { return await once(command, args, opts) } catch (e) { if (!locked((e as CommandError).output)) throw e; await new Promise((r) => setTimeout(r, wait)) }
+  return once(command, args, opts)
+}
+async function once(command: string, args: string[], opts: Opts): Promise<string> {
   try {
     const job = run_(...at(command, args), { cwd: opts.cwd, env: await env(command, opts), timeout: opts.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true })
     if (opts.stdin !== undefined) { job.child.stdin?.on('error', () => {}); job.child.stdin?.end(opts.stdin) }

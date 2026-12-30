@@ -3,6 +3,7 @@ import { CHIEF } from '../../shared/chief'
 import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
 import { alone, others, signers } from '../../shared/path'
+import { TellIcon } from './Care'
 import { IconButton } from './Icon'
 import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
@@ -21,7 +22,7 @@ export const FOLDER: Record<string, string> = { strategy: 'Strategy', governance
 export const place = (path: string) => (path.startsWith('.claude/agents/') ? 'Helpers' : path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main file')
 
 export function Sheet({ title, children, foot, wide, className = '' }: { title: string; children: ReactNode; foot?: ReactNode; wide?: boolean; className?: string }) {
-  const { show } = useStore(), ref = useRef<HTMLElement>(null)
+  const { show, phone } = useStore(), ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     ref.current?.focus()
@@ -29,7 +30,7 @@ export function Sheet({ title, children, foot, wide, className = '' }: { title: 
     addEventListener('keydown', esc)
     return () => { removeEventListener('keydown', esc); before?.focus?.() }
   }, [show])
-  return <section ref={ref} tabIndex={-1} className={`sheet${wide ? ' wide' : ''} ${className}`} role="dialog" aria-label={title}><header><h2>{title}</h2><IconButton name="close" label="Close" onClick={() => show(null)} /></header><div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</section>
+  return <section ref={ref} tabIndex={-1} className={`sheet${wide ? ' wide' : ''} ${className}`} role="dialog" aria-label={title}><header><h2 className="grow">{title}</h2>{!phone && <TellIcon />}<IconButton name="close" label="Close" onClick={() => show(null)} /></header><div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</section>
 }
 
 export function Panels() {

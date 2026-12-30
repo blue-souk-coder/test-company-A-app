@@ -4,5 +4,5 @@
  */
 export function steady() {
   let usual = 16
-  return (gap: number) => { const most = Math.max(34, Math.min(400, usual * 1.3)); usual += (Math.min(Math.max(gap, 0), 400) - usual) * 0.12; return Math.min(gap, most) / 1000 }
+  return (gap: number) => { const most = Math.max(34, Math.min(2000, usual * 1.3)); usual += (Math.min(Math.max(gap, 0), 2000) - usual) * 0.2; return Math.min(gap, most) / 1000 }
 }
