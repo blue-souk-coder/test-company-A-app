@@ -26,5 +26,6 @@ Another 15 minutes. Use a key made for the test, read-only, and cancel it afterw
 13. **Removal.** Remove that person. The connection leaves their app within a minute, and the administrator is told to replace the key. Replace it, and see that anyone else who had it still works.
 14. **Handing over.** Add somebody as an owner of the GitHub organization who is not on the list, and press Check under Handing over. They are named. Remove them on GitHub, and check again. The check mark appears only then.
 15. **Swapping administrators.** Under Changing administrators, put one of the two people in the first administrator's place. Follow the five steps, each on their own computer. A shared connection works for everybody before, during and after. At the end the first administrator can no longer change the organization, and still has the chat.
+16. **Who is here.** With both apps open, each person shows as online in People and under Organization, within a few minutes. Quit one app: about six minutes later it says when that person was last online. Turn off Show when I am online under Settings, You, on one computer: the other no longer sees either. The last commit agrees with the history on github.com.
 
 Write down anything that differs, with the step number and the time.

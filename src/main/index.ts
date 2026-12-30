@@ -75,6 +75,7 @@ app.whenReady().then(async () => {
       copyFileSync(path, to); return basename(dirname(to))
     },
     starter: app.isPackaged ? join(process.resourcesPath, 'starter.tar.gz') : join(import.meta.dirname, '../../resources/starter.tar.gz'),
+    awake: () => testing || powerMonitor.getSystemIdleTime() < 600,
     emit: tell, notify: (from, text, channel) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus(); tell({ type: 'talk', channel }) }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {

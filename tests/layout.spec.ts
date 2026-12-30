@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { FINISHES, GROUNDS, TINTS } from '../src/shared/types'
 import { CHIEF } from '../src/shared/chief'
-import { fakeClaude, fakeGitHub, makeWorld } from './world'
+import { fakeClaude, fakeGitHub, makeWorld, patient } from './world'
 import { openMenu, pastCrew } from './crew'
 import { faults } from './faults'
 
@@ -47,7 +47,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) test(`every screen 
     const next = mac.getByRole('button', { name: 'Next' }), story = ['.story-words h1', '.story-words p', '.story-foot']
     // The opening
     await mac.locator('.intro:not(.unseen)').waitFor({ state: 'attached', timeout: 20_000 }); await look('cover', ['.cover h1', '.cover button'], 700, true); await mac.getByRole('button', { name: 'Open', exact: true }).click()
-    const go = mac.getByRole('button', { name: 'Continue' }); await go.waitFor({ timeout: 25_000 }); await look('opening', ['.intro-words h1', '.intro-foot button'], 1500); await go.click()
+    const go = mac.getByRole('button', { name: 'Continue' }); await go.waitFor({ timeout: patient(25_000) }); await look('opening', ['.intro-words h1', '.intro-foot button'], 1500); await go.click()
     // Straight to each scene. The scenes also move on by themselves, so pressing Next here could skip one on a busy Mac
     const dots = mac.locator('.story-dots button'); for (let i = 1; i <= 8; i++) { await expect(dots.nth(i - 1), `scene ${i} is the one on screen`).toHaveClass('now'); await look(`story-${i}`, story, i === 1 || i === 2 ? 4600 : i === 5 ? 5600 : i === 6 ? 11_400 : i === 8 ? 10_900 : 1500); if (i < 8) await dots.nth(i).click(); else await next.click() }
     await look('meet', ['.chief-says h1', '.chief-says>p', '.chief-says>button'], 2600, true); if (width <= 900) await expect(mac.locator('.seat'), 'the portrait is whole').toBeInViewport({ ratio: 1 }); await expect(mac.getByRole('button', { name: 'Get started' })).toBeInViewport({ ratio: 1 }); await mac.getByRole('button', { name: 'Get started' }).click(); await look('lead-in', ['.chief-says h1', '.chief-says>p'], 1900)
@@ -75,7 +75,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) test(`every screen 
     await at(1100, 760); await look('resized', [], 700, true); await at(width, height)
     await mac.getByRole('button', { name: 'Commit', exact: true }).click(); await look('commit', [], 900, true); await mac.keyboard.press('Escape')
     // The opening once more, to its end
-    await call('update', { introSeen: false }); await mac.reload(); await mac.getByRole('button', { name: 'Exit', exact: true }).waitFor({ timeout: 15_000 }); await look('replay', ['.intro-foot button'], 9000); await next.waitFor({ timeout: 25_000 }); await look('replay-story', story, 1500); for (let i = 0; i < 8; i++) { await next.click(); await mac.waitForTimeout(120) } await look('replay-end', ['.the-end h1', '.the-end button'], 3600)
+    await call('update', { introSeen: false }); await mac.reload(); await mac.getByRole('button', { name: 'Exit', exact: true }).waitFor({ timeout: 15_000 }); await look('replay', ['.intro-foot button'], 9000); await next.waitFor({ timeout: patient(25_000) }); await look('replay-story', story, 1500); for (let i = 0; i < 8; i++) { await next.click(); await mac.waitForTimeout(120) } await look('replay-end', ['.the-end h1', '.the-end button'], 3600)
     expect(wrong.join('\n')).toBe('')
   } finally { await app.close(); claude.close(); github.close(); w.done() }
 })

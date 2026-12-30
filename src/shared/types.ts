@@ -93,7 +93,7 @@ export type TeamMessage = { id: number; channel: number; login: string; card: Ca
 /** Written here and not yet known to be on GitHub. `why` is there when GitHub turned it away, and `sent` while it may already have arrived. */
 export type Unsent = { id: string; channel: number; text: string; at: string; why?: string; sent?: true }
 /** `sign` is the chat's symbol. `mine` is true where GitHub lets this person change or delete it. */
-export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; /** The connection is away. What was read before is still shown. */ offline: boolean; /** Whether this person may set the chat up. */ may: boolean; of?: { name: string; by: string }; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean; /** That person was taken out of the team. */ left?: true }[]; people: { login: string; card: Card; /** False until they have joined. */ here: boolean; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[]; waiting: Unsent[] }
+export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; /** The connection is away. What was read before is still shown. */ offline: boolean; /** Whether this person may set the chat up. */ may: boolean; of?: { name: string; by: string }; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean; /** That person was taken out of the team. */ left?: true }[]; people: { login: string; card: Card; /** False until they have joined. */ here: boolean; canWrite: boolean; /** Where they came in the order of joining. */ joined: number; /** At their computer now. */ online?: true; /** When they last were, unless they hide it. */ seen?: string; /** When they last saved to the Knowledge Base, or null for never. */ saved?: string | null }[]; messages: TeamMessage[]; waiting: Unsent[] }
 
 export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string; /** Files whose names this computer cannot hold. They are safe on GitHub. */ left?: string[] }
 export const HUED = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, /** Bubbles can be white as well. Chat icons have an off-white of their own. */ TINTS = [...HUED, 'white'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
@@ -124,7 +124,7 @@ export type Settings = {
   syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
   lastSync: string; lastBrief: string; briefChat: string | null
   /** Job title, the company name as shown to teammates, and which of the two to show. */
-  title: string; team: string; card: { title: boolean; company: boolean }; chatSeen: number
+  title: string; team: string; card: { title: boolean; company: boolean }; /** Whether teammates see when this person is here. */ shown: boolean; chatSeen: number
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
   bubbles: Bubbles; orbs: Orbs; /** Whose Claude account pays for this person's use. */
@@ -172,7 +172,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'theme' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'theme' | 'shown' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>

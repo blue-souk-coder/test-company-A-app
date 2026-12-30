@@ -3,7 +3,7 @@ import { CHIEF } from '../src/shared/chief'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BARS, BODY, LINE, MONEY, NEGATIVE, NUMBERS, SHARE, SHEETS, STACK, STEPS } from './paper'
-import { fakeClaude, makeWorld, type Script } from './world'
+import { fakeClaude, makeWorld, type Script, ON_WINDOWS, patient } from './world'
 
 const SHOTS = process.env.SHOTS ?? 'test-results/shots'; mkdirSync(SHOTS, { recursive: true }); test.describe.configure({ mode: 'parallel' })
 const drawn = (...all: unknown[]) => all.map((c) => `\`\`\`chart\n${JSON.stringify(c)}\n\`\`\``).join('\n\n')
@@ -40,6 +40,7 @@ test('the message bar empties when sent and holds still while it listens', () =>
     // The controls stay where they are while it listens and while the words grow
     const place = async () => { const f = (await form.boundingBox())!, s = (await mac.locator('.composer .send').boundingBox())!, c = (await mac.locator('.composer .clip').boundingBox())!; return { send: [s.width, s.height, f.x + f.width - s.x - s.width, f.y + f.height - s.y - s.height].map(Math.round), clip: [c.width, c.height, c.x - f.x, f.y + f.height - c.y - c.height].map(Math.round) } }, still = await place()
     expect(still.send).toEqual(still.clip)
+    if (ON_WINDOWS) { await expect(mac.getByText('Windows + H to speak')).toBeVisible(); await expect(talk).toHaveCount(0); await box.fill('Order more boxes'); await box.press('Enter'); await expect(box).toHaveValue(''); return }
     for (const where of ['chief', 'workspace']) for (const how of ['Enter', 'button', 'after stopping']) {
       if (where === 'workspace') await mac.getByRole('button', { name: 'Finance workspace' }).click()
       else if (how !== 'Enter') await mac.getByRole('button', { name: new RegExp(`^${CHIEF.name}`) }).first().click()
@@ -65,7 +66,7 @@ test('charts are drawn', () => trial(8, async ({ mac, box, shot, app }) => {
 }))
 test('files are made', () => trial(9, async ({ mac, box, shot, data }) => {
     // All four kinds of file, made for real
-    await box.fill('Make the files'); await box.press('Enter'); const files = mac.locator('.made-file'); await expect(files).toHaveCount(4, { timeout: 60_000 }); await expect(mac.getByText('All four are ready below.')).toBeVisible(); await shot('files')
+    await box.fill('Make the files'); await box.press('Enter'); const files = mac.locator('.made-file'); await expect(files).toHaveCount(4, { timeout: patient(60_000) }); await expect(mac.getByText('All four are ready below.')).toBeVisible(); await shot('files')
     for (const [i, name] of ['Spring report.pdf', 'Spring report.docx', 'Money in and out.xlsx', 'Spring review.pptx'].entries()) { await files.nth(i).getByRole('button', { name: 'Save a copy' }).click(); await expect(files.nth(i)).toContainText('Saved in'); const at = join(data, name); expect(existsSync(at)).toBe(true); expect(statSync(at).size).toBeGreaterThan(4000); if (process.env.MADE) { mkdirSync(process.env.MADE, { recursive: true }); writeFileSync(join(process.env.MADE, `app-${name}`), readFileSync(at)) } }
     // Only a chat's own files can be asked for
     expect(await mac.evaluate(() => (window as any).bridge.call('madeSave', { chat: '../../..', id: 'x' }))).toMatchObject({ error: expect.any(String) })

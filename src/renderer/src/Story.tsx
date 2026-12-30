@@ -1,3 +1,4 @@
+import { steady } from './clock'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import type { Look } from '../../shared/types'
@@ -236,9 +237,9 @@ export function Halo({ seat, done }: { seat: React.RefObject<HTMLElement | null>
   const el = useRef<HTMLCanvasElement>(null), goal = useRef(done), again = useRef(() => {}); goal.current = done
   useEffect(() => { again.current() }, [done])
   useEffect(() => {
-    const canvas = el.current!, c = canvas.getContext('2d')!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let frame = 0, last = 0, t = clockwork, lit = goal.current, was = lit, rang = -9; const from = t
+    const canvas = el.current!, c = canvas.getContext('2d')!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; const pace = steady(); let frame = 0, last = 0, t = clockwork, lit = goal.current, was = lit, rang = -9; const from = t
     const step = (now: number) => {
-      if (!still) frame = requestAnimationFrame(step); const dt = Math.min(last ? now - last : 0, 34) / 1000; last = now; t += still ? 0 : dt; lit = still ? goal.current : lit + (goal.current - lit) * Math.min(1, dt * 2.4); if (goal.current > was + 0.09) rang = t; was = Math.max(goal.current, goal.current > was + 0.09 ? goal.current : was); clockwork = t
+      if (!still) frame = requestAnimationFrame(step); const dt = pace(last ? now - last : 0); last = now; t += still ? 0 : dt; lit = still ? goal.current : lit + (goal.current - lit) * Math.min(1, dt * 2.4); if (goal.current > was + 0.09) rang = t; was = Math.max(goal.current, goal.current > was + 0.09 ? goal.current : was); clockwork = t
       const d = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight, r = seat.current?.getBoundingClientRect(); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
       c.setTransform(d, 0, 0, d, 0, 0); sky(c, w, h, t, 0.4, 0, 0); if (!r) return; const u = Math.min(h * 0.6, w * 0.36); c.save(); c.scale(u, u); chief({ c, u, tall: h > w, w, h, t, p: 20, s: 1 - 0.2 * ease((t - from) / 2), lit, seat: { x: (r.x + r.width / 2) / u, y: (r.y + r.height / 2) / u, r: r.width / 2 / u } }); if (!still) pulse({ c, u, tall: h > w, t }, t - rang, 0.7, (r.x + r.width / 2) / u, (r.y + r.height / 2) / u); c.restore(); c.globalAlpha = 1
     }
@@ -255,9 +256,9 @@ export function Story({ onDone, look, setup, again }: { onDone: () => void; look
   useEffect(() => warm(), [])
   const clock = useRef(still ? SAY[HOMECOMING]![0] + 5 : 0), jump = (t: number) => { clock.current = t }
   useEffect(() => {
-    const canvas = el.current!, c = canvas.getContext('2d')!; let frame = 0, last = 0, said = first, met = false, pen = 0, part = false
+    const canvas = el.current!, c = canvas.getContext('2d')!; const pace = steady(); let frame = 0, last = 0, said = first, met = false, pen = 0, part = false
     const step = (now: number) => {
-      frame = requestAnimationFrame(step); if (!still) clock.current += Math.min(last ? now - last : 0, 34) / 1000; last = now
+      frame = requestAnimationFrame(step); if (!still) clock.current += pace(last ? now - last : 0); last = now
       const t = clock.current, d = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight, beat = Math.max(0, SAY.filter(([s]) => t >= s).length - 1)
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
       c.setTransform(d, 0, 0, d, 0, 0); draw(c, w, h, t, seat.current?.getBoundingClientRect() ?? null, freed.current, again); clockwork = t

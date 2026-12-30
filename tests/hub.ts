@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 export type Account = { name: string; type?: 'Organization' }
 type Invite = { id: number; to: string; by: string; level: string; at: string }
-type Repo = { id: number; name: string; open: boolean; people: Record<string, string>; asked: Invite[]; about?: string; keys?: { id: number; title: string }[] }
+type Repo = { id: number; name: string; open: boolean; people: Record<string, string>; asked: Invite[]; /** Who saved to it, and when. */ saves?: { login: string; at: string }[]; about?: string; keys?: { id: number; title: string }[] }
 export const KB_ID = 1234567890
 /**
  * Stands in for GitHub with several accounts, organizations and invitations, the way the real one answers: nobody learns that something exists
@@ -49,6 +49,7 @@ export async function hub(dir: string, start: { accounts: Record<string, Account
       // GitHub lets those who can write see this list, and for an organization only its own members, not the people invited from outside
       if (rest === 'collaborators') return ['admin', 'push'].includes(mine) && (!orgs[owner(r)] || orgs[owner(r)]!.people[who]) ? part(Object.keys(accounts).filter((a) => !orgs[a] && level(r, a)).map((login) => { const l = level(r, login); return { login, role_name: l === 'push' ? 'write' : l, permissions: { admin: l === 'admin', push: l === 'admin' || l === 'push', triage: true, pull: true } } })) : out(403, {})
       const right = /^collaborators\/([\w-]+)\/permission$/.exec(rest)?.[1]; if (right) { if (!['admin', 'push'].includes(mine)) return out(403, {}); const k = Object.keys(accounts).find((a) => lower(a) === lower(right)); if (!k) return no(); const l = level(r, k); return out(200, { permission: l === 'push' ? 'write' : l === 'triage' ? 'read' : l ?? 'none', role_name: l ?? 'none', user: { login: k } }) }
+      if (rest === 'commits') { const by = u.searchParams.get('author'); return out(200, (r.saves ?? []).filter((x) => !by || lower(x.login) === lower(by)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, Number(u.searchParams.get('per_page') ?? 30)).map((x) => ({ author: { login: x.login }, commit: { committer: { date: x.at } } }))) }
       if (rest === 'keys') return admin ? part(r.keys ?? []) : no()
       if (rest === 'invitations') return admin ? part(r.asked.map((i) => invite(i, r))) : out(403, {})
       const drop = /^invitations\/(\d+)$/.exec(rest); if (drop && method === 'DELETE') { r.asked = r.asked.filter((i) => i.id !== Number(drop[1])); return out(204) }
@@ -67,10 +68,11 @@ export async function hub(dir: string, start: { accounts: Record<string, Account
       if (talk && method === 'POST') {
         const slip = slips.findIndex((s) => s.who === who), how = slip < 0 ? '' : slips.splice(slip, 1)[0]!.how; if (how === 'never arrived') return void res.destroy()
         if (!thread(Number(talk[1]))) return no(); if (thread(Number(talk[1]))!.locked && !may) return out(403, { message: 'This conversation is locked' })
-        const at = new Date().toISOString(), c = { id: comments.length + 1, repo: r.id, n: Number(talk[1]), body: body.body, created_at: at, updated_at: at, issue_url: `https://api.github.com/x/issues/${talk[1]}`, user: { login: who }, reactions: {} }; comments.push(c); return how ? void res.destroy() : out(201, c)
+        const at = new Date().toISOString(), c = { id: Math.max(0, ...comments.map((x) => x.id)) + 1, repo: r.id, n: Number(talk[1]), body: body.body, created_at: at, updated_at: at, issue_url: `https://api.github.com/x/issues/${talk[1]}`, user: { login: who }, reactions: {} }; comments.push(c); return how ? void res.destroy() : out(201, c)
       }
       const cheer = /^issues\/comments\/(\d+)\/reactions$/.exec(rest); if (cheer && method === 'POST') { const c = comments.find((x) => x.repo === r.id && x.id === Number(cheer[1])); if (!c) return no(); c.reactions[body.content] = (c.reactions[body.content] ?? 0) + 1; return out(201, {}) }
       const said = /^issues\/comments\/(\d+)$/.exec(rest); if (said && method === 'PATCH') { const c = comments.find((x) => x.repo === r.id && x.id === Number(said[1])); if (!c) return no(); if (c.user.login !== who && !may) return out(403, {}); c.body = body.body; c.updated_at = new Date(Date.now() + 60_000).toISOString(); return out(200, c) }
+      if (said && method === 'DELETE') { const i = comments.findIndex((x) => x.repo === r.id && x.id === Number(said[1])); if (i < 0) return no(); if (comments[i]!.user.login !== who && !may) return out(403, {}); comments.splice(i, 1); return out(204) }
       const single = /^issues\/(\d+)$/.exec(rest); if (single && method === 'PATCH') { const i = thread(Number(single[1])); if (!i) return no(); if (i.user.login !== who && !may && ('title' in body || 'body' in body)) return out(403, {}); Object.assign(i, body); return out(200, i) }
       if (talk) return part(comments.filter((c) => c.repo === r.id && c.n === Number(talk[1])))
       if (rest === 'issues/comments') return part(comments.filter((c) => c.repo === r.id).reverse())

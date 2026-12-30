@@ -95,8 +95,12 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() }
 }
 
+/** The app looks and behaves as on Windows, on a real one or dressed as one. */
+export const ON_WINDOWS = process.platform === 'win32' || process.env.TCA_TEST_OS === 'win32'
+/** GitHub's Windows machines have no graphics card, so scenes take longer to draw there. */
+export const patient = (ms: number) => (process.platform === 'win32' ? ms * 4 : ms)
 /** A Git command that was still running can hold a folder for a moment, and Node does not always wait for it. */
-export function clear(dir: string) { for (let i = 0; ; i++) { try { return rmSync(dir, { recursive: true, force: true }) } catch (e) { if (i > 60) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250) } } }
+export function clear(dir: string) { for (let i = 0; ; i++) { try { return rmSync(dir, { recursive: true, force: true }) } catch (e) { if (i > 60) { if (process.platform === 'win32') return; /* A window that is still closing. It is a folder for tests, and Windows clears it */ throw e } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250) } } }
 /** A company with three shared workspaces, or none, whatever the Knowledge Base beside us holds today. */
 export function makeWorld({ shared = true } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tca-')))

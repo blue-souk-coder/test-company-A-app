@@ -1,3 +1,4 @@
+import { steady } from './clock'
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from '../../shared/types'
 import { home, sky as night } from './night'
@@ -58,7 +59,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
   const [line, setLine] = useState(still ? 3 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null), [cover, setCover] = useState(!!setup), wait = useRef(!!setup)
   useEffect(() => {
     const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!)
-    let frame = 0, t = 0, last = 0, said = -1, warm = 0
+    const pace = steady(); let frame = 0, t = 0, last = 0, said = -1, warm = 0
     // Every effect is drawn once, unseen, before the clock starts, so the graphics card has it ready when its moment comes
     const draw = (now: number) => {
       if (still) return paint(14)
@@ -66,7 +67,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
       if (warm < WARM.length) { paint(WARM[warm++]!); if (warm === WARM.length) { paint(0); setReady(true) } return }
       if (wait.current) { last = 0; return }
       // One clock for the words and the picture. After a pause it carries on from where it was instead of jumping ahead.
-      t += Math.min(last ? now - last : 0, 34) / 1000; last = now
+      t += pace(last ? now - last : 0); last = now
       paint(t)
       const next = CUES.filter((at) => t >= at).length - 1
       if (next !== said) setLine(said = next)

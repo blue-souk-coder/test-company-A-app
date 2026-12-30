@@ -14,11 +14,11 @@ export type Saved = { repo: string; me: string; issues: Issue[]; comments: Comme
 type Waiting = { id: string; repo: string; me: string; channel: number; text: string; at: string; /** When it last left this computer without a clear answer. 0 when it certainly did not arrive. */ tried: number; why?: string }
 export type Outbox = { waiting: Waiting[] }
 export const CHEERS = ['+1', 'heart', 'hooray', 'rocket', 'laugh', 'eyes'] as const
-const API = 'https://api.github.com/', PEOPLE = 'people', GENERAL = 'general', /** Where administrators leave locked copies of shared keys. No version of the app shows a chat with this name. */ CLOSET = 'private-shared-connections', ABOUT = 'Team chat for the Knowledge Base app', LOCK = /^kb-private ([\w-]+)\.([\w-]+)$/, LOCK2 = /^kb-private-2 ([\w-]{43})\.([\w-]+)\.([\w-]+)((?:\n[\w-]{43}\.[\w-]+\.[\w-]+)+)$/
+const API = 'https://api.github.com/', PEOPLE = 'people', GENERAL = 'general', /** Where each person's app says that somebody is at the computer. Hidden in every version, like the next one. */ DESK = 'private-here', /** Where administrators leave locked copies of shared keys. No version of the app shows a chat with this name. */ CLOSET = 'private-shared-connections', ABOUT = 'Team chat for the Knowledge Base app', LOCK = /^kb-private ([\w-]+)\.([\w-]+)$/, LOCK2 = /^kb-private-2 ([\w-]{43})\.([\w-]+)\.([\w-]+)((?:\n[\w-]{43}\.[\w-]+\.[\w-]+)+)$/
 /** Computers a new message is locked for, for each person. The newest ones count. */
 const COMPUTERS = 8
 /** How often GitHub is asked, in milliseconds. With the chat open, only for new messages; the slower round also asks about channels and people. Counted in tests/team.test.ts. */
-const NEAR = 2000, FAR = 10_000, ROUND = 10_000, MEMBERS = 60_000
+const NEAR = 2000, FAR = 10_000, ROUND = 10_000, MEMBERS = 60_000, /** How often an app says that its person is here, and how long that is believed. */ BEAT = 4 * 60_000, HERE = 6 * 60_000
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64url'), un64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64url')), low = (s: string) => s.toLowerCase(), pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 const pair = (a: string, b: string) => `private-${[low(a), low(b)].sort().join('+')}`
 const MARK = /\n*<!-- kb-card (\{.*\}) -->\s*$/s
@@ -66,6 +66,10 @@ export class Team {
   private hall = 0; private told_ = ''
   /** What this person just changed, until GitHub's own list says the same. */
   private gone = new Set<number>(); private dressed = new Map<number, SignName>(); private runs: boolean | null = null; private owned: boolean | null = null
+  /** What each person's app said last about being here, by GitHub's own clock, and how far this computer's clock is from it. */
+  private marks: Comment[] = []; private desk = 0; private beatAt = 0; private ahead = 0; private sight_ = ''
+  /** When each person last saved to the Knowledge Base, and never when null. */
+  private saved = new Map<string, string | null>(); private savedFor: string | null = null
   private near = false; private rest = 0; private gap = 0; private first = true; private for = ''; private at = ''; private who = ''
   constructor(private d: {
     repo: () => string; me: () => string; card: () => Card; token: () => Promise<string>; seen: (channel: number) => number; setSeen: (channel: number, id: number) => void
@@ -77,6 +81,8 @@ export class Team {
     outbox?: { value: Outbox; save: () => void }; saved?: { load: () => Saved | null; save: (s: Saved | null) => void }
     /** How long GitHub is given to finish with a message whose answer was lost, before anyone decides that it never arrived. */
     patience?: number
+    /** Whether somebody is at this computer now, whether they would rather not show it, and the latest version of the Knowledge Base this computer has. */
+    awake?: () => boolean; hide?: () => boolean; head?: () => string
     /** After every look: whether this person has a chat here at all. */
     looked?: (open: boolean) => void
   }) { this.outbox = d.outbox ?? { value: { waiting: [] }, save: () => {} } }
@@ -101,12 +107,37 @@ export class Team {
     const order = [...this.people.keys()], all = new Map<string, TeamState['people'][number]>(), add = (login: string, name = '', title = '') => {
       const k = low(login); if (!login || all.has(k)) return
       const p = this.seat(login), here = this.isMe(login) || (!!p && this.inside(login)), at = order.indexOf(k)
-      all.set(k, { login, card: here && p ? { ...p.card, name: p.card.name || name || login } : { name: name || login, ...(title ? { title } : {}) }, here, canWrite: here && !!p?.keys.length && !this.isMe(login), joined: at < 0 ? order.length + all.size : at })
+      all.set(k, { login, card: here && p ? { ...p.card, name: p.card.name || name || login } : { name: name || login, ...(title ? { title } : {}) }, here, canWrite: here && !!p?.keys.length && !this.isMe(login), joined: at < 0 ? order.length + all.size : at, ...this.lately(login) })
     }
     for (const [k, p] of this.people) if (this.inside(k)) add(this.names.get(k) ?? k, p.card.name)
     for (const p of org?.people ?? []) add(this.names.get(low(p.login)) ?? p.login, p.name, p.title)
     if (!org) for (const m of this.members ?? []) add(this.names.get(m) ?? m)
     return [...all.values()].sort((a, b) => a.card.name.localeCompare(b.card.name))
+  }
+  /** Whether somebody is here now, when they last were, and when they last saved. Nothing is said about someone who has not shown it. */
+  private lately(login: string): { online?: true; seen?: string; saved?: string | null } {
+    const now = Date.now() + this.ahead, last = Math.max(0, ...this.marks.filter((c) => c.user && low(c.user.login) === low(login) && c.body.startsWith('kb-here')).map((c) => Date.parse(c.updated_at ?? c.created_at) || 0)), saved = this.saved.get(low(login))
+    return { ...(last ? { seen: new Date(Math.min(last, now)).toISOString() } : {}), ...(last && !this.away && now - last < HERE ? { online: true } : {}), ...(saved === undefined ? {} : { saved }) }
+  }
+  /** Says that this person is here, by refreshing the one mark that is theirs. Hiding erases it. */
+  private async beat(): Promise<void> {
+    if (!this.d.awake || !this.seat(this.d.me())) return
+    const mine = this.marks.filter((c) => c.user && this.isMe(c.user.login)), drop = (id: number) => { this.marks = this.marks.filter((c) => c.id !== id) }
+    if (this.d.hide?.()) { for (const c of mine) if ([204, 404].includes((await this.call(`repos/${this.at}/issues/comments/${c.id}`, { method: 'DELETE' })).status)) drop(c.id); this.beatAt = 0; return }
+    if (!this.d.awake() || Date.now() - this.beatAt < BEAT) return
+    this.beatAt = Date.now()
+    if (!this.desk) { const r = await this.call(`repos/${this.at}/issues`, { method: 'POST', body: { title: DESK } }); if (r.status !== 201) return; this.desk = (r.data as Issue).number; this.issues = [...this.issues, r.data as Issue] }
+    const body = { body: `kb-here ${new Date(this.beatAt + this.ahead).toISOString()}` }, old = mine.at(-1), r = await this.call(old ? `repos/${this.at}/issues/comments/${old.id}` : `repos/${this.at}/issues/${this.desk}/comments`, { method: old ? 'PATCH' : 'POST', body })
+    if (old) drop(old.id); if (r.status === 200 || r.status === 201) this.marks.push(r.data as Comment); else if (r.status === 404) this.beatAt = 0
+  }
+  /** When people last saved, from the Knowledge Base's own history on GitHub. Asked again only when there is something new in it. */
+  private async whoSaved(): Promise<void> {
+    if (!this.d.head) return; type Saved = { author?: { login: string } | null; commit?: { committer?: { date?: string } | null } }
+    const head = this.d.head(), ask = async (q: string) => { const r = await this.call(`repos/${this.d.repo()}/commits?${q}`); return r.status === 200 && Array.isArray(r.data) ? (r.data as Saved[]).flatMap((c) => (c.author && c.commit?.committer?.date ? [{ k: low(c.author.login), at: c.commit.committer.date }] : [])) : null }
+    if (this.savedFor !== head) { const all = await ask('per_page=100'); for (const c of all?.reverse() ?? []) this.saved.set(c.k, c.at); this.savedFor = head }
+    // Whoever is not among the latest is asked about once, a few at a time
+    const others = [...new Set([...(this.d.org?.()?.people ?? []).map((p) => low(p.login)), ...this.members ?? []])].filter((k) => k && !this.saved.has(k)).slice(0, 10)
+    for (const k of others) { const one = await ask(`author=${encodeURIComponent(k)}&per_page=1`); if (one) this.saved.set(k, one[0]?.at ?? null) }
   }
   /** How GitHub writes each name. */
   private names = new Map<string, string>()
@@ -116,6 +147,7 @@ export class Team {
     const r = await (this.d.web ?? fetch)(API + path, { method: init.method ?? 'GET', redirect: 'follow', signal: AbortSignal.timeout(20_000), body: init.body ? JSON.stringify(init.body) : undefined, headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'knowledge-base-app', authorization: `Bearer ${token}`, ...(old ? { 'if-none-match': old.tag } : {}) } })
     const data = r.status === 304 ? null : await r.json().catch(() => null)
     if (get && at && at !== `${this.repo} ${this.d.me()}`) throw new Moved()
+    const clock = Date.parse(r.headers.get('date') ?? ''); if (clock) this.ahead = clock - Date.now()
     const wait = Number(r.headers.get('retry-after')), left = r.headers.get('x-ratelimit-remaining')
     // Two computers, and the rest of the app, share one allowance. What is left is spread over the time left, with some kept back for sending.
     const until = Number(r.headers.get('x-ratelimit-reset')) * 1000 - Date.now(); if (left !== null && until > 0) this.gap = Math.min(60_000, 2 * until / Math.max(1, Number(left) - KEEP))
@@ -197,7 +229,7 @@ export class Team {
     const s = this.d.saved?.load(); if (!s || s.repo !== this.at || s.me !== this.who) return
     this.issues = s.issues; this.cards = s.cards; this.history = new Map(s.comments.map((c) => [c.id, c])); this.meet(); this.arrange(); this.status = 'ready'; this.d.emit()
   }
-  private clear() { this.tags.clear(); this.channels = []; this.messages = []; this.issues = []; this.cards = []; this.closet = []; this.people.clear(); this.names.clear(); this.members = null; this.gone.clear(); this.dressed.clear(); this.history.clear(); this.runs = this.owned = null; this.first = true; this.hall = 0; this.countedAt = this.roundAt = this.readAt = this.askedAt = 0 }
+  private clear() { this.tags.clear(); this.channels = []; this.messages = []; this.issues = []; this.cards = []; this.closet = []; this.marks = []; this.desk = this.beatAt = 0; this.saved.clear(); this.savedFor = null; this.people.clear(); this.names.clear(); this.members = null; this.gone.clear(); this.dressed.clear(); this.history.clear(); this.runs = this.owned = null; this.first = true; this.hall = 0; this.countedAt = this.roundAt = this.readAt = this.askedAt = 0 }
   private keeping: NodeJS.Timeout | null = null
   private keep() { this.keeping ??= setTimeout(() => this.write(), 4000); this.keeping.unref?.() }
   private write() {
@@ -230,10 +262,12 @@ export class Team {
         const kept: Comment[] = []; let still = true
         for (const i of this.issues.filter((x) => x.title === CLOSET).sort((a, b) => Number(b.locked ?? false) - Number(a.locked ?? false)).slice(0, 3)) { const r = await this.all<Comment>(`repos/${this.at}/issues/${i.number}/comments`); if (r.status !== 200) throw new Error(); still &&= r.same; kept.push(...r.data) }
         if (!still || kept.length !== this.closet.length) this.closet = kept
+        const desks = this.issues.filter((i) => i.title === DESK).slice(0, 3), marks: Comment[] = []; for (const i of desks) { const r = await this.all<Comment>(`repos/${this.at}/issues/${i.number}/comments`); if (r.status === 200) marks.push(...r.data) } this.desk = desks[0]?.number ?? 0; this.marks = marks
         if (this.runs === null || began - this.countedAt > MEMBERS) fresh = await this.count() || fresh
         this.roundAt = began
       }
       const cards = this.cards.length; await this.introduce(); fresh ||= cards !== this.cards.length
+      if (this.roundAt === began) { await this.beat(); await this.whoSaved() }
       const before = new Set(this.messages.map((m) => m.id))
       if (fresh || this.status !== 'ready') {
         this.arrange(); if (!this.first) for (const m of this.messages.filter((x) => !before.has(x.id) && !this.isMe(x.login)).slice(-3)) this.d.notify(m.card.name, m.text, m.channel)
@@ -244,7 +278,9 @@ export class Team {
       if (e instanceof Moved) return void this.turn()
       if (!(e instanceof Busy)) { this.away = true; if (this.status !== 'ready') this.status = 'offline' }
     }
-    if (fresh || was !== JSON.stringify([this.status, this.away])) this.d.emit()
+    // Somebody can stop being here without anything new arriving
+    const sight = JSON.stringify(this.view().people.map((p) => [p.login, p.online, p.saved, p.online ? '' : p.seen])), moved = sight !== this.sight_; this.sight_ = sight
+    if (fresh || moved || was !== JSON.stringify([this.status, this.away])) this.d.emit()
     if (this.status === 'ready' && !this.away) { this.d.looked?.(true); await this.flush() }
   }
   private of(c: Comment) { return Number(c.issue_url.split('/').pop()) }

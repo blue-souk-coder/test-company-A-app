@@ -13,7 +13,8 @@ import { Setup } from './Setup'
 import { FORMER } from './Portrait'
 import { FIRST_LOOK, lookFor, Seal } from './Seal'
 import { useStore } from './store'
-import { TeamChat, useTeam } from './Team'
+import { Crowd } from './Seen'
+import { NOBODY, TeamChat, useTeam } from './Team'
 import { Tour } from './Tour'
 import { held } from '../../shared/computer'
 
@@ -67,7 +68,7 @@ export function Shell() {
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })
   return (
-    <div className={`shell${names ? ' names' : ''}${arriving ? ' landing' : ''}`}>
+    <Crowd.Provider value={team?.people ?? NOBODY}><div className={`shell${names ? ' names' : ''}${arriving ? ' landing' : ''}`}>
       <nav aria-label={`${CHIEF.name} and workspaces`}><div className="drag tall" />
         <div className={rail.small ? 'rail small' : 'rail'} style={{ height: rail.height }} ref={rail.box}>
           <button data-tour="chief" className={workspace ? 'seal-button chief dim' : 'seal-button chief'} title={named()} aria-label={CHIEF.name} aria-current={!workspace} onClick={() => go(null)}><Seal look={lookFor(set.looks, null)} size={46} /><span className="name">{CHIEF.name}</span></button>
@@ -84,6 +85,6 @@ export function Shell() {
       <Panels />
       {arriving && <Landing onDone={() => landed(true)} />}
       {!arriving && (st.tour || !set.tourSeen) && <Tour offer={!st.tour} onDone={endTour} onStop={setStop} />}
-    </div>
+    </div></Crowd.Provider>
   )
 }

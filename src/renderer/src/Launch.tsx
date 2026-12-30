@@ -1,3 +1,4 @@
+import { steady } from './clock'
 import { useEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import type { Look } from '../../shared/types'
@@ -5,7 +6,7 @@ import { pulse, swarm, warm, WIDE, type Move } from './field'
 import { sky } from './night'
 import { Seal } from './Seal'
 import { glow, logo, whole, type Pen } from './Story'
-import { PC } from '../../shared/computer'
+import { PC, WINDOWS } from '../../shared/computer'
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const t = clamp(x); return t * t * t * (t * (t * 6 - 15) + 10) }
 const GOLD = '235,203,160', MOON = '219,229,243', BLUE = '143,180,227'
@@ -18,9 +19,9 @@ export const own = (name: string) => (name ? `${name}${/s$/i.test(name) ? '\u201
 function useScene(paint: (n: Pen) => void, cues: number[], still: number, from = 0, night: (t: number) => number = () => 1) {
   const el = useRef<HTMLCanvasElement>(null), draw = useRef(paint), [at, setAt] = useState(-1); draw.current = paint
   useEffect(() => {
-    warm(0); const canvas = el.current!, c = canvas.getContext('2d')!; let frame = 0, last = 0, t = from, said = -1
+    warm(0); const canvas = el.current!, c = canvas.getContext('2d')!; const pace = steady(); let frame = 0, last = 0, t = from, said = -1
     const step = (now: number) => {
-      frame = requestAnimationFrame(step); t = calm() ? still : t + Math.min(last ? now - last : 0, 34) / 1000; last = now
+      frame = requestAnimationFrame(step); t = calm() ? still : t + pace(last ? now - last : 0); last = now
       const d = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight, tall = h > w, u = tall ? w * 0.43 : Math.min(h * 0.6, w * 0.36), dark = night(t)
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
       c.setTransform(d, 0, 0, d, 0, 0); if (dark > 0) sky(c, w, h, t + 20, 0.4, 0, 0); else c.clearRect(0, 0, w, h)
@@ -102,10 +103,11 @@ export function Arrive({ chief, spaces, name, company, onDone }: { chief: Look; 
   useEffect(() => { if (at < 2 || done.current) return; done.current = true; const f = setTimeout(() => { Object.assign(landing, { on: true, title, more }); onDone() }, calm() ? 2200 : 0); return () => clearTimeout(f) }, [at])
   const u = Math.min(view.h * 0.6, view.w * 0.36), cx = view.w / 2, cy = view.h * 0.4 - u * 0.03, home = at >= 1
   // Where the menu keeps them, so the app opens with everyone already in place
-  const chiefAt = home ? { left: 43, top: 94, scale: 46 / 104 } : { left: cx, top: cy, scale: 1 }
+  const up = WINDOWS ? 14 : 0 // With no window buttons above it, the menu starts that much higher there
+  const chiefAt = home ? { left: 43, top: 94 - up, scale: 46 / 104 } : { left: cx, top: cy, scale: 1 }
   return <div className={home ? 'story launch arrive home' : 'story launch arrive'}><canvas ref={el} aria-hidden="true" />
     <div className="flying" style={{ ...chiefAt, scale: String(chiefAt.scale) }}><Seal look={chief} size={104} /></div>
-    {spaces.map((w, i) => { const a = -Math.PI / 2 + (i + 0.5) / spaces.length * Math.PI * 2, r = u * 0.42; return <div key={w.id} className={here ? 'flying' : 'flying hidden'} style={{ left: home ? 43 : cx + Math.cos(a) * r * 1.25, top: home ? 161 + i * 54 : cy + Math.sin(a) * r, scale: home ? String(38 / 64) : '1', transitionDelay: `${home ? i * 0.06 : 0.1 + i * 0.12}s` }}><Seal look={w.look} size={64} /></div> })}
+    {spaces.map((w, i) => { const a = -Math.PI / 2 + (i + 0.5) / spaces.length * Math.PI * 2, r = u * 0.42; return <div key={w.id} className={here ? 'flying' : 'flying hidden'} style={{ left: home ? 43 : cx + Math.cos(a) * r * 1.25, top: home ? 161 - up + i * 54 : cy + Math.sin(a) * r, scale: home ? String(38 / 64) : '1', transitionDelay: `${home ? i * 0.06 : 0.1 + i * 0.12}s` }}><Seal look={w.look} size={64} /></div> })}
     {at === 0 && words(0, spaces.length ? 'Shaped around you.' : 'Everything in its place.', spaces.length ? `${spaces.length === 1 ? 'One workspace' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][spaces.length] ?? spaces.length} workspaces`}, made for the way you work.` : undefined)}
     {at >= 1 && words(1, title, more)}</div>
 }

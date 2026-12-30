@@ -43,6 +43,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
+      - run: npx install-electron --no
       - run: npx playwright test --shard=${{ matrix.part }}/5 --workers=2
         env: { SHOTS: shots }
       - if: always()
