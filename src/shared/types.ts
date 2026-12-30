@@ -1,5 +1,6 @@
 import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
+import type { Handover, SharedView } from './shared'
 import type { SignName } from './signs'
 import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
@@ -70,7 +71,7 @@ export type Book = { id: string; name: string; about: string; offers: Offer[]; /
 export const KINDS = [...GOOGLE_KINDS, 'mercury', 'google', 'supabase', 'github', 'api', 'mcp', ...(Object.keys(SIGN_IN) as SignInKind[])] as const
 export type ConnectionKind = (typeof KINDS)[number]
 /** workspaces: null means everywhere. */
-export type Connection = { id: string; kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; ok: boolean; checkedAt: string }
+export type Connection = { id: string; kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; ok: boolean; checkedAt: string; /** Given by an administrator of the organization, who looks after it. */ by?: string; /** It works with a key, and so can be shared with others. A personal sign-in never can. */ keyed?: true }
 
 /** One service being read for the company's past. */
 export type PastSource = { id: string; name: string; kind: ConnectionKind; state: 'waiting' | 'reading' | 'done' | 'partly' | 'failed'; doing: string; found: number; /** What was read, in the reader's own words. */ covered: string; left: string }
@@ -144,7 +145,7 @@ export type AppState = {
   past: PastView | null
   /** Files waiting to be worked on. */
   books: Book[]
-  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null; /** What someone joining types in. Empty for a person on their own, and until GitHub has answered. */ orgId: string; org: OrgView
+  connections: Connection[]; /** Whether this copy of the app is known to Google, so people can simply sign in. */ googleReady: boolean; crew: { id: string; job: string; ready: boolean }[]; isPublic: boolean | null; /** What someone joining types in. Empty for a person on their own, and until GitHub has answered. */ orgId: string; org: OrgView; /** Connections an administrator shares, and what waits for this person. Never on the phone. */ shared: SharedView
   /** Setups that were set aside, on this Mac. */
   earlier: number
   drafting: Drafting[]
@@ -224,6 +225,18 @@ export type Api = {
   connectionGoogle(p: { kinds: GoogleKind[]; workspaces: string[] | null }): Promise<Connection[]>
   /** Introduces this copy of the app to Google, with the file Google gives out. */
   googleClient(p: { file: string }): Promise<void>
+  /** Shares a connection with the people chosen, on exactly the computers that were shown. Only an administrator can. */
+  shareSet(p: { id: string; all: boolean; to: string[]; computers: { login: string; pub: string }[] }): Promise<void>
+  /** Shares the file from Google with everyone. Each computer is still said yes to. */
+  shareGoogle(): Promise<void>
+  /** Says yes to one computer that is waiting. */
+  shareApprove(p: { login: string; pub: string; ids: string[] }): Promise<void>
+  /** Stops sharing one connection, or everything with one person. */
+  shareStop(p: { id?: string; login?: string }): Promise<void>
+  /** Puts a new key in place of one somebody should no longer have. */
+  shareReplace(p: { id: string; key: string }): Promise<void>
+  /** Asks GitHub who can still get in, before somebody hands the organization over. */
+  orgHandover(): Promise<Handover>
   connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
   connectionRemove(p: { id: string }): Promise<void>
   connectionCheck(p: { id: string }): Promise<boolean>
@@ -299,7 +312,8 @@ export type Api = {
   orgPeople(): Promise<PersonState[]>
   orgInvite(p: { login: string; /** Given the right to look after it. Left out, the organization file says. */ admin?: boolean }): Promise<void>
   /** Takes away a person's access on GitHub. The file that lists them is changed apart from this. */
-  orgShut(p: { login: string }): Promise<void>
+  /** Gives back the names of shared connections whose keys that person has already had. */
+  orgShut(p: { login: string }): Promise<{ replace: string[] }>
   /** Drafts a change to the organization file, for an administrator to look over and approve. */
   orgChange(p: { edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces'>>; named?: boolean }): Promise<Proposal>
   orgGoogleDone(): Promise<void>

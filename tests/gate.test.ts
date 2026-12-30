@@ -67,6 +67,12 @@ describe('the save gate', () => {
     expect(readFileSync('src/main/chats.ts', 'utf8')).not.toContain('.organization('); const callers = readdirSync('src/main').filter((f) => f.endsWith('.ts') && /proposals\.organization\(/.test(readFileSync(join('src/main', f), 'utf8'))); expect(callers).toEqual(['org.ts'])
   })
 
+  it('shares connections only from a click, into the chat, and never into the Knowledge Base', () => {
+    const at = (f: string) => readFileSync(resolve(import.meta.dirname, '../src/main', f), 'utf8'), shared = at('shared.ts')
+    expect(shared).not.toMatch(/approve\(\{ id: p|proposals|kb\/|run\(|writeFile|method: '/) // it asks GitHub questions, and leaves the writing to the chat
+    expect(at('team.ts')).toMatch(/async leave\(bodies/); for (const f of readdirSync(resolve(import.meta.dirname, '../src/main')).filter((x) => x.endsWith('.ts') && !['shared.ts', 'team.ts'].includes(x))) expect(at(f), f).not.toMatch(/\.leave\(\[|team\.leave\(/)
+    expect(at('chats.ts')).not.toMatch(/[Ss]hared\b.*(set|approve|replace)\(/); expect(PHONE_METHODS.filter((m) => /^share|orgHandover/.test(m))).toEqual([])
+  })
   it('lets the team chat write to its own place, and never to the Knowledge Base', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gate-')), g = await hub(dir, structuredClone(FERNHILL)), KB = 'fernhill/kb', wrote: string[] = [], open: Team[] = []; g.have({ name: KB, by: 'nadia-osei' }); g.repo(KB)!.people['theo-lind'] = 'push'
     const person = (login: string) => { const key = Buffer.from(nacl.box.keyPair().secretKey).toString('base64url'), t = new Team({ repo: () => KB, me: () => login, card: () => ({ name: login }), token: async () => `token-${login}`, seen: () => 0, setSeen: () => {}, key: () => key, emit: () => {}, notify: () => {}, patience: 150, web: ((to: string, init?: RequestInit) => { const path = String(to).replace('https://api.github.com/', ''); if (init?.method && init.method !== 'GET') wrote.push(`${init.method} ${path} ${path.endsWith('/repos') ? (JSON.parse(String(init.body)) as { name: string }).name : ''}`.trim()); return fetch(`${g.url}/${path}`, init) }) as typeof fetch }); open.push(t); return t }

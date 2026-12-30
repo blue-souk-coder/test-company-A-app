@@ -6,7 +6,7 @@ import { byBrowser } from './signin'
 declare const __GOOGLE_CLIENT__: { id: string; secret: string } | null
 /** How Google knows this app. Whoever publishes the app registers it once and builds it in, so people only ever sign in. Never part of the public code. */
 const BUILT_IN = typeof __GOOGLE_CLIENT__ === 'undefined' ? null : __GOOGLE_CLIENT__
-const AUTH = 'https://www.googleapis.com/auth/', TOKEN = 'https://oauth2.googleapis.com/token', OWN = 'google-client'
+const AUTH = 'https://www.googleapis.com/auth/', TOKEN = 'https://oauth2.googleapis.com/token', OWN = 'google-client', CLIENT = /^[\w-]+\.apps\.googleusercontent\.com$/
 type Client = { id: string; secret: string }
 type Kept = { client: string; secret: string; refresh: string }
 
@@ -16,17 +16,22 @@ export function readClient(text: string): Client {
   try { f = JSON.parse(text) } catch { throw new Error('That is not the file from Google. Its name starts with client_secret and ends with .json') }
   if (f.web) throw new Error('Google made that file for a website. Make a new one there, and choose Desktop app as the type.')
   const id = f.installed?.client_id ?? '', secret = f.installed?.client_secret ?? ''
-  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id) || !secret) throw new Error('That is not the file from Google. Its name starts with client_secret and ends with .json')
+  if (!CLIENT.test(id) || !secret) throw new Error('That is not the file from Google. Its name starts with client_secret and ends with .json')
   return { id, secret }
 }
 
 /** Signs in on Google's own page in the person's browser. This app never sees the password, and asks only to read. */
 export class Google {
   private live = new Map<string, { token: string; until: number }>()
-  constructor(private vault: Pick<Secrets, 'get' | 'set'>, private open: (url: string) => void, private web: typeof fetch = fetch) {}
+  constructor(private vault: Pick<Secrets, 'get' | 'set' | 'remove'>, private open: (url: string) => void, private web: typeof fetch = fetch) {}
 
   private client(): Client | null { const own = this.vault.get(OWN), given = process.env.TCA_TEST_NO_GOOGLE ? null : BUILT_IN; try { const c = own ? JSON.parse(own) as Client : null; return c?.id ? c : given } catch { return given } }
   ready() { return !!this.client() }
+  /** The file somebody added here, for an administrator to share with their people. It names the app to Google and opens nobody's mail. */
+  file(): string | null { return this.vault.get(OWN) }
+  /** Takes that file in from an administrator. One this person added themselves is never replaced. */
+  accept(text: string): void { const c = JSON.parse(text) as Client; if (typeof c?.id !== 'string' || !CLIENT.test(c.id) || typeof c.secret !== 'string' || !c.secret || c.secret.length > 200) throw new Error('That is not the file from Google'); this.vault.set(OWN, JSON.stringify({ id: c.id, secret: c.secret })) }
+  dismiss(): void { this.vault.remove(OWN) }
   introduce(file: string) { this.vault.set(OWN, JSON.stringify(readClient(file))) }
 
   /** One visit to Google can open several parts. People may leave some unticked there, so only what they really allowed comes back. */

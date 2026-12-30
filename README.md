@@ -19,8 +19,14 @@ One administrator does the full setup once: the organization, its home on GitHub
 - The ID is an address, not a password. Somebody who was not invited learns nothing from it, not even the organization's name.
 - What the administrator chose is in `.claude/organization.json`, checked by `src/shared/org.ts`. It never holds a key. After launch it changes only through a draft that an administrator approves, and GitHub decides who is one.
 - Settings, Organization shows people, invitations and what each person receives. Somebody who already uses the app alone can choose **Turn this into an organization** in Settings, You.
+- **Shared connections.** An administrator can give a connection that works with a key to the people they choose. It starts with nobody chosen. Each person's computer is said yes to once, by a click, and a new computer always needs a new one. Personal sign-ins, such as email, and Claude keys cannot be shared, and there is no code for it. Only an organization account on GitHub makes this safe, so it is not offered where one person's account owns the Knowledge Base.
+- **How a shared key travels.** It is locked separately for each approved computer, with its address, and left in a conversation of the private team chat that is closed to everyone but administrators. A computer opens its copy only when GitHub says its writer is an administrator now, the organization file names them, the post was never edited, and it is newer than the last one. Who receives what is written there too, and not in the organization file, so the name of a payroll service never reaches a Knowledge Base that others can read.
+- **The file from Google** travels the same way, once an administrator has set Google up. It names the app to Google. It opens nobody's mail.
+- **When somebody leaves,** what was shared is removed from their computer the next time the app there is online, and the Organization page lists the keys to replace. Nothing can take back a key that somebody already had. Someone who is given a key could copy it.
+- **Handing over** asks GitHub who can still get in: owners, members, guests, waiting invitations and the Knowledge Base's own machine keys. It says that all is well only when GitHub answered every part. It does not look at apps installed on the GitHub organization.
+- `src/main/shared.ts` does the locking and checking. `tests/shared.test.ts` holds a test for each way of attacking it.
 - `src/main/org.ts` does the work and `src/main/github.ts` talks to GitHub. `tests/hub.ts` stands in for GitHub with several accounts. None of this has been run against a real GitHub organization or a real Google Workspace yet.
-- `npm run practice` opens the app against those stand-ins, for a person to set up a made-up organization and join it by hand. Nothing is created or sent. `npm run practice:chat` opens two people side by side, to try the team chat.
+- `npm run practice` opens the app against those stand-ins, for a person to set up a made-up organization and join it by hand. Nothing is created or sent. `npm run practice:chat` opens two people side by side, to try the team chat and share a made-up key.
 
 ## Workspaces
 
@@ -38,7 +44,7 @@ The sign-ins added in 0.99.3 were checked against each service's published detai
 
 Under Settings, Connections, each service is a sign-in and nothing more. Gmail, Google Calendar, Google Meet notes and Google Drive are separate, and can be added together in one sign-in. Notion, Mercury, Granola, Fireflies, Airtable, Attio, Klaviyo, Calendly, Linear, ClickUp and Todoist open their own sign-in page. GitHub uses the sign-in this Mac already has. Supabase, another web API, or any MCP server are under **For advanced technical teams**. If a service is missing, **Request another** opens a public GitHub page with your request filled in.
 
-The app only reads. It cannot send, change or pay for anything, and it asks each service only for permission to read where the service offers that. With an MCP service it uses only the tools that service marks as read-only. Keys stay in the Mac's Keychain.
+The app only reads. It cannot send, change or pay for anything, and it asks each service only for permission to read where the service offers that. With an MCP service it uses only the tools that service marks as read-only. Keys stay in the Mac's Keychain, unless an administrator shares one.
 
 Meeting notes written by Gemini are Google Docs in Drive, so Google has no smaller permission for them than reading Drive. When only Meet notes is connected, the app opens the notes and transcripts and refuses every other file.
 

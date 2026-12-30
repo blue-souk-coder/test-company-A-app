@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { bindsAll, EMPTY, FORMAT, LOGIN, ORG_FILE, readOrg, writeOrg, type Home, type Joined, type JoinView, type Org, type OrgDraft, type OrgView, type Person, type PersonState, type Trouble } from '../shared/org'
 import { fromId } from '../shared/orgid'
+import type { Handover } from '../shared/shared'
 import type { Proposal, Settings, StepLine } from '../shared/types'
 import { run } from './exec'
 import { type GitHub, NO_NET, why } from './github'
@@ -21,7 +22,7 @@ type Deps = {
   /** Opens a Knowledge Base on this computer, with everything that goes with changing from one to another. */
   open: (job: string | (() => Promise<void>)) => Promise<void>; after: () => Promise<void>
   /** Saves one draft. Only ever called from the Launch click, for the file the person has just looked over. */
-  approve: (p: Proposal) => Promise<void>; follow: () => Promise<void>; refresh: () => Promise<unknown>; isPublic: () => Promise<boolean | null>
+  approve: (p: Proposal) => Promise<void>; /** Shares the file from Google with everyone, once there is one. */ share: () => Promise<void>; follow: () => Promise<void>; refresh: () => Promise<unknown>; isPublic: () => Promise<boolean | null>
 }
 
 /**
@@ -130,6 +131,7 @@ export class Organization {
         for (const p of all) { try { await this.send(p) } catch (e) { if ((e as Error).message === NO_NET) throw e; missed.push(`${p.name}: ${(e as Error).message}`) } }
         if (missed.length) return `${missed.length === all.length ? 'No invitation' : `${all.length - missed.length} of ${all.length} invitations`} went out. ${missed[0]} You can send ${missed.length === 1 ? 'it' : 'them'} again on the Organization page.`
       })
+      if (d.google === 'done' && this.rights.owned) await part('google', 'Sharing the sign-in for Google', async () => { try { await this.d.share() } catch (e) { return `The file from Google was not shared yet. ${(e as Error).message}` } })
       await this.d.after(); const id = await this.d.setup.idOf(this.d.settings().repo, d.name)
       d.at = 'ready'; this.write(); return { id, notes }
     } finally { this.running = false; this.d.changed() }
@@ -193,6 +195,27 @@ export class Organization {
     }
     const still = await Promise.all([this.kb, `${this.kb}-chat`].map((repo) => this.d.github.call(`repos/${repo}/collaborators/${encodeURIComponent(login)}`)))
     if (still.some((r) => r.status === 204)) throw new Error('They can still open it, because they belong to the organization on GitHub. An owner can remove them there, under People.')
+  }
+
+  /**
+   * Who can still get in, for somebody handing an organization over. Every part is GitHub's answer at this moment. Where it does not answer, that part is
+   * null, and nobody is told that something is finished.
+   */
+  async handover(): Promise<Handover> {
+    await this.mustRun(); if (!this.rights.owned) throw new Error('One person\u2019s own GitHub account holds this Knowledge Base, so it cannot be handed over yet. Move it to a GitHub organization first.')
+    const org = this.kb.split('/')[0]!, me = this.me(), gh = this.d.github, chat = `${this.kb}-chat`, { org: file } = this.file(), listed = file?.people ?? []
+    const mine = await gh.all<{ state?: string; role?: string; organization: { login: string } }>('user/memberships/orgs'), here = mine.status === 200 ? mine.data.find((m) => same(m.organization.login, org) && m.state !== 'pending') : undefined
+    const get = async <T,>(path: string) => { const r = await gh.all<T>(path); return r.status === 200 ? r.data : null }, inside = !!here // GitHub tells an outsider only about members who show themselves
+    type Who = { login: string; permissions?: { admin?: boolean } }
+    const [admins, all, joining, kb, room, asked, invited, keys] = await Promise.all([inside ? get<Who>(`orgs/${org}/members?role=admin`) : null, inside ? get<Who>(`orgs/${org}/members`) : null, here?.role === 'admin' ? get<{ login: string | null; email?: string | null; role?: string }>(`orgs/${org}/invitations`) : null, get<Who>(`repos/${this.kb}/collaborators?affiliation=all`), get<Who>(`repos/${chat}/collaborators?affiliation=all`), get<Invite>(`repos/${this.kb}/invitations`), get<Invite>(`repos/${chat}/invitations`), get<{ title: string }>(`repos/${this.kb}/keys`)])
+    const known = (x: string) => listed.some((p) => same(p.login, x)), owns = (x: string) => !!admins?.some((a) => same(a.login, x)), others = new Map<string, NonNullable<Handover['others']>[number]>()
+    const add = (login: string, how: 'member' | 'guest' | 'invited', admin = false) => { const k = login.toLowerCase(), old = others.get(k); if (same(login, me) || owns(login) || known(login)) return; others.set(k, old ? { ...old, admin: old.admin || admin } : { login, how, admin }) }
+    for (const m of all ?? []) add(m.login, 'member'); for (const p of [...kb ?? [], ...room ?? []]) add(p.login, 'guest', p.permissions?.admin === true); for (const i of [...asked ?? [], ...invited ?? []]) if (i.invitee) add(i.invitee.login, 'invited')
+    return {
+      org, owner: mine.status !== 200 ? null : here?.role === 'admin', inside: listed.filter((p) => p.login && kb?.some((c) => same(c.login, p.login))).length,
+      owners: admins && admins.map(({ login }) => ({ login, name: listed.find((p) => same(p.login, login))?.name ?? login, you: same(login, me), listed: known(login) })),
+      others: all && kb && room && asked && invited ? [...others.values()] : null, machines: keys && keys.map((k) => k.title || 'A key without a name'), pending: joining && joining.map((i) => ({ login: i.login ?? i.email ?? 'Somebody', admin: i.role === 'admin' }))
+    }
   }
 
   private pending() { return this.d.proposals.raw().find((p) => ['ready', 'stuck'].includes(p.status) && !p.url && p.files.some((f) => f.path === ORG_FILE)) ?? null }

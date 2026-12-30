@@ -16,6 +16,8 @@ import { Past } from './past'
 import { crewHere } from './kb/specialists'
 import { alone, CREWS, KINDS as PATHS, SEATS, situation, UNASKED } from '../shared/path'
 import { CHEERS, Team, type Outbox, type Saved } from './team'
+import { Shared } from './shared'
+import { NOTHING } from '../shared/shared'
 import { Chats, testKey } from './chats'
 import type { Studio } from './make'
 import { readPage, searchPages } from './kb/pages'
@@ -53,6 +55,7 @@ const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const look = z.string().trim().max(1000)
 const face = z.object({ build: z.union([z.literal(1), z.literal(2)]), hair: z.enum(FACE.hair), skin: z.number().int().min(0).max(5), tone: z.number().int().min(0).max(5), beard: z.enum(FACE.beard), hat: z.enum(FACE.hat), wear: z.enum(FACE.wear), extras: z.array(z.enum(FACE.extras)).max(8) })
+const computer = z.object({ login: z.string().regex(LOGIN), pub: z.string().regex(/^[\w-]{43}$/) })
 const inputs: Partial<Record<Method, z.ZodType>> = {
   setLook: z.object({ workspace: id, look: z.object({ stone: z.enum(BACKS), symbol: z.enum(SYMBOLS), face: face.optional() }) }),
   update: z.object({ theme: z.enum(['dark', 'light']), introSeen: z.boolean(), tourSeen: z.boolean(), setupDone: z.boolean(), name: z.string().trim().min(1).max(60).regex(/^[^<>\n"]+$/), initials: z.string().trim().regex(/^[A-Za-z]{1,4}$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), team: z.string().trim().max(60).regex(/^[^<>\n]*$/), card: z.object({ title: z.boolean(), company: z.boolean() }), monthlyLimit: z.number().min(1).max(10_000), fallback: z.boolean(), runHere: z.array(id).max(50), about, path: z.object({ kind: z.enum(['', ...PATHS]), crew: z.enum(CREWS), seat: z.enum(SEATS), runs: z.boolean().optional() }), syncAt: z.array(time).min(1).max(6), live: z.boolean(), brief: z.object({ on: z.boolean(), at: time }), bubbles: z.object({ tint: z.enum(TINTS), finish: z.enum(FINISHES), shape: z.enum(SHAPES), float: z.boolean() }), orbs: z.object({ look: z.enum(GRAINS), form: z.enum(FORMS), tint: z.enum(['own', ...HUED]) }), ground: z.enum(GROUNDS), sand: z.enum(SANDS), backdrop: z.enum(BACKDROPS), keyOwner: z.enum(['company', 'own']) }).partial().strict(),
@@ -72,6 +75,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000), adding: z.boolean().optional() }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(8), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), checkId: z.object({ id: z.string().max(40) }), connect: z.object({ repo: z.string().max(200) }),
   visibility: z.object({ isPublic: z.boolean(), sure: z.boolean(), named: z.boolean().optional() }),
+  shareSet: z.object({ id, all: z.boolean(), to: z.array(z.string().regex(LOGIN)).max(500), computers: z.array(computer).max(500) }), shareApprove: computer.extend({ ids: z.array(id).min(1).max(100) }), shareStop: z.object({ id: id.optional(), login: z.string().regex(LOGIN).optional() }).refine((x) => !!x.id || !!x.login), shareReplace: z.object({ id, key: z.string().trim().min(1).max(4000) }),
   orgSave: DraftPatch, orgSuggest: z.object({ areas: z.array(z.enum(SEATS)).max(7) }), orgPerson: z.object({ login: z.string().max(80) }), orgInvite: z.object({ login: z.string().regex(LOGIN), admin: z.boolean().optional() }), orgShut: z.object({ login: z.string().regex(LOGIN) }),
   orgChange: z.object({ edit: z.object({ about: z.string().trim().max(6000), works: z.string().trim().max(2000), zones: z.array(z.string().max(60)).max(12), claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60), people: z.array(PersonSchema).max(500), workspaces: z.array(SuggestionSchema).max(40) }).partial().strict(), named: z.boolean().optional() }),
   joinLook: z.object({ id: z.string().max(40) }), joinAccept: z.object({ id: z.string().max(40) }), joinEnter: z.object({ id: z.string().max(40) }), joinDone: z.object({ name: z.string().trim().min(1, 'Your name goes here').max(60).regex(/^[^<>\n"]+$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), area: z.enum(SEATS) }),
@@ -102,6 +106,7 @@ export class Backend {
   private team: Team
   private talk: JsonFile<Outbox & { read: Record<string, Record<string, number>> }>
   private orgs: Organization
+  private shared: Shared
   private isPublic: boolean | null = null; private org = { repo: '', id: '' }
   private commits: JsonFile<{ marks: Marks; runs: { chat: string; left: number; failed: boolean; /** Drafted behind the scenes, from one chat. */ quiet?: true }[] }>
   private idea: JsonFile<{ at: string; fresh: Fresh | null }>
@@ -133,16 +138,17 @@ export class Backend {
     const talk = this.talk = new JsonFile(join(o.dataDir, 'team.json'), { waiting: [], read: {} } as Outbox & { read: Record<string, Record<string, number>> }), kept = new JsonFile(join(o.dataDir, 'team-saved.json'), { it: null as Saved | null }), s0 = this.settings.value
     // What was read before version 1.00 was not kept apart for each Knowledge Base
     if (!Object.keys(talk.value.read).length && s0.repo && (s0.chatSeen || Object.keys(s0.chatsRead).length)) { talk.value.read[s0.repo] = { ...s0.chatsRead, all: s0.chatSeen }; talk.save() }
-    this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web)
-    this.team = new Team({ repo: () => ((this.settings.value.setupDone || this.orgs.running) && this.settings.value.path.kind !== 'solo' ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: chatKey, seen: (c) => { const r = talk.value.read[this.settings.value.repo]; return Math.max(r?.all ?? 0, r?.[c] ?? 0) }, setSeen: (c, n) => { (talk.value.read[this.settings.value.repo] ??= {})[c] = n; talk.save() }, org: () => this.orgs.view().org, admin: () => this.orgs.view().admin, outbox: talk, saved: { load: () => kept.value.it, save: (it) => { kept.value.it = it; kept.save() } }, ...(process.env.TCA_TEST_PATH ? { patience: 1500 } : {}), emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (from, text, channel) => o.notify?.(from, text, channel) })
+    this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web, () => this.shared?.number() ?? 0)
+    this.team = new Team({ repo: () => ((this.settings.value.setupDone || this.orgs.running) && this.settings.value.path.kind !== 'solo' ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: chatKey, seen: (c) => { const r = talk.value.read[this.settings.value.repo]; return Math.max(r?.all ?? 0, r?.[c] ?? 0) }, setSeen: (c, n) => { (talk.value.read[this.settings.value.repo] ??= {})[c] = n; talk.save() }, org: () => this.orgs.view().org, admin: () => this.orgs.view().admin, outbox: talk, saved: { load: () => kept.value.it, save: (it) => { kept.value.it = it; kept.save() } }, ...(process.env.TCA_TEST_PATH ? { patience: 1500 } : {}), emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (from, text, channel) => o.notify?.(from, text, channel), looked: (open) => void this.shared.look(open) })
+    this.shared = new Shared({ dir: o.dataDir, github: new GitHub(token, o.web), team: this.team, connections: this.connections, google: this.google, repo: () => this.settings.value.repo, me: () => this.settings.value.github.replace(/^\d+\+/, ''), org: () => this.orgs.view().org, key: chatKey, changed })
     this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
     this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [situation(v.path), v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter, (onCode) => account.begin(onCode))
     this.orgs = new Organization({
       dir: o.dataDir, github: new GitHub(token, o.web), setup: this.setup, team: this.team, proposals: this.proposals, settings: () => this.settings.value, set: (p) => this.set(p), root: () => this.root(), changed, line: (line) => this.emit({ type: 'step', line }),
       key: () => { const k = chatKey(); return k && Buffer.from(nacl.box.keyPair.fromSecretKey(Buffer.from(k, 'base64url')).publicKey).toString('base64url') }, open: (job) => this.connect(job), after: () => this.complete(),
-      approve: async (p) => { if (p.status !== 'saved') await this.approvals.approve({ id: p.id, hash: p.hash, rulesConfirmed: true }) }, follow: () => this.approvals.follow(), refresh: () => this.refresh(), isPublic: () => this.open_(),
-      moved: (from, to) => { this.proposals.moved(from, to); this.team.moved(from, to); const r = this.talk.value.read; if (r[from]) { r[to] = r[from]; delete r[from]; this.talk.save() } const f = this.foundation.value; f.done = f.done.map((r) => (r === from ? to : r)); this.foundation.save() }
+      approve: async (p) => { if (p.status !== 'saved') await this.approvals.approve({ id: p.id, hash: p.hash, rulesConfirmed: true }) }, follow: () => this.approvals.follow(), refresh: () => this.refresh(), isPublic: () => this.open_(), share: () => this.shared.file(),
+      moved: (from, to) => { this.proposals.moved(from, to); this.team.moved(from, to); this.shared.moved(from, to); const r = this.talk.value.read; if (r[from]) { r[to] = r[from]; delete r[from]; this.talk.save() } const f = this.foundation.value; f.done = f.done.map((r) => (r === from ? to : r)); this.foundation.save() }
     })
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
@@ -152,6 +158,13 @@ export class Backend {
     const f = this.settings.value.folder
     if (!f || !existsSync(f)) throw new Error('The Knowledge Base folder is missing. Run setup again from Settings.')
     return f
+  }
+
+  /** Closes everything to somebody, and says which keys they have already had. Being let out of GitHub comes first, because it matters most. */
+  private async leave(login: string): Promise<{ replace: string[] }> {
+    let wrong: Error | null = null; try { await this.orgs.shut(login) } catch (e) { wrong = e as Error }
+    if (this.shared.view().items.length) try { await this.shared.stop({ login }) } catch (e) { wrong ??= new Error(`They are off GitHub. What you shared with them is still marked as theirs, so press Stop sharing beside each connection. ${(e as Error).message}`) }
+    if (wrong) throw wrong; return { replace: this.shared.view().items.filter((i) => i.had.some((l) => l.toLowerCase() === login.toLowerCase())).map((i) => i.name) }
   }
 
   /** The company's shared workspaces, then this person's own. An own one hides its shared twin. */
@@ -452,7 +465,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    void this.orgId(); return { org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    void this.orgId(); return { org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -582,9 +595,10 @@ export class Backend {
       place: (x) => this.chats.place(x!.chat, x!.id, x!.workspace),
       fileSession: (x) => this.chats.fileWork(x!.chat, x!.picks),
       connectionAdd: (x) => this.connections.add(x!), connectionGoogle: (x) => this.connections.addGoogle(x!.kinds, x!.workspaces),
-      googleClient: (x) => { this.google.introduce(x!.file); this.emit({ type: 'state' }) },
+      googleClient: async (x) => { this.google.introduce(x!.file); this.shared.ownFile(); this.emit({ type: 'state' }); if (this.shared.gives('google-file')) await this.shared.file() },
       connectionAssign: (x) => this.connections.assign(x!.id, x!.workspaces),
-      connectionRemove: (x) => this.connections.remove(x!.id),
+      connectionRemove: async (x) => { if (this.shared.gives(x!.id)) await this.shared.stop({ id: x!.id }); this.connections.remove(x!.id) },
+      shareSet: (x) => this.shared.set(x!), shareGoogle: () => this.shared.file(), shareApprove: (x) => this.shared.approve(x!), shareStop: (x) => this.shared.stop(x!), shareReplace: (x) => this.shared.replace(x!), orgHandover: () => this.orgs.handover(),
       connectionCheck: (x) => this.connections.again(x!.id),
       bringHistory: async (x) => {
         const open = await this.open_(); this.emit({ type: 'state' })
@@ -625,7 +639,7 @@ export class Backend {
       connect: async (x) => { await this.connect(x!.repo); await this.refresh(); await this.complete() },
       visibility: (x) => this.show(x!.isPublic, x!.sure, x!.named),
       orgSave: (x) => this.orgs.save(x ?? {}), orgDrop: () => this.orgs.drop(), orgFinish: () => this.orgs.finish(), orgHomes: () => this.orgs.homes(), orgPerson: (x) => this.orgs.person(x!.login), orgLaunch: () => this.orgs.launch(),
-      orgSuggest: (x) => forAreas(x!.areas), orgPeople: () => this.orgs.people(), orgInvite: (x) => this.orgs.invite(x!.login, x!.admin), orgShut: (x) => this.orgs.shut(x!.login), orgGoogleDone: () => this.orgs.googleDone(), orgCheck: async () => { await this.orgs.rightsNow() },
+      orgSuggest: (x) => forAreas(x!.areas), orgPeople: () => this.orgs.people(), orgInvite: (x) => this.orgs.invite(x!.login, x!.admin), orgShut: (x) => this.leave(x!.login), orgGoogleDone: async () => { this.orgs.googleDone(); if (this.orgs.view().org && this.orgs.view().owned) await this.shared.file() }, orgCheck: async () => { await this.orgs.rightsNow() },
       orgChange: async (x) => { const d = await this.orgs.change(x!.edit, x!.named); return this.proposals.list().find((q) => q.id === d.id) },
       joinLook: (x) => this.orgs.look(x!.id), joinAccept: (x) => this.orgs.accept(x!.id), joinEnter: async (x) => { const r = await this.orgs.enter(x!.id); void this.readAll(); return r }, joinDone: (x) => this.joinDone(x!),
       createCompany: async (x) => { await this.connect(() => this.setup.create(x!)); await this.refresh(); await this.complete() },

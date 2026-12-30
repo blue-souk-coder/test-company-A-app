@@ -3,16 +3,18 @@ import { SIGNS, signFor, type SignName } from '../shared/signs'
 import type { Org } from '../shared/org'
 import type { Card, TeamMessage, TeamState, Unsent } from '../shared/types'
 
-type Issue = { number: number; title: string; state: string; body?: string | null; user?: { login: string } | null; pull_request?: unknown }
+type Issue = { number: number; title: string; state: string; locked?: boolean; body?: string | null; user?: { login: string } | null; pull_request?: unknown }
 type Comment = { id: number; body: string; created_at: string; updated_at?: string; issue_url: string; user: { login: string } | null; reactions?: Record<string, number | string> }
 type Invite = { id: number; expired?: boolean; repository?: { full_name: string } }
-type Seat = { card: Card; /** Every key this person has posted, the newest last. Each computer has its own. */ keys: string[]; cards: Map<string, Card> }
+type Seat = { card: Card; /** Every key this person has posted, the newest last. Each computer has its own. */ keys: string[]; cards: Map<string, Card>; /** When each key was posted. */ since: Map<string, string> }
+/** Something posted in the closed conversation, exactly as its writer left it. */
+export type Post = { id: number; login: string; body: string; at: string }
 /** What was read last time, so the chat is there at once and without a connection. Private messages stay locked in it. */
 export type Saved = { repo: string; me: string; issues: Issue[]; comments: Comment[]; cards: Comment[] }
 type Waiting = { id: string; repo: string; me: string; channel: number; text: string; at: string; /** When it last left this computer without a clear answer. 0 when it certainly did not arrive. */ tried: number; why?: string }
 export type Outbox = { waiting: Waiting[] }
 export const CHEERS = ['+1', 'heart', 'hooray', 'rocket', 'laugh', 'eyes'] as const
-const API = 'https://api.github.com/', PEOPLE = 'people', GENERAL = 'general', ABOUT = 'Team chat for the Knowledge Base app', LOCK = /^kb-private ([\w-]+)\.([\w-]+)$/, LOCK2 = /^kb-private-2 ([\w-]{43})\.([\w-]+)\.([\w-]+)((?:\n[\w-]{43}\.[\w-]+\.[\w-]+)+)$/
+const API = 'https://api.github.com/', PEOPLE = 'people', GENERAL = 'general', /** Where administrators leave locked copies of shared keys. No version of the app shows a chat with this name. */ CLOSET = 'private-shared-connections', ABOUT = 'Team chat for the Knowledge Base app', LOCK = /^kb-private ([\w-]+)\.([\w-]+)$/, LOCK2 = /^kb-private-2 ([\w-]{43})\.([\w-]+)\.([\w-]+)((?:\n[\w-]{43}\.[\w-]+\.[\w-]+)+)$/
 /** Computers a new message is locked for, for each person. The newest ones count. */
 const COMPUTERS = 8
 /** How often GitHub is asked, in milliseconds. With the chat open, only for new messages; the slower round also asks about channels and people. Counted in tests/team.test.ts. */
@@ -20,6 +22,8 @@ const NEAR = 2000, FAR = 10_000, ROUND = 10_000, MEMBERS = 60_000
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64url'), un64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64url')), low = (s: string) => s.toLowerCase(), pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 const pair = (a: string, b: string) => `private-${[low(a), low(b)].sort().join('+')}`
 const MARK = /\n*<!-- kb-card (\{.*\}) -->\s*$/s
+/** Someone changed it after it was posted. This app never does. */
+const touched = (c: Comment) => !!c.updated_at && Date.parse(c.updated_at) - Date.parse(c.created_at) > 2000
 const short = (v: unknown) => (typeof v === 'string' ? v.replace(/[<>\n]/g, '').trim().slice(0, 60) : '')
 
 /** A chat's symbol, kept in the body of its issue. */
@@ -58,7 +62,7 @@ export class Team {
   private people = new Map<string, Seat>()
   /** Everyone GitHub lets into the Knowledge Base, or null when it would not say. */
   private members: Set<string> | null = null; private countedAt = 0; private askedAt = 0; private roundAt = 0; private readAt = 0; private shutAt = 0
-  private issues: Issue[] = []; private cards: Comment[] = []
+  private issues: Issue[] = []; private cards: Comment[] = []; private closet: Comment[] = []
   private hall = 0; private told_ = ''
   /** What this person just changed, until GitHub's own list says the same. */
   private gone = new Set<number>(); private dressed = new Map<number, SignName>(); private runs: boolean | null = null; private owned: boolean | null = null
@@ -73,6 +77,8 @@ export class Team {
     outbox?: { value: Outbox; save: () => void }; saved?: { load: () => Saved | null; save: (s: Saved | null) => void }
     /** How long GitHub is given to finish with a message whose answer was lost, before anyone decides that it never arrived. */
     patience?: number
+    /** After every look: whether this person has a chat here at all. */
+    looked?: (open: boolean) => void
   }) { this.outbox = d.outbox ?? { value: { waiting: [] }, save: () => {} } }
   private outbox: { value: Outbox; save: () => void }
 
@@ -154,8 +160,8 @@ export class Team {
   private meet() {
     this.people = new Map()
     for (const c of this.cards) {
-      if (!c.user) continue; const k = low(c.user.login), p = this.people.get(k) ?? { card: { name: '' }, keys: [], cards: new Map() }, key = /^kb-key ([\w-]{43})$/m.exec(c.body)?.[1], edited = !!c.updated_at && Date.parse(c.updated_at) - Date.parse(c.created_at) > 2000
-      this.names.set(k, c.user.login); p.card = unsign(c.body).card; if (key && !edited) { p.keys = [...p.keys.filter((x) => x !== key), key]; p.cards.set(key, p.card) } this.people.set(k, p)
+      if (!c.user) continue; const k = low(c.user.login), p = this.people.get(k) ?? { card: { name: '' }, keys: [], cards: new Map(), since: new Map() }, key = /^kb-key ([\w-]{43})$/m.exec(c.body)?.[1], edited = touched(c)
+      this.names.set(k, c.user.login); p.card = unsign(c.body).card; if (key && !edited) { p.keys = [...p.keys.filter((x) => x !== key), key]; p.cards.set(key, p.card); if (!p.since.has(key)) p.since.set(key, c.created_at) } this.people.set(k, p)
     }
   }
   /** Adds or refreshes this computer's own card: when the chat is opened, or as soon as someone has joined an organization. */
@@ -191,7 +197,7 @@ export class Team {
     const s = this.d.saved?.load(); if (!s || s.repo !== this.at || s.me !== this.who) return
     this.issues = s.issues; this.cards = s.cards; this.history = new Map(s.comments.map((c) => [c.id, c])); this.meet(); this.arrange(); this.status = 'ready'; this.d.emit()
   }
-  private clear() { this.tags.clear(); this.channels = []; this.messages = []; this.issues = []; this.cards = []; this.people.clear(); this.names.clear(); this.members = null; this.gone.clear(); this.dressed.clear(); this.history.clear(); this.runs = this.owned = null; this.first = true; this.hall = 0; this.countedAt = this.roundAt = this.readAt = this.askedAt = 0 }
+  private clear() { this.tags.clear(); this.channels = []; this.messages = []; this.issues = []; this.cards = []; this.closet = []; this.people.clear(); this.names.clear(); this.members = null; this.gone.clear(); this.dressed.clear(); this.history.clear(); this.runs = this.owned = null; this.first = true; this.hall = 0; this.countedAt = this.roundAt = this.readAt = this.askedAt = 0 }
   private keeping: NodeJS.Timeout | null = null
   private keep() { this.keeping ??= setTimeout(() => this.write(), 4000); this.keeping.unref?.() }
   private write() {
@@ -221,6 +227,9 @@ export class Team {
         const issues = await this.all<Issue>(`repos/${this.at}/issues?state=all&sort=created&direction=asc`, 10); if (issues.status !== 200) throw new Error()
         fresh ||= !issues.same; this.issues = issues.data.filter((i) => !i.pull_request); this.hall = this.issues.find((i) => i.title === PEOPLE)?.number ?? 0
         if (this.hall) { const cards = await this.all<Comment>(`repos/${this.at}/issues/${this.hall}/comments`); if (cards.status !== 200) throw new Error(); if (!cards.same || !this.people.size) { this.cards = cards.data; this.meet(); fresh = true } }
+        const kept: Comment[] = []; let still = true
+        for (const i of this.issues.filter((x) => x.title === CLOSET).sort((a, b) => Number(b.locked ?? false) - Number(a.locked ?? false)).slice(0, 3)) { const r = await this.all<Comment>(`repos/${this.at}/issues/${i.number}/comments`); if (r.status !== 200) throw new Error(); still &&= r.same; kept.push(...r.data) }
+        if (!still || kept.length !== this.closet.length) this.closet = kept
         if (this.runs === null || began - this.countedAt > MEMBERS) fresh = await this.count() || fresh
         this.roundAt = began
       }
@@ -236,7 +245,7 @@ export class Team {
       if (!(e instanceof Busy)) { this.away = true; if (this.status !== 'ready') this.status = 'offline' }
     }
     if (fresh || was !== JSON.stringify([this.status, this.away])) this.d.emit()
-    if (this.status === 'ready' && !this.away) await this.flush()
+    if (this.status === 'ready' && !this.away) { this.d.looked?.(true); await this.flush() }
   }
   private of(c: Comment) { return Number(c.issue_url.split('/').pop()) }
   /** Who GitHub lets into the Knowledge Base, and what this person may do in the chat. */
@@ -268,7 +277,7 @@ export class Team {
   /** GitHub says this person has no chat to open: not made yet, not let in yet, or taken out. Nothing read before stays on this computer. */
   private shut() {
     const had = this.status !== 'none' || this.history.size > 0; if (this.keeping) clearTimeout(this.keeping); this.keeping = null
-    if (had) { this.clear(); this.d.saved?.save(null) } this.status = 'none'; this.away = false; this.shutAt = Date.now(); if (had) this.d.emit()
+    if (had) { this.clear(); this.d.saved?.save(null) } this.status = 'none'; this.away = false; this.shutAt = Date.now(); if (had) this.d.emit(); this.d.looked?.(false)
   }
   /** Says yes to an invitation to this Knowledge Base's own chat, so nobody has to find it on GitHub. Never to any other. */
   private async answered(): Promise<boolean> {
@@ -353,6 +362,22 @@ export class Team {
       else if (i.state === 'closed') await this.call(`repos/${repo}/issues/${i.number}`, { method: 'PATCH', body: { state: 'open' } })
     }
     this.countedAt = 0; await this.look()
+  }
+  // What administrators share. This only carries it: who may, and what is in it, is decided in shared.ts.
+  /** Everything in the closed conversation, oldest first. What somebody changed afterwards is left out. */
+  posts(): Post[] { return this.closet.flatMap((c) => (c.user && !touched(c) ? [{ id: c.id, login: c.user.login, body: c.body ?? '', at: c.created_at }] : [])).sort((a, b) => a.id - b.id) }
+  /** Each person's computers that can be given something, as they introduced themselves. */
+  computers(): { login: string; name: string; keys: { pub: string; at: string }[] }[] { return this.for !== `${this.repo} ${this.d.me()}` ? [] : [...this.people].map(([k, p]) => ({ login: this.names.get(k) ?? k, name: p.card.name, keys: p.keys.slice(-COMPUTERS).map((pub) => ({ pub, at: p.since.get(pub) ?? '' })) })) }
+  /** Only from an administrator's click. It is closed to everyone else before anything is put in it. */
+  async leave(bodies: string[]): Promise<void> {
+    this.turn(); const at = this.at, all = await this.all<Issue>(`repos/${at}/issues?state=all&sort=created&direction=asc`, 10); if (all.status !== 200) throw new Error('GitHub is slow to answer. Try again in a minute.')
+    let n = all.data.find((i) => i.title === CLOSET && i.locked)?.number
+    if (!n) {
+      const r = await this.call(`repos/${at}/issues`, { method: 'POST', body: { title: CLOSET } }); if (r.status !== 201) throw new Error('GitHub did not make a place for shared connections. Nothing was shared.'); n = (r.data as Issue).number
+      if ((await this.call(`repos/${at}/issues/${n}/lock`, { method: 'PUT' })).status !== 204) throw new Error('GitHub did not close that place to other people, so nothing was shared.')
+    }
+    for (const body of bodies) { if (this.at !== at) throw new Moved(); const r = await this.call(`repos/${at}/issues/${n}/comments`, { method: 'POST', body: { body } }); if (r.status !== 201) throw new Error('GitHub did not take it. Try again in a moment.') }
+    this.roundAt = 0; await this.look()
   }
   /** People who can already save to the Knowledge Base but cannot open the chat yet. */
   async missing(): Promise<string[]> {

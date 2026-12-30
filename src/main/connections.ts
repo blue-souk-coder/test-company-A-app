@@ -9,11 +9,16 @@ import { askMcp, type McpAsk, type McpSignIn } from './mcp'
 import type { Secrets } from './secrets'
 import { JsonFile } from './store'
 
-type Vault = Pick<Secrets, 'get' | 'set' | 'remove'>
+type Vault = Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>
 export type NewConnection = { kind: ConnectionKind; name: string; workspaces: string[] | null; url?: string; key?: string; header?: string }
 /** `page` means the person signed in on the service's own page, and the app renews that by itself. */
-type Saved = Connection & { header?: string; page?: true; scope?: string }
-const MAX = 60_000
+type Saved = Connection & { header?: string; page?: true; scope?: string; from?: { org: number; v: number; by: string } }
+/** A connection as it travels between two computers of one organization. */
+export type Lent = { kind: LentKind; name: string; url: string; header: string; key: string }
+/** The only kinds that can be given to somebody else. Every one works with a key made for the purpose, never with a person's own sign-in. */
+export const LENT = ['api', 'supabase', 'mercury', 'mcp'] as const
+export type LentKind = (typeof LENT)[number]
+const MAX = 60_000, HEADER = /^[A-Za-z][A-Za-z0-9-]{0,60}$/
 
 /** What the assistant is told about each service, so it can ask for the right thing. */
 const MCP = 'Call it once without a tool to see its tools, then call one by name with its arguments.'
@@ -50,14 +55,16 @@ export function safeBase(raw: string): string {
 /** Every connection only reads. Keys stay in the Keychain and never reach the assistant or a screen. */
 export class Connections {
   private file: JsonFile<Saved[]>
-  constructor(dir: string, private vault: Vault, private google: Google, private pages: McpSignIn, private githubToken: () => Promise<string>, private changed: () => void, private web: typeof fetch = fetch) {
+  constructor(dir: string, private vault: Vault, private google: Google, private pages: McpSignIn, private githubToken: () => Promise<string>, private changed: () => void, private web: typeof fetch = fetch, /** The organization this person is working in. What another one shared rests until they are back in it. */ private org: () => number = () => 0) {
     this.file = new JsonFile<Saved[]>(join(dir, 'connections.json'), [])
   }
   private secret = (id: string) => `connection-${id}`
-  list(): Connection[] { return this.file.value.map(({ header: _h, page: _p, scope: _s, ...c }) => c) }
+  private here() { const n = this.org(); return this.file.value.filter((c) => !c.from || c.from.org === n) }
+  private lends(c: Saved) { return !c.page && !c.from && (LENT as readonly string[]).includes(c.kind) && this.vault.has(this.secret(c.id)) }
+  list(): Connection[] { return this.here().map(({ header: _h, page: _p, scope: _s, from, ...c }) => ({ ...c, ...(from ? { by: from.by } : {}), ...(this.lends({ ...c, page: _p, from }) ? { keyed: true as const } : {}) })) }
   get(id: string) { const c = this.file.value.find((x) => x.id === id); if (!c) throw new Error('That connection is no longer here'); return c }
   /** From the Chief of Staff everything is in reach. A workspace sees only its own. */
-  seenFrom(workspace: string | null) { return this.file.value.filter((c) => !workspace || !c.workspaces || c.workspaces.includes(workspace)) }
+  seenFrom(workspace: string | null) { return this.here().filter((c) => !workspace || !c.workspaces || c.workspaces.includes(workspace)) }
   /** The services a workspace pulls from each morning. */
   placed(workspace: string) { return this.seenFrom(workspace).map(({ id, name }) => ({ id, name })) }
   facts(workspace: string | null): string {
@@ -87,7 +94,7 @@ export class Connections {
     const page = signsIn(n.kind) || (n.kind === 'mercury' && !key) || (n.kind === 'mcp' && !key && await this.wantsPage(url!)), found = signsIn(n.kind) ? SIGN_IN[n.kind] : n.kind === 'mercury' ? MERCURY : {}, scope = 'scope' in found ? found.scope as string : undefined
     if (n.kind === 'supabase' && !new URL(url!).hostname.endsWith('.supabase.co')) throw new Error('Paste the project address that ends in .supabase.co')
     if (n.kind === 'supabase' && !key) throw new Error('Paste the key first')
-    if (n.header && !/^[A-Za-z][A-Za-z0-9-]{0,60}$/.test(n.header)) throw new Error('That is not a header name')
+    if (n.header && !HEADER.test(n.header)) throw new Error('That is not a header name')
     const c: Saved = { id, kind: n.kind, name: n.name.trim(), workspaces: n.workspaces, url, header: n.header, ...(page ? { page } : {}), ok: true, checkedAt: new Date().toISOString() }
     try {
       if (page) await this.pages.signIn(this.secret(id), c.name, url!, scope, signsIn(n.kind) ? pageOf(n.kind).secret : undefined)
@@ -97,6 +104,32 @@ export class Connections {
     this.file.value.push(c); this.file.save(); this.changed()
     return c
   }
+  // Between an administrator and the people they chose. The key itself is only ever handled here and in shared.ts.
+  /** What an administrator shares: their own connection, when it works with a key. */
+  lend(id: string): Lent {
+    const c = this.get(id), key = this.vault.get(this.secret(id)); if (!this.lends(c) || !key) throw new Error('That is a personal sign-in, so it cannot be shared. Each person signs in to it themselves.')
+    return { kind: c.kind as LentKind, name: c.name, url: c.url ?? '', header: c.header ?? '', key }
+  }
+  held(id: string) { const c = this.file.value.find((x) => x.id === id); return !!c && this.lends(c) }
+  received(id: string) { return this.file.value.find((x) => x.id === id)?.from ?? null }
+  given(org: number) { return this.file.value.filter((c) => c.from?.org === org).map((c) => c.id) }
+  /** Puts in place what an administrator shared. Its address is held to the same rules as one typed by hand. */
+  receive(id: string, x: Lent, from: { org: number; v: number; by: string }): void {
+    const old = this.file.value.find((c) => c.id === id); if (old && old.from?.org !== from.org) throw new Error('That one is already this person\u2019s own')
+    const url = x.kind === 'mercury' ? undefined : safeBase(x.url); if (x.kind === 'supabase' && !new URL(url!).hostname.endsWith('.supabase.co')) throw new Error('That address is not a Supabase project'); if (x.header && !HEADER.test(x.header)) throw new Error('That is not a header name')
+    this.vault.set(this.secret(id), x.key)
+    const c: Saved = { id, kind: x.kind, name: x.name, workspaces: old?.workspaces ?? null, ...(url ? { url } : {}), ...(x.header ? { header: x.header } : {}), ok: true, checkedAt: new Date().toISOString(), from }
+    this.file.value = [...this.file.value.filter((o) => o !== old), c]; this.file.save(); this.changed()
+  }
+  /** Takes back what was shared. Only ever something that came from an organization. */
+  withdraw(id: string): void { if (!this.received(id)) return; this.vault.remove(this.secret(id)); this.file.value = this.file.value.filter((c) => c.id !== id); this.file.save(); this.changed() }
+  /** A new key for the same service, kept only when the service accepts it. */
+  async rekey(id: string, key: string): Promise<void> {
+    const c = this.get(id), was = this.vault.get(this.secret(id)), ok = c.ok; if (!this.lends(c)) throw new Error('That one has no key to replace'); if (!key.trim()) throw new Error('Paste the new key first')
+    if (key.trim() === was) throw new Error('That is the key it uses now. Make a new one at the service, and cancel the old one there.')
+    this.vault.set(this.secret(id), key.trim()); try { await this.check(c) } catch (e) { this.vault.set(this.secret(id), was!); this.mark(c, ok); throw e }
+  }
+
   private async check(c: Saved) {
     if (c.page || c.kind === 'mcp') { if (!await this.mcp(c, {})) throw new Error(`${c.name} marks none of its tools as read-only, so it was not connected. This app only uses tools that cannot change anything.`); return }
     await this.fetch(c, { mercury: 'accounts', github: 'user', google: 'gmail/profile', gmail: 'gmail/profile', calendar: 'calendar/calendars/primary/events?maxResults=1', drive: 'drive/about?fields=user', meet: 'drive/files?pageSize=1&fields=files(id)' }[c.kind as string] ?? '', c.kind === 'api')
@@ -113,6 +146,7 @@ export class Connections {
   /** A workspace that is gone must not leave its connections open to everyone. */
   forget(workspace: string) { for (const c of this.file.value) if (c.workspaces) c.workspaces = c.workspaces.filter((w) => w !== workspace); this.file.save() }
   remove(id: string) {
+    if (this.received(id)) throw new Error('Your organization shares this one, so only an administrator can take it away')
     const c = this.get(id), kept = this.vault.get(this.secret(id)); this.vault.remove(this.secret(id)); this.file.value = this.file.value.filter((x) => x.id !== id); this.file.save(); this.changed()
     // The last part of Google to go takes the permission with it
     if (kept && (isGoogle(c.kind) || c.kind === 'google') && !this.file.value.some((x) => isGoogle(x.kind) || x.kind === 'google')) void this.google.release(kept)

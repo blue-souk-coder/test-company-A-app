@@ -16,4 +16,14 @@ Write down what you see, not what you expected.
 8. **Removal.** The administrator removes one person. Within a minute their chat closes and its messages are gone from the app.
 9. **The outsider.** The person who was never invited enters the Organization ID. They learn nothing, not even the organization's name.
 
+## Shared connections
+
+Another 15 minutes. Use a key made for the test, read-only, and cancel it afterwards. **Step 10 matters most:** GitHub's guide does not say whether somebody who was only invited may ask who is an administrator. If GitHub refuses, nothing is opened, and the person goes on waiting.
+
+10. **One person and not another.** The administrator connects a service with a key, then shares it with one of the two people under Settings, Organization. That person sees that it is waiting. After the administrator's click it arrives, without a restart. The other person sees nothing.
+11. **The closed conversation.** On github.com, in the repository ending in `-chat`, open the conversation called `private-shared-connections`. It is locked, no key can be read in it, and the two people cannot write there.
+12. **A second computer.** The same person signs in on another computer. Nothing arrives by itself. The administrator is told to check first, and the code on both screens is the same.
+13. **Removal.** Remove that person. The connection leaves their app within a minute, and the administrator is told to replace the key. Replace it, and see that anyone else who had it still works.
+14. **Handing over.** Add somebody as an owner of the GitHub organization who is not on the list, and press Check under Handing over. They are named. Remove them on GitHub, and check again. The check mark appears only then.
+
 Write down anything that differs, with the step number and the time.
