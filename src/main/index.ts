@@ -21,9 +21,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.papercamel.knowledg
 // Tests stay out of the way of the person at this Mac: no Dock icon, never in front, and on a second screen where there is one
 if (alone) app.setActivationPolicy?.('accessory')
 const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
-// A second copy leaves before it touches anything the first one uses. Just after a crash, Windows may still count the old copy as open for a moment, so it asks a few times
-const first = () => { for (let i = 0; i < (process.platform === 'win32' ? 6 : 1); i++) { if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400); if (app.requestSingleInstanceLock()) return true } return false }
-if (!first()) app.exit()
+if (!app.requestSingleInstanceLock()) app.exit() // A second copy leaves at once, before it touches anything the first one uses
 gently(app.getPath('userData'))
 
 let win: BrowserWindow | null = null

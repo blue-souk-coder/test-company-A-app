@@ -50,7 +50,7 @@ test('after a crash the words come back, and nothing is sent without a yes', asy
   const { one, start, w, done } = await begin(1, { TCA_TEST_REPORTS: `http://${'c'.repeat(32)}@127.0.0.1:${(server.address() as AddressInfo).port}/7` }); let app = one.app
   try {
     await one.mac.locator('.composer textarea').fill('Half a thought about shipping'); await one.mac.waitForTimeout(2500); await asks(one.mac)('crashed', { name: 'TypeError', message: `Cannot read properties of undefined (reading 'Fernhill')`, stack: '' })
-    const over = new Promise((ok) => app.process().once('exit', ok)); app.process().kill('SIGKILL'); await over
+    const over = new Promise((ok) => app.process().once('exit', ok)); process.kill(await app.evaluate(() => process.pid), 'SIGKILL') /* On Windows, app.process() is only the shell around it */; await over
     const two = await start(); app = two.app; const mac = two.mac, shot = shots(mac), card = mac.getByRole('dialog', { name: 'The app stopped' }); await expect(card.getByText('The app closed unexpectedly')).toBeVisible(); await expect(mac.locator('.composer textarea')).toHaveValue('Half a thought about shipping')
     await card.getByText('See this report').click(); await expect(card.locator('pre')).toContainText('TypeError'); await expect(card.locator('pre')).not.toContainText('Fernhill'); await shot('crash'); expect(got).toHaveLength(0)
     await card.getByRole('button', { name: 'Yes, send reports' }).click(); await expect.poll(() => got.length).toBeGreaterThan(0); expect(got.join()).not.toContain('Fernhill'); await expect(card.getByRole('button', { name: 'Tell us what you were doing' })).toBeVisible(); await shot('crash-story'); await card.getByRole('button', { name: 'Tell us what you were doing' }).click()
