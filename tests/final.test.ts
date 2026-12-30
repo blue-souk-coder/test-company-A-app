@@ -60,7 +60,7 @@ describe('poor internet, and sleep', () => {
     ready('http://127.0.0.1:9'); const c = await say('And now?'); expect(JSON.stringify(c.items)).toContain('No connection to Claude. Check the internet and try again.'); expect(c.items[0]).toMatchObject({ type: 'user', text: 'And now?' })
   }, 90_000)
   it('works on without GitHub, and catches up the moment the computer wakes', async () => {
-    ready(); await b.refresh(); expect((await state()).sync.ok).toBe(true); const away = `${w.origin}-away`; cpSync(w.origin, away, { recursive: true }); rmSync(w.origin, { recursive: true, force: true }); await b.refresh()
+    ready(); await b.refresh(); expect((await state()).sync.ok).toBe(true); const away = `${w.origin}-away`; cpSync(w.origin, away, { recursive: true }); rmSync(w.origin, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 }); await b.refresh()
     const off = await state(); expect(off.sync.ok).toBe(false); expect(off.workspaces.length).toBeGreaterThan(0); expect(JSON.stringify((await say('What do we owe?')).items.at(-1))).toContain('owes nothing')
     cpSync(away, w.origin, { recursive: true }); w.colleague('operations/while-away.md', '---\ntitle: "While away"\n---\n\n# While away\n\nWritten while Casey slept.\n'); b.woke()
     await expect.poll(async () => { try { return readFileSync(join(root, 'operations/while-away.md'), 'utf8') } catch { return '' } }, { timeout: 30_000, interval: 100 }).toContain('while Casey slept'); await expect.poll(async () => (await state()).sync.ok, { timeout: 10_000 }).toBe(true)
