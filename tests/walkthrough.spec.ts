@@ -355,7 +355,7 @@ test('a working day, on the Mac and the iPhone', async () => {
     await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.getByRole('tab', { name: 'Workspaces', exact: true }).click()
     await mac.getByRole('button', { name: /^Investor Relations Write/ }).click(); await expect(mac.getByRole('tab', { name: 'Guiding principles' })).toBeVisible(); await shot(mac, 'mac-workspace-editor'); await mac.getByRole('button', { name: 'Write it again' }).click(); await expect(mac.getByLabel('Description')).toHaveValue(/before the board meets/); await mac.getByRole('tab', { name: 'What it takes care of' }).click(); await expect(mac.getByLabel(/Finished documents/)).toHaveValue(/investor update/i); await shot(mac, 'mac-workspace-work')
     await mac.getByRole('tab', { name: 'Recurring tasks' }).click(); await shot(mac, 'mac-recurring')
-    await mac.keyboard.press('Escape'); await mac.keyboard.press('Meta+k'); await mac.getByLabel('Find a file').fill('carrier'); await expect(mac.locator('.list .row').first()).toBeVisible(); await mac.locator('.list .row').first().click(); await shot(mac, 'mac-page')
+    await mac.keyboard.press('Escape'); await mac.keyboard.press('ControlOrMeta+k'); await mac.getByLabel('Find a file').fill('carrier'); await expect(mac.locator('.list .row').first()).toBeVisible(); await mac.locator('.list .row').first().click(); await shot(mac, 'mac-page')
     await mac.getByRole('button', { name: 'Switch to Light Mode' }).click(); await mac.keyboard.press('Escape'); await mac.getByRole('button', { name: 'Hide names' }).click(); await shot(mac, 'mac-light'); await mac.getByRole('button', { name: 'Team chat' }).click(); await shot(mac, 'mac-light-team')
     expect(errors).toEqual([])
   } catch (e) {

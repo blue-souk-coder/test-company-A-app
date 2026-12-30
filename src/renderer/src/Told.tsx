@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { useStore } from './store'
+import { WINDOWS } from '../../shared/computer'
 
 const SAYS = { off: 'Dictate', starting: 'Getting ready', fetching: 'Getting ready', asking: 'Allow the microphone', on: 'Listening', ending: 'Finishing' }, BARS = 7, QUIET = 60_000
 /** Only one box listens at a time. */
@@ -43,7 +44,8 @@ export function Mic({ field, small, value, onChange }: { field: React.RefObject<
   useLayoutEffect(() => { if (open.current && (!wrote.current.has(value) || (!value && last.current))) drop() }, [value])
   const was = useRef(live); was.current = live
   useEffect(() => () => { if (was.current) { open.current = false; letGo = null; void api.dictate({ on: false }).catch(() => {}) } }, [api])
-  if (phone) return null
+  if (phone || (WINDOWS && small)) return null
+  if (WINDOWS) return <span className="mic mic-keys">Windows + H to speak</span>
   return (
     <button type="button" className={`mic${small ? ' small' : ''}${live ? ' live' : ''}`} data-now={now} aria-label={live ? 'Stop dictating' : 'Dictate'} aria-pressed={live} title={live ? 'Stop dictating' : 'Dictate: speak, and your words appear here'} onMouseDown={(e) => e.preventDefault()} onClick={live ? stop : start}>
       {live ? <><span ref={bars} className="bars" aria-hidden="true">{Array.from({ length: BARS }, (_, i) => <i key={i} />)}</span><span role="status">{SAYS[now]}</span><span className="halt" aria-hidden="true" /></> : <><Icon name="mic" size={15} />{!small && 'Dictate'}</>}

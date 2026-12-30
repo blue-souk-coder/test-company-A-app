@@ -9,6 +9,7 @@ import { BringHistory } from './History'
 import { Places } from './Places'
 import { ReadyApps } from './ReadyApps'
 import { useStore } from './store'
+import { PC, KEEP } from '../../shared/computer'
 
 type Kind = { name: string; icon: IconName; line: string; help: string; link?: string; key?: string; url?: string }
 const ICONS: Record<Group, IconName> = { books: 'page', banks: 'bank', spending: 'page', paid: 'bank', selling: 'shop', shipping: 'layers', people: 'people', jobs: 'check', customers: 'people', files: 'file', projects: 'check', marketing: 'chartbars', legal: 'edit', startup: 'branch' }
@@ -23,7 +24,7 @@ export const SERVICES: Record<ConnectionKind, Kind> = {
   drive: { name: 'Google Drive', icon: 'file', line: 'Docs, Sheets and PDFs', help: '' },
   google: { name: 'Google Workspace', icon: 'mail', line: 'Gmail, Drive, Calendar and notes', help: '' },
   mercury: { name: 'Mercury', icon: 'bank', line: 'Balances and transactions', help: 'Mercury\'s own page opens in your browser. Sign in there and say yes. We ask only to read, which can never move money.' },
-  github: { name: 'GitHub', icon: 'branch', line: 'Projects, issues and recent work', help: 'Uses the GitHub sign-in this Mac already has. Nothing to paste.' },
+  github: { name: 'GitHub', icon: 'branch', line: 'Projects, issues and recent work', help: `Uses the GitHub sign-in this ${PC} already has. Nothing to paste.` },
   supabase: { name: 'Supabase', icon: 'layers', line: 'Tables in your database', key: 'API key', url: 'https://yourproject.supabase.co', link: 'https://supabase.com/dashboard/project/_/settings/api-keys', help: 'Use the publishable key if your tables allow reading with it. A secret key can read everything, so use it only if you need to.' },
   mcp: { name: 'MCP server', icon: 'plug', line: 'A service with an MCP address', key: 'Access token, if you have one', url: 'https://', help: 'Paste the address. If the service has its own sign-in page, it opens by itself. Only tools the service marks as read-only can be used.' },
   api: { name: 'Custom API', icon: 'code', line: 'Your own service', key: 'API key, if it needs one', url: 'https://api.example.com/v1', help: 'Paste the address every request starts with. The app only ever reads from it.' }
@@ -114,5 +115,5 @@ export function Connections({ setup }: { setup?: boolean }) {
         <div className="asides">{shown && <Bring>{(reading) => (reading ? 'Reading it' : 'Bring a file')}</Bring>}<button type="button" onClick={() => setAdding('request')}>Request another</button></div>
         {!shown && <details className="technical"><summary><Icon name="code" size={17} />For advanced technical teams<Icon name="back" size={14} /></summary><div className="services">{TECHNICAL.filter((k) => !has(k)).map(offer)}</div></details>}</>}
     {!setup && s.connections.length > 0 && <section className="bring"><h3>Bring in your history</h3><p className="help">Every tool is read at once, and what they agree on becomes one set of files for you to look over.</p><BringHistory /></section>}
-    <p className="help assure">Connections only read. They cannot send, change or pay for anything. Keys stay in this Mac's Keychain, unless an administrator shares one with people they choose, and what is read is sent to Claude to answer you.</p></div>
+    <p className="help assure">Connections only read. They cannot send, change or pay for anything. Keys stay in {KEEP}, unless an administrator shares one with people they choose, and what is read is sent to Claude to answer you.</p></div>
 }

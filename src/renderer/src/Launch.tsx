@@ -5,6 +5,7 @@ import { pulse, swarm, warm, WIDE, type Move } from './field'
 import { sky } from './night'
 import { Seal } from './Seal'
 import { glow, logo, whole, type Pen } from './Story'
+import { PC } from '../../shared/computer'
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const t = clamp(x); return t * t * t * (t * (t * 6 - 15) + 10) }
 const GOLD = '235,203,160', MOON = '219,229,243', BLUE = '143,180,227'
@@ -66,10 +67,10 @@ export function Launch({ work, onRetry, onBack, onDone }: { work: Work; onRetry:
   const live = useRef<Live>({ goal: 0, shown: 0, t: 0, rang: [], whole: Infinity }), [part, setPart] = useState(0), [leaving, setLeaving] = useState(false), left = useRef(false); live.current.goal = work.goal
   const [el, at] = useScene((n) => { launching(n, live.current); const l = live.current, now = l.shown >= 1 && n.t - l.whole > 2.2 ? 3 : l.shown >= PARTS[1]! ? 2 : l.shown >= PARTS[0]! ? 1 : 0; if (now !== part) setPart(now) }, [0.4, BEGIN], 9)
   const leave = () => { if (left.current) return; left.current = true; setLeaving(true); setTimeout(onDone, calm() ? 0 : 650) }
-  const built = <ul className="built" role="progressbar" aria-label="Building your Knowledge Base" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(work.goal * 100)}>{['GitHub', 'This Mac', work.team ? 'Your people' : 'Your tools'].map((x, i) => <li key={x} className={part > i ? 'done' : part === i ? 'now' : ''}>{x}</li>)}</ul>
+  const built = <ul className="built" role="progressbar" aria-label="Building your Knowledge Base" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(work.goal * 100)}>{['GitHub', `This ${PC}`, work.team ? 'Your people' : 'Your tools'].map((x, i) => <li key={x} className={part > i ? 'done' : part === i ? 'now' : ''}>{x}</li>)}</ul>
   const says = [
     [work.fresh ? 'Creating your repository on GitHub.' : 'Opening your repository on GitHub.', 'Where your work is kept safe, with its history.'],
-    ['Making your copy on this Mac.', 'It stays up to date by itself from now on.'],
+    [`Making your copy on this ${PC}.`, 'It stays up to date by itself from now on.'],
     work.team ? ['Bringing your people in.', 'The team chat first, then an invitation for each person.'] : work.tools ? ['Connecting your tools.', 'Each one is checked, and only ever read.'] : ['Bringing it into tune.', 'No tools yet. You can add them any time in Settings.']
   ][Math.min(part, 2)]!
   return <div className={leaving ? 'story launch leaving' : 'story launch'}><canvas ref={el} aria-hidden="true" /><div role="status">

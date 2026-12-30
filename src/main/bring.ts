@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { run } from './exec'
+import { wordsIn } from './kb/words'
 import { readTable, SHEETS, summary, type Table } from './tables'
 
 export type Brought = { id: string; name: string; text: string; hash: string; /** Its rows, when it is a spreadsheet or a bank file. */ table?: Table }
@@ -21,7 +22,7 @@ export async function readFileWords(name: string, data: string): Promise<Brought
   else if (PLAIN.includes(kind)) text = bytes.toString('utf8')
   else if (kind === '.pdf' || RICH.includes(kind)) {
     const dir = mkdtempSync(join(tmpdir(), 'kb-file-')), file = join(dir, `source${kind}`)
-    try { writeFileSync(file, bytes, { mode: 0o600 }); text = kind === '.pdf' ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF, file]) : await run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file]) }
+    try { if (process.platform !== 'darwin') text = await wordsIn(kind, bytes); else { writeFileSync(file, bytes, { mode: 0o600 }); text = kind === '.pdf' ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF, file]) : await run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file]) } }
     catch { throw new Error(`${clean} could not be read`) } finally { rmSync(dir, { recursive: true, force: true }) }
   } else if (kind === '.xls' || kind === '.numbers') throw new Error(`Open ${clean} and save it as an Excel Workbook (.xlsx), then add that.`)
   else if (kind === '.qbw' || kind === '.qbb' || kind === '.qdf' || kind === '.quicken') throw new Error(`${clean} only opens in its own program. Open a report there, export it to Excel, and add that file.`)

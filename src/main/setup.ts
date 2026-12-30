@@ -6,7 +6,9 @@ import { CommandError, run, say } from './exec'
 import { lacks } from './kb/foundation'
 import { loadChief, loadWorkspaces, trunk } from './kb/repo'
 import { found, unpack } from './kb/found'
-import { exact } from './kb/refresh'
+import { exact, forward } from './kb/refresh'
+import { passOver } from './kb/names'
+import { PC } from '../shared/computer'
 import { checkFolder } from './kb/checks'
 import { companyName, type Owner } from './company'
 import { ORG_FILE } from '../shared/org'
@@ -101,19 +103,22 @@ export class Setup {
       const origin = await run('git', ['remote', 'get-url', 'origin'], { cwd: folder }).catch(() => '')
       if (parseRepo(origin.trim())?.toLowerCase() !== repo.toLowerCase() && !process.env.TCA_TEST_PATH) throw new Error(`There is already something else in ${folder}. Move it, then try again.`)
     })
-    let files = 0
+    let files = 0, left: string[] = []
     await this.step('copy', 'Copying your Knowledge Base', async () => {
-      if (!existsSync(folder)) await run('gh', ['repo', 'clone', repo, folder], { timeout: 900_000 })
+      if (!existsSync(folder)) await run('gh', ['repo', 'clone', repo, folder, '--', '--no-checkout'], { timeout: 900_000 })
+      if (process.platform === 'win32') for (const [k, v] of [['core.autocrlf', 'false'], ['core.longpaths', 'true']] as const) await run('git', ['config', k, v], { cwd: folder }) // For anyone who opens the folder with another program
+      if (!existsSync(join(folder, '.git/index')) && await run('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: folder }).then(() => true, () => false)) { await passOver(folder, 'HEAD'); await run('git', ['checkout', '--quiet'], { cwd: folder, timeout: 900_000 }) }
       await run('git', ['fetch', '--quiet', 'origin'], { cwd: folder, timeout: 300_000 }); await run('git', ['remote', 'set-head', 'origin', '--auto'], { cwd: folder, timeout: 60_000 }).catch(() => {})
       const main = await trunk(folder), branch = (await run('git', ['branch', '--show-current'], { cwd: folder })).trim()
       if (branch !== main) {
         if ((await run('git', ['status', '--porcelain'], { cwd: folder })).trim()) throw new Error(`Your folder has unfinished work on "${branch}". Save it first, then try again.`)
         await run('git', ['switch', main], { cwd: folder })
       }
-      if (!(await run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: folder })).trim()) await run('git', ['merge', '--ff-only', '--quiet', `origin/${main}`], { cwd: folder, timeout: 120_000 }).catch(() => {}) // What stands in the way is said by the next line
+      left = (await forward(folder, `origin/${main}`).catch((e: Error) => { if (/open in another program/.test(e.message)) throw e; return { left: [] as string[] } })).left // Anything else in the way is said by the next line
       files = await exact(folder); loadChief(folder)
     })
     this.line('copy', `An exact copy of GitHub, ${files} file${files === 1 ? '' : 's'}`, 'done')
+    if (left.length) this.line('names', `${left.length === 1 ? 'One file has a name' : `${left.length} files have names`} this ${PC} cannot hold`, 'note', `${left.slice(0, 3).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}. Safe on GitHub, and left out here. Rename ${left.length === 1 ? 'it' : 'them'} there to bring ${left.length === 1 ? 'it' : 'them'} in.`)
     await this.step('checks', 'Turning on the safety checks', () => checkFolder(folder, folder)) // What is wrong already is shown where it matters, and never stands in the way of opening it
     const found = await this.step('spaces', 'Looking for shared workspaces', async () => loadWorkspaces(folder))
     this.line('spaces', found.length ? `Found ${found.length} shared workspace${found.length === 1 ? '' : 's'}` : 'Ready for your own workspaces', 'done')

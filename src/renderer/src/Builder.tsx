@@ -8,6 +8,7 @@ import { Told } from './Told'
 import { Places } from './Places'
 import { useStore } from './store'
 import { Plate } from './Pulse'
+import { PC } from '../../shared/computer'
 
 type Draft = Omit<Workspace, 'id'> & { why?: string }
 type Stage = 'ask' | 'drafting' | 'pick' | 'stuck' | 'place'
@@ -40,7 +41,7 @@ export function Builder({ onDone, onLater, onKey, first, path: chosen, memory, o
     <div className="heading"><h1>{first ? whole ? self ? 'Now, your work' : 'Now, the whole business' : 'Now, make it yours' : 'What would help next?'}</h1><p className="lead">{first ? whole ? self ? 'Tell us what you do. We set up a place for every part of it, even the parts you do not mention.' : changing(path) ? 'Tell us what you are taking on. We set up a place for every part of running it, even the parts you do not mention.' : 'Tell us about it. We set up a place for every part of running it, even the parts you do not mention.' : handed ? 'Tell us about the business and your work in it. We shape your experience around both.' : 'Tell us about your company and your role. We shape your experience around both.' : 'In your own words. Claude designs workspaces around you, not around a template.'}</p></div>
     <div className="told-pair"><label>{self ? 'What you do' : handed ? 'The business' : 'Your company'}<Told label="Your company" hint={self ? ALONE : handed ? changing(path) ? TRADE : SHOP : path.kind ? APART : COMPANY} rows={3} value={company} onChange={setCompany} /></label><label>{whole ? self ? 'What fills your week, and what slips' : changing(path) ? 'What you know, and what worries you' : 'What takes your time, and what worries you' : handed ? 'Your work in it' : 'Your role in it'}<Told label="Your role" hint={self ? SLIPS : whole ? changing(path) ? TAKING : KNOWN : handed ? HELPING : path.kind ? ROLE[path.seat] : WORK} rows={4} later value={work} onChange={setWork} /></label></div>
     <div className="actions">{onLater && <button type="button" className="quiet" onClick={onLater}>Do this later</button>}<span className="grow" /><button className="primary big" disabled={!ready}>Continue</button></div>
-    <p className="help center">Kept on this Mac, and sent to Claude to help with your work.</p></form>
+    <p className="help center">Kept on this {PC}, and sent to Claude to help with your work.</p></form>
 
   if (stage === 'drafting') return <div className="builder drafting" role="status"><div className="heading"><h1 key={line} className="turning">{saying[line]}</h1><p className="lead">This usually takes under a minute.</p></div><Plate size={220} grains={4200} /></div>
 

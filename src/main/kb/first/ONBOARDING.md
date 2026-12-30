@@ -15,7 +15,7 @@ summary: "How a new colleague opens this Knowledge Base."
 2. Open the desktop app and choose that you already have a Knowledge Base.
 3. Paste this link: `github.com/{{repo}}`
 
-The app copies everything to your Mac and keeps it up to date.
+The app copies everything to your computer and keeps it up to date.
 
 ## Check it works
 

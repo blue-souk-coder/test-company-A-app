@@ -24,6 +24,8 @@ export const ProposeInput = z.object({
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,})/
 const orgIn = (text: string): Org | null => { const r = readOrg(text); return 'org' in r ? r.org : null }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'change'
+/** A file written on Windows may end its lines another way. It keeps them, so only what changed shows as changed. */
+const put = (full: string, text: string) => writeFileSync(full, existsSync(full) && /\r\n/.test(readFileSync(full, 'utf8')) ? text.replace(/\r?\n/g, '\r\n') : text)
 
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
 export class Proposals {
@@ -77,7 +79,7 @@ export class Proposals {
         for (const f of input.files) {
           const { full } = place(p.dir, f.path)
           mkdirSync(dirname(full), { recursive: true })
-          writeFileSync(full, f.content.endsWith('\n') ? f.content : `${f.content}\n`)
+          put(full, f.content.endsWith('\n') ? f.content : `${f.content}\n`)
         }
         const snap = await this.snapshot(p)
         if (!snap.diff) throw new Error('Nothing would change')
@@ -137,7 +139,7 @@ export class Proposals {
   async replace(id: string, pages: { path: string; content: string }[]): Promise<Stored> {
     const p = this.get(id); if (!['ready', 'stuck'].includes(p.status) || p.url) throw new Error('This has already been sent')
     return exclusive(async () => {
-      for (const f of pages) if (p.files.some((x) => x.path === f.path)) writeFileSync(writablePath(p.dir, f.path).full, f.content)
+      for (const f of pages) if (p.files.some((x) => x.path === f.path)) put(writablePath(p.dir, f.path).full, f.content)
       const snap = await this.snapshot(p); this.update(p, { ...snap, first: undefined, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p
     })
   }

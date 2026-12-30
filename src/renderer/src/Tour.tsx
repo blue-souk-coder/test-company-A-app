@@ -6,6 +6,7 @@ import { Sheet } from './Panels'
 import { lookFor, Seal } from './Seal'
 import { PhonePair } from './Settings'
 import { useStore } from './store'
+import { held, PC, WINDOWS } from '../../shared/computer'
 
 type Step = { at?: string; title: string; body: string; show?: ReactNode; mac?: true; pair?: true }
 const Sample = ({ icon, title, note, children }: { icon: IconName; title: string; note: string; children?: ReactNode }) => <div className="card sample" aria-hidden="true"><div className="card-top"><span className="paper"><Icon name={icon} size={19} /></span><span className="grow"><strong>{title}</strong><small>{note}</small></span></div>{children}</div>
@@ -31,7 +32,7 @@ const NEAR: Record<string, Partial<Step>> = { assistant: { title: 'Your assistan
 
 /** Points at the real screen, one thing at a time. */
 export function Tour({ onDone, offer, onStop }: { onDone: () => void; offer?: boolean; onStop?: (at: string) => void }) {
-  const { phone, send, s, go, show } = useStore(), steps = phone ? STEPS.filter((x) => !x.mac).map((x) => ({ ...x, ...PHONE[x.at ?? ''] })) : STEPS.filter((x) => x.at !== 'team' || !alone(s.settings.path)).map((x) => (x.at === 'team' && s.settings.path.kind === 'owner' ? { ...x, ...NEAR[s.settings.path.crew] } : x))
+  const { phone, send, s, go, show } = useStore(), steps = phone ? STEPS.filter((x) => !x.mac).map((x) => ({ ...x, ...PHONE[x.at ?? ''] })) : STEPS.filter((x) => (x.at !== 'team' || !alone(s.settings.path)) && !(x.pair && WINDOWS)).map((x) => (x.at === 'team' && s.settings.path.kind === 'owner' ? { ...x, ...NEAR[s.settings.path.crew] } : x))
   const [n, setN] = useState(offer ? -1 : 0), asking = n < 0, [hole, setHole] = useState<DOMRect | null>(null), card = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 380, h: 260 })
   const step = steps[Math.max(0, n)]!, last = n === steps.length - 1
   useEffect(() => { show(null); go(null) }, [])
@@ -47,7 +48,7 @@ export function Tour({ onDone, offer, onStop }: { onDone: () => void; offer?: bo
     const keys = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onDone(); else if (e.key === 'ArrowRight' && !last) setN(n + 1); else if (e.key === 'ArrowLeft' && n > 0) setN(n - 1)
       else if (e.key === 'Tab') { const all = [...(card.current?.querySelectorAll<HTMLElement>('button') ?? [])], a = document.activeElement, i = all.indexOf(a as HTMLElement); e.preventDefault(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus() }
-      else if (e.metaKey) e.stopPropagation()
+      else if (held(e)) e.stopPropagation()
     }
     addEventListener('keydown', keys, true); return () => removeEventListener('keydown', keys, true)
   }, [n, last, onDone])
@@ -74,23 +75,25 @@ const TOPICS: [string, string][] = [
   ['How do I save something?', 'A card stays under your latest question in every chat. Whenever you are ready, choose Yes, draft it. Everything new in the chat is read and turned into drafts, as many as it needs, while you carry on. The Commit button turns green and counts each draft that is ready. Open it to commit them all, or to read, edit, approve or reject them one by one.'],
   ['What does Commit do?', 'It works both ways. Get the latest brings in what your team has saved. Share your work holds every draft that is ready for you, plus anything finished in this chat that you have not drafted yet. Build commits looks through your recent chats, finished documents and team chat, compares them with the Knowledge Base, and drafts what is new. You read each draft and approve the ones you want. Private chats are left out unless you choose them.'],
   ['How soon do I see what others save?', 'Within about a minute, while the app is open. To check right now, choose Commit, then Get the latest. What you approve goes out right away. If you are offline, it is sent when you are back.'],
-  ['What is the daily brief?', `${CHIEF.name} writes it each morning at 7. It opens with your schedule and the emails that need you, if you have connected Google Calendar and Gmail. Then comes what is urgent, what is new in the Knowledge Base, your open items, what is ahead, and ideas for the day. Your Mac needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.`],
+  ['What is the daily brief?', `${CHIEF.name} writes it each morning at 7. It opens with your schedule and the emails that need you, if you have connected Google Calendar and Gmail. Then comes what is urgent, what is new in the Knowledge Base, your open items, what is ahead, and ideas for the day. Your ${PC} needs to be on with the app open. If it was not, the brief is written when you are back. Change the time in Settings.`],
   ['Can I bring in a PDF or Word file?', 'Yes. Choose the paper clip beside the message box, or drop the file there. Then say what you want done with it. The words are read and the original stays where it is.'],
   ['My books are in a spreadsheet. Can it use them?', 'Yes. Add an Excel or CSV file, or a file from your bank, Quicken or QuickBooks, with the paper clip or under Settings, Connections. You are told what it looks like and what it could become, such as a monthly profit and loss. The app does the adding up, so the sums are exact. Your file is never changed, and card and account numbers are shortened to their last four digits before anything is sent to Claude.'],
   ['My bank or app is not in the list. What now?', 'Search for it under Settings, Connections. If it cannot be signed in to, the steps to bring a file from it are there. Nearly every bank and program can save its records as a spreadsheet.'],
   ['Can I use work from another AI tool?', 'Yes. Paste it in and say "keep this". It is checked, put in the right place, and waits for your approval.'],
+  WINDOWS ? ['Can I talk instead of type?', 'Yes, with what Windows already has. Click in the box, hold the Windows key and press H, and speak. Windows turns your voice into words, and asks about the microphone itself.'] :
   ['Can I talk instead of type?', 'Yes. Choose Dictate, or the small microphone in a text box, and speak. Your words appear as you say them. Choose it again, or press Escape, to stop. Your Mac asks once whether the app may use the microphone. Your voice is turned into words on this Mac, and is not recorded. On an iPhone, use the microphone on the keyboard.'],
   ['Can it change something without me?', 'No. It can only write drafts. Saving always takes your approval.'],
   ['The answer is wrong. What now?', 'Say what is wrong and ask it to check the file. If the file itself is out of date, ask it to draft a correction, then approve that.'],
   ['Where did my earlier chats go?', 'Each space reopens on the conversation you left there. New chat starts a blank one, and the clock in the side menu lists them all. If you ran setup again, the old setup is in Settings, Workspaces, under Earlier setups.'],
   ['Where are the icons at the side?', 'Choose Menu at the bottom of the side menu. The icons rise up, and go back down when you choose it again. In a small window they cover your workspaces until you pick one.'],
   ['How do I make another workspace?', 'Choose the plus sign in the sidebar and describe your work. You get recommendations, and choose the ones you want.'],
+  WINDOWS ? ['Can I use it on my iPhone?', 'Not with a Windows computer yet. For now, the iPhone goes with a Mac.'] :
   ['How do I use it on my iPhone?', 'Open Settings, then iPhone, and choose Connect an iPhone. Join the same Wi-Fi as your Mac, point the iPhone camera at the code, and tap the link. Then tap Share and Add to Home Screen to keep it like an app. You can use both at the same time. Your Mac needs to be awake with this app open.'],
   ['Can it see my email or bank?', 'Only if you connect them in Settings, under Connections. It can read them and never send, change or pay for anything. You choose which workspaces can use each one.'],
   ['Who can read team chat?', 'Channels are read by everyone in the chat. A message to one person is locked, so only the two of you can read it.'],
   ['Can I change how I said I use it?', 'Yes. Open Settings, then You. New chats and briefs follow it from then on. Your workspaces and files stay as they are.'],
   ['Can I change a workspace later?', 'Yes, all of it. Open the workspace and choose Workspace settings. Change its name, description, documents and rules, or have the description written again.'],
-  ['Who can see my work?', 'Chats and your own workspaces stay on your Mac. What you ask is sent to Claude to be answered. Saved files are seen by everyone with access to the Knowledge Base.'],
+  ['Who can see my work?', `Chats and your own workspaces stay on your ${PC}. What you ask is sent to Claude to be answered. Saved files are seen by everyone with access to the Knowledge Base.`],
   ['What if I lose the internet?', 'You can still search and read. Asking questions and saving wait until you are back.']
 ]
 const WORDS: [string, string][] = [['Knowledge Base', 'All the files your company has agreed to keep.'], [named(), 'The AI assistant you talk to. It reads the Knowledge Base before it answers.'], ['Workspace', 'A place for one kind of work, with its own rules.'], ['Draft', 'A file that has been written but not saved.'], ['Commit', 'A saved change to the Knowledge Base, with your name on it.'], ['Approve', 'Your yes. It saves the draft for everyone.'], ['GitHub', 'The service where the files are stored, with every earlier version.']]

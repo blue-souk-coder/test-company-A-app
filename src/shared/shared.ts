@@ -16,8 +16,18 @@ export type SharedView = {
   /** The file from Google is on this computer, and nobody else has been given it. */ google: boolean
   /** How this computer names itself, to read out to an administrator. */ code: string
   /** People the organization file calls administrators, and GitHub does not. Nothing they post is believed. */ doubt: string[]
+  /** An administrator is being swapped. Only administrators see it. */ swap: Pick<Swap, 'from' | 'to'> | null
 }
-export const NOTHING: SharedView = { can: 'unknown', items: [], asks: [], people: [], waiting: [], google: false, code: '', doubt: [] }
+/** One administrator in place of another. Each answer is GitHub's, and null where it did not say. */
+export type Swap = {
+  from: { login: string; name: string }; to: { login: string; name: string }; org: string; you: 'from' | 'to' | 'other'
+  /** GitHub calls the new one an administrator. */ admin: boolean; /** So does the organization file. */ named: boolean
+  toOwns: boolean | null; fromOwns: boolean | null
+  /** Connections that still depend on the one stepping down. `ready` when the new one has the key. */ keys: { id: string; name: string; ready: boolean }[]
+  /** The new one's computers. */ computers: { pub: string; code: string }[]
+  /** The file no longer calls the other one an administrator. */ off: boolean; /** Neither does GitHub. */ done: boolean
+}
+export const NOTHING: SharedView = { can: 'unknown', items: [], asks: [], people: [], waiting: [], google: false, code: '', doubt: [], swap: null }
 export type Handover = {
   /** Null wherever GitHub did not say. */ org: string; owner: boolean | null
   owners: { login: string; name: string; you: boolean; listed: boolean }[] | null

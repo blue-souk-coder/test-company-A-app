@@ -56,7 +56,9 @@ export async function hub(dir: string, start: { accounts: Record<string, Account
       if (one) {
         if (method === 'GET') return level(r, one) ? out(204) : no(); if (!admin) return out(403, { message: 'Must have admin rights' })
         if (method === 'DELETE') { delete r.people[one]; r.asked = r.asked.filter((i) => lower(i.to) !== lower(one)); return out(204) }
-        const k = Object.keys(accounts).find((a) => lower(a) === lower(one)); if (!k) return no(); if (level(r, k)) return out(204)
+        const k = Object.keys(accounts).find((a) => lower(a) === lower(one)); if (!k) return no()
+        // The same request with another level changes the role of somebody who is already in. An owner of the organization stays one whatever is asked
+        if (level(r, k)) { if (orgs[owner(r)] && body.permission) r.people[k] = body.permission; return out(204) }
         const had = r.asked.find((i) => lower(i.to) === lower(k)); if (!had) r.asked.push({ id: next++, to: k, by: who, level: body.permission ?? 'push', at: new Date().toISOString() }); return out(201, {})
       }
       const lock = /^issues\/(\d+)\/lock$/.exec(rest); if (lock && method === 'PUT') { const i = issues.find((x) => x.repo === r.id && x.number === Number(lock[1])); if (!i) return no(); if (!['admin', 'push'].includes(mine)) return out(403, {}); i.locked = true; return out(204) }

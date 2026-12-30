@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ORG_FILE } from '../../shared/org'
+import { refusal } from './names'
 
 const HIDDEN = ['.git', '.githooks', '.venv', 'node_modules', 'restricted']
 const RULES = [/^AGENTS\.md$/i, /(^|\/)CLAUDE\.md$/i, /^\.claude\//i, /^\.github\//i, /^docs\/schema\//i, /^governance\/policies\//i]
@@ -34,6 +35,7 @@ export function writablePath(root: string, given: string) {
   const low = p.rel.toLowerCase()
   if (!low.endsWith('.md')) throw new PathError('Only files ending in .md can be changed here')
   if (low.startsWith('docs/scripts/') || low.startsWith('.github/')) throw new PathError('That folder is off limits')
+  const no = refusal(realpathSync(root), p.rel); if (no) throw new PathError(no)
   return p
 }
 

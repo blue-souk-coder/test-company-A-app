@@ -15,6 +15,7 @@ import { HistorySheet } from './History'
 import { Help } from './Tour'
 import { useStore } from './store'
 import { Text } from './Text'
+import { PC, held } from '../../shared/computer'
 
 export const FOLDER: Record<string, string> = { strategy: 'Strategy', governance: 'Governance', business: 'Business', finance: 'Finance', product: 'Product', market: 'Market', operations: 'Operations', people: 'People', legal: 'Legal', brand: 'Brand', data: 'Data', security: 'Security', meetings: 'Meetings', docs: 'Guides', archive: 'Archive', '.claude': 'Workspaces' }
 export const place = (path: string) => (path.startsWith('.claude/agents/') ? 'Helpers' : path.includes('/') ? FOLDER[path.split('/')[0]!] ?? path.split('/')[0]! : 'Main file')
@@ -56,7 +57,7 @@ function Past() {
   const { s, open, fresh, show } = useStore()
   return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button><div className="list">{s.chats.map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
     <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, {w ? w.name : `with ${CHIEF.name}`}</small></span></button>) })}
-    {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this Mac.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
+    {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this {PC}.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
 }
 /** One setup from the archive. Everything in it can be opened, and brought back piece by piece or whole. */
 function Earlier({ id }: { id: string }) {

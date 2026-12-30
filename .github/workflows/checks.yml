@@ -30,3 +30,46 @@ jobs:
       # The sign-in GitHub lends this run can only read this repository. One test uses it to prove the app leaves other sign-ins alone
       - run: npm test
         env: { TCA_REAL_TOKEN: "${{ runner.os != 'Linux' && github.token || '' }}" }
+
+  # Every screen, walked through on a real Windows computer. The pictures are kept for a person to look at
+  windows-screens:
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5] } }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright test --shard=${{ matrix.part }}/5 --workers=2
+        env: { SHOTS: shots }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'windows-screens-${{ matrix.part }}', path: shots, retention-days: 7, if-no-files-found: ignore }
+
+  # The installer a person would run, installed and opened. It is a test copy: not signed, and not a release
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:win
+      - shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Knowledge Base.exe' | Select-Object -First 1
+          if (-not $app) { throw 'It did not install' }
+          "Installed at $($app.FullName)"
+          if (-not (Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter 'Knowledge Base.lnk')) { throw 'It is not in the Start menu' }
+          & (Join-Path $app.DirectoryName 'resources/tools/git/cmd/git.exe') --version
+          & (Join-Path $app.DirectoryName 'resources/tools/gh/gh.exe') --version
+          node scripts/opens.mjs $app.FullName shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: "dist/*.exe\nshots", retention-days: 14 }

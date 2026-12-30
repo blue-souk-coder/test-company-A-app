@@ -121,6 +121,8 @@ export class Connections {
     const c: Saved = { id, kind: x.kind, name: x.name, workspaces: old?.workspaces ?? null, ...(url ? { url } : {}), ...(x.header ? { header: x.header } : {}), ok: true, checkedAt: new Date().toISOString(), from }
     this.file.value = [...this.file.value.filter((o) => o !== old), c]; this.file.save(); this.changed()
   }
+  /** Makes a shared one this person's own to look after, when they take an administrator's place. Gives back a way to undo it. */
+  adopt(id: string): () => void { const c = this.file.value.find((x) => x.id === id), was = c?.from; if (!c || !was) throw new Error('That one was not shared with this computer'); delete c.from; this.file.save(); return () => { c.from = was; this.file.save() } }
   /** Takes back what was shared. Only ever something that came from an organization. */
   withdraw(id: string): void { if (!this.received(id)) return; this.vault.remove(this.secret(id)); this.file.value = this.file.value.filter((c) => c.id !== id); this.file.save(); this.changed() }
   /** A new key for the same service, kept only when the service accepts it. */

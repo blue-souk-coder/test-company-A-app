@@ -71,7 +71,7 @@ describe('the save gate', () => {
     const at = (f: string) => readFileSync(resolve(import.meta.dirname, '../src/main', f), 'utf8'), shared = at('shared.ts')
     expect(shared).not.toMatch(/approve\(\{ id: p|proposals|kb\/|run\(|writeFile|method: '/) // it asks GitHub questions, and leaves the writing to the chat
     expect(at('team.ts')).toMatch(/async leave\(bodies/); for (const f of readdirSync(resolve(import.meta.dirname, '../src/main')).filter((x) => x.endsWith('.ts') && !['shared.ts', 'team.ts'].includes(x))) expect(at(f), f).not.toMatch(/\.leave\(\[|team\.leave\(/)
-    expect(at('chats.ts')).not.toMatch(/[Ss]hared\b.*(set|approve|replace)\(/); expect(PHONE_METHODS.filter((m) => /^share|orgHandover/.test(m))).toEqual([])
+    expect(at('swap.ts')).not.toMatch(/approve\(|run\(|writeFile|method: '/); expect(at('chats.ts')).not.toMatch(/[Ss]waps?\b/); expect(at('chats.ts')).not.toMatch(/[Ss]hared\b.*(set|approve|replace)\(/); expect(PHONE_METHODS.filter((m) => /^share|orgHandover|orgSwap/.test(m))).toEqual([])
   })
   it('lets the team chat write to its own place, and never to the Knowledge Base', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gate-')), g = await hub(dir, structuredClone(FERNHILL)), KB = 'fernhill/kb', wrote: string[] = [], open: Team[] = []; g.have({ name: KB, by: 'nadia-osei' }); g.repo(KB)!.people['theo-lind'] = 'push'

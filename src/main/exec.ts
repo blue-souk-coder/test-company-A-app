@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { PC } from '../shared/computer'
 
 const run_ = promisify(execFile), WIN = process.platform === 'win32'
 /** Git, Git LFS and GitHub's command travel inside the app. Nothing on the person's computer is looked for, used or changed. */
@@ -29,7 +30,7 @@ export function say(e: unknown): string {
   console.error(`${e.command}: ${e.output}`)
   const t = e.output
   if (/resolve host|error connecting|network|timed out|unable to access(?!.*returned error: 40)|connection (refused|reset)|offline/i.test(t)) return 'The internet dropped out. Check your connection, then try again.'
-  if (/no space left/i.test(t)) return 'This Mac is out of storage. Free up some space, then try again.'
+  if (/no space left/i.test(t)) return `This ${PC} is out of storage. Free up some space, then try again.`
   if (/auth(entication|orization)|not logged|401|bad credentials|could not read username/i.test(t)) return 'GitHub needs you to sign in again. Go back a step and sign in, then try again.'
   if (/permission|403|404|not found|denied/i.test(t)) return 'Your GitHub account cannot open this. Ask whoever set up your Knowledge Base to invite you.'
   return 'Something did not finish. Nothing was lost. Try again in a minute, and if it keeps happening, ask whoever set this up for you.'
@@ -67,8 +68,9 @@ function at(command: string, args: string[]): [string, string[]] {
 /** Runs a program directly. There is never a shell, so arguments are only ever arguments. */
 export async function run(command: string, args: string[], opts: Opts = {}): Promise<string> {
   try {
-    const { stdout } = await run_(...at(command, args), { cwd: opts.cwd, env: await env(command, opts), timeout: opts.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true })
-    return stdout
+    const job = run_(...at(command, args), { cwd: opts.cwd, env: await env(command, opts), timeout: opts.timeout ?? 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true })
+    if (opts.stdin !== undefined) { job.child.stdin?.on('error', () => {}); job.child.stdin?.end(opts.stdin) }
+    return (await job).stdout
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; code?: number | string; message: string }
     throw new CommandError(`${command} ${args[0] ?? ''}`, `${e.stdout ?? ''}${e.stderr ?? ''}` || e.message, typeof e.code === 'number' ? e.code : null)

@@ -5,7 +5,7 @@ import { FERNHILL } from './hub'
 test.describe.configure({ mode: 'parallel' })
 type Seat = Awaited<ReturnType<typeof computer>>
 const NOW = 20_000
-async function page(c: Seat, name: string) { await expect(async () => { if (!await c.page.getByRole('tab', { name }).isVisible()) await c.page.keyboard.press('Meta+,'); await expect(c.page.getByRole('tab', { name })).toBeVisible({ timeout: 1000 }) }).toPass({ timeout: NOW }); await c.page.getByRole('tab', { name }).click() }
+async function page(c: Seat, name: string) { await expect(async () => { if (!await c.page.getByRole('tab', { name }).isVisible()) await c.page.keyboard.press('ControlOrMeta+,'); await expect(c.page.getByRole('tab', { name })).toBeVisible({ timeout: 1000 }) }).toPass({ timeout: NOW }); await c.page.getByRole('tab', { name }).click() }
 /** Somebody accepts, and is in. */
 async function joins(c: Seat, id: string, name: string, area: string) { const call = asks(c); await call('joinAccept', { id }); await call('joinEnter', { id }); await call('joinDone', { name, title: '', area }); await call('update', { setupDone: true, introSeen: true, tourSeen: true }) }
 const end = (c: Seat, text: string) => c.page.getByText(text, { exact: false }).first().scrollIntoViewIfNeeded()

@@ -21,6 +21,10 @@ mac:
     NSMicrophoneUsageDescription: Turns what you say into words when you choose Dictate. Nothing is recorded.
     NSSpeechRecognitionUsageDescription: Turns what you say into words when you choose Dictate, on this Mac.
 dmg: { title: Knowledge Base }
+win: # Not signed yet, so Windows asks before it opens the installer
+  icon: build/icon.png
+  target: [{ target: nsis, arch: [x64] }]
+nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false, shortcutName: Knowledge Base } # For this person only, so nobody needs an administrator of the computer
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

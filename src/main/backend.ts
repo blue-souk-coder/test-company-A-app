@@ -17,6 +17,7 @@ import { crewHere } from './kb/specialists'
 import { alone, CREWS, KINDS as PATHS, SEATS, situation, UNASKED } from '../shared/path'
 import { CHEERS, Team, type Outbox, type Saved } from './team'
 import { Shared } from './shared'
+import { Swaps } from './swap'
 import { NOTHING } from '../shared/shared'
 import { Chats, testKey } from './chats'
 import type { Studio } from './make'
@@ -27,6 +28,7 @@ import { learn } from './kb/library'
 import { exclusive, latest, loadChief, loadWorkspaces, WorkspaceSchema } from './kb/repo'
 import { syncNow } from './kb/refresh'
 import { Phone, type Device } from './phone'
+import { WINDOWS } from '../shared/computer'
 import { about as aboutFile, Books } from './books'
 import { readFileWords, type Brought } from './bring'
 import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
@@ -75,6 +77,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   suggest: z.object({ company: z.string().trim().max(6000), work: z.string().trim().min(10).max(6000), adding: z.boolean().optional() }), dictate: z.object({ on: z.boolean() }), addMine: z.object({ workspaces: z.array(workspace).min(1).max(8), replace: z.boolean().optional() }), saveMine: z.object({ id, workspace }), removeMine: z.object({ id }),
   checkRepo: z.object({ link: z.string().max(300) }), checkId: z.object({ id: z.string().max(40) }), connect: z.object({ repo: z.string().max(200) }),
   visibility: z.object({ isPublic: z.boolean(), sure: z.boolean(), named: z.boolean().optional() }),
+  orgSwapStart: z.object({ from: z.string().regex(LOGIN), to: z.string().regex(LOGIN) }), orgSwapGive: z.object({ computers: z.array(computer.shape.pub).min(1).max(20) }), orgSwapTake: z.object({ leave: z.array(id).max(100) }),
   shareSet: z.object({ id, all: z.boolean(), to: z.array(z.string().regex(LOGIN)).max(500), computers: z.array(computer).max(500) }), shareApprove: computer.extend({ ids: z.array(id).min(1).max(100) }), shareStop: z.object({ id: id.optional(), login: z.string().regex(LOGIN).optional() }).refine((x) => !!x.id || !!x.login), shareReplace: z.object({ id, key: z.string().trim().min(1).max(4000) }),
   orgSave: DraftPatch, orgSuggest: z.object({ areas: z.array(z.enum(SEATS)).max(7) }), orgPerson: z.object({ login: z.string().max(80) }), orgInvite: z.object({ login: z.string().regex(LOGIN), admin: z.boolean().optional() }), orgShut: z.object({ login: z.string().regex(LOGIN) }),
   orgChange: z.object({ edit: z.object({ about: z.string().trim().max(6000), works: z.string().trim().max(2000), zones: z.array(z.string().max(60)).max(12), claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60), people: z.array(PersonSchema).max(500), workspaces: z.array(SuggestionSchema).max(40) }).partial().strict(), named: z.boolean().optional() }),
@@ -107,6 +110,7 @@ export class Backend {
   private talk: JsonFile<Outbox & { read: Record<string, Record<string, number>> }>
   private orgs: Organization
   private shared: Shared
+  private swaps: Swaps
   private isPublic: boolean | null = null; private org = { repo: '', id: '' }
   private commits: JsonFile<{ marks: Marks; runs: { chat: string; left: number; failed: boolean; /** Drafted behind the scenes, from one chat. */ quiet?: true }[] }>
   private idea: JsonFile<{ at: string; fresh: Fresh | null }>
@@ -150,6 +154,7 @@ export class Backend {
       approve: async (p) => { if (p.status !== 'saved') await this.approvals.approve({ id: p.id, hash: p.hash, rulesConfirmed: true }) }, follow: () => this.approvals.follow(), refresh: () => this.refresh(), isPublic: () => this.open_(), share: () => this.shared.file(),
       moved: (from, to) => { this.proposals.moved(from, to); this.team.moved(from, to); this.shared.moved(from, to); const r = this.talk.value.read; if (r[from]) { r[to] = r[from]; delete r[from]; this.talk.save() } const f = this.foundation.value; f.done = f.done.map((r) => (r === from ? to : r)); this.foundation.save() }
     })
+    this.swaps = new Swaps({ github: new GitHub(token, o.web), orgs: this.orgs, shared: this.shared, repo: () => this.settings.value.repo, me: () => this.settings.value.github.replace(/^\d+\+/, ''), org: () => this.orgs.view().org })
     this.phone = new Phone({ dir: o.phoneDir, load: () => this.devices.value.list, save: (list) => { this.devices.value.list = list; this.devices.save() }, handle: (m, p) => this.handle(m, p, 'phone'), changed, reach: o.reach, openExternal: o.openExternal })
   }
   private emit(e: AppEvent) { this.o.emit(e); this.phone?.broadcast(e) }
@@ -174,7 +179,7 @@ export class Backend {
   }
 
   async start() {
-    if (this.devices.value.on) await this.phone.on().catch(() => {})
+    if (this.devices.value.on && !WINDOWS) await this.phone.on().catch(() => {})
     if (this.settings.value.folder) { void this.rhythm(new Date(), true).then(() => this.again()).catch(() => {}); void this.open_().then(() => this.emit({ type: 'state' })) }
     this.team.pace(false); if (this.orgs.view().org) void this.orgs.rightsNow()
     this.timers = [setInterval(() => void this.check(), this.o.every ?? 30_000), setInterval(() => void this.approvals.follow().catch(() => {}), 15_000), setInterval(() => this.tick(new Date()), 20_000), setInterval(() => void this.rhythm(new Date()), 30_000)]
@@ -531,7 +536,7 @@ export class Backend {
         this.join(k, k.chats.filter((c) => its.includes(c))); this.set({ looks: { ...this.settings.value.looks, ...(k.looks[w.id] ? { [id]: k.looks[w.id]! } : {}) } })
       },
       briefNow: () => this.brief(new Date()),
-      dictate: (x) => this.o.dictate?.(x!.on),
+      dictate: (x) => (WINDOWS ? undefined : this.o.dictate?.(x!.on)),
       setLook: (x) => this.set({ looks: { ...this.settings.value.looks, [x!.workspace]: x!.look } }),
       suggest: (x) => this.chats.suggest(x!),
       describe: (x) => this.chats.describe(x!),
@@ -599,6 +604,7 @@ export class Backend {
       connectionAssign: (x) => this.connections.assign(x!.id, x!.workspaces),
       connectionRemove: async (x) => { if (this.shared.gives(x!.id)) await this.shared.stop({ id: x!.id }); this.connections.remove(x!.id) },
       shareSet: (x) => this.shared.set(x!), shareGoogle: () => this.shared.file(), shareApprove: (x) => this.shared.approve(x!), shareStop: (x) => this.shared.stop(x!), shareReplace: (x) => this.shared.replace(x!), orgHandover: () => this.orgs.handover(),
+      orgSwap: () => this.swaps.now(), orgSwapStart: (x) => this.swaps.start(x!), orgSwapGive: (x) => this.swaps.give(x!), orgSwapTake: (x) => this.swaps.take(x!), orgSwapFinish: () => this.swaps.finish(), orgSwapStop: () => this.swaps.stop(),
       connectionCheck: (x) => this.connections.again(x!.id),
       bringHistory: async (x) => {
         const open = await this.open_(); this.emit({ type: 'state' })
@@ -653,6 +659,7 @@ export class Backend {
       },
       removeKey: () => { this.o.secrets.remove('claude-key'); this.o.secrets.remove('claude-workspace'); this.emit({ type: 'state' }) },
       phone: async (x) => {
+        if (WINDOWS && x!.action !== 'status') throw new Error('The iPhone goes with a Mac for now')
         const setOn = (on: boolean) => { this.devices.value.on = on; this.devices.save() }
         if (x!.action === 'on') { await this.phone.on(); setOn(true) }
         if (x!.action === 'off') { this.phone.off(); setOn(false) }

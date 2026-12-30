@@ -1,6 +1,6 @@
 import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
-import type { Handover, SharedView } from './shared'
+import type { Handover, SharedView, Swap } from './shared'
 import type { SignName } from './signs'
 import { GOOGLE_KINDS, SIGN_IN, type GoogleKind, type SignInKind } from './services'
 export const STONES = ['amber', 'moss', 'tide', 'heather', 'clay', 'sand', 'slate'] as const
@@ -95,7 +95,7 @@ export type Unsent = { id: string; channel: number; text: string; at: string; wh
 /** `sign` is the chat's symbol. `mine` is true where GitHub lets this person change or delete it. */
 export type TeamState = { status: 'unknown' | 'none' | 'ready' | 'offline'; repo: string; me: string; /** The connection is away. What was read before is still shown. */ offline: boolean; /** Whether this person may set the chat up. */ may: boolean; of?: { name: string; by: string }; channels: { id: number; name: string; unread: number; /** The other person, in a private conversation. */ with?: string; sign?: SignName; mine?: boolean; /** That person was taken out of the team. */ left?: true }[]; people: { login: string; card: Card; /** False until they have joined. */ here: boolean; canWrite: boolean; /** Where they came in the order of joining. */ joined: number }[]; messages: TeamMessage[]; waiting: Unsent[] }
 
-export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string }
+export type SyncState = { ok: boolean; at: string | null; head: string; behind: number; message: string; /** Files whose names this computer cannot hold. They are safe on GitHub. */ left?: string[] }
 export const HUED = ['ocean', 'ice', 'sage', 'violet', 'rose', 'graphite'] as const, /** Bubbles can be white as well. Chat icons have an off-white of their own. */ TINTS = [...HUED, 'white'] as const, FINISHES = ['clear', 'frosted', 'solid'] as const, SHAPES = ['round', 'soft'] as const
 /** How chats look to this person. */
 export type Bubbles = { tint: (typeof TINTS)[number]; finish: (typeof FINISHES)[number]; shape: (typeof SHAPES)[number]; float: boolean }
@@ -237,6 +237,13 @@ export type Api = {
   shareReplace(p: { id: string; key: string }): Promise<void>
   /** Asks GitHub who can still get in, before somebody hands the organization over. */
   orgHandover(): Promise<Handover>
+  /** One administrator in place of another. Each of these is somebody's click, on their own computer. */
+  orgSwap(): Promise<Swap | null>
+  orgSwapStart(p: { from: string; to: string }): Promise<Proposal | null>
+  orgSwapGive(p: { computers: string[] }): Promise<void>
+  orgSwapTake(p: { leave: string[] }): Promise<Proposal | null>
+  orgSwapFinish(): Promise<void>
+  orgSwapStop(): Promise<void>
   connectionAssign(p: { id: string; workspaces: string[] | null }): Promise<void>
   connectionRemove(p: { id: string }): Promise<void>
   connectionCheck(p: { id: string }): Promise<boolean>

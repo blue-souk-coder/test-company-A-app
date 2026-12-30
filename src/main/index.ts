@@ -9,9 +9,10 @@ import { Listener } from './listen'
 import { bringAlong } from './moved'
 import { Secrets } from './secrets'
 import { studio } from './studio'
+import { PC, WINDOWS } from '../shared/computer'
 
 // The installed app ignores every test setting.
-if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD', 'TCA_BY_HAND']) delete process.env[k]
+if (app.isPackaged) for (const k of ['TCA_TEST_PATH', 'TCA_TEST_HOME', 'TCA_TEST_DATA', 'TCA_TEST_CLAUDE', 'TCA_TEST_PORT', 'TCA_TEST_GITHUB', 'TCA_TEST_NO_GOOGLE', 'TCA_TEST_NODE', 'TCA_WORLD', 'TCA_BY_HAND', 'TCA_TEST_OS']) delete process.env[k]
 equip(app.isPackaged ? join(process.resourcesPath, 'tools') : join(import.meta.dirname, `../../native/tools/${process.platform === 'darwin' ? 'mac' : 'win'}-${process.arch}`))
 const testing = !app.isPackaged && !!process.env.TCA_TEST_DATA, alone = testing && !process.env.TCA_BY_HAND // A practice run is a test with a person at the keys
 if (testing) app.setPath('userData', process.env.TCA_TEST_DATA!)
@@ -27,11 +28,16 @@ const dev = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
 const page = dev ?? pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 const ours = (url: string) => (dev ? url.startsWith(dev) : url.split(/[?#]/)[0] === page)
 
+/** Windows draws its own three buttons over the top of the window, in colors that fit ours. */
+const buttons = () => ({ color: '#00000000', symbolColor: backend.settings.value.theme === 'dark' ? '#C2CCDF' : '#3C485B', height: 36 })
+/** A small screen, or a large one with everything drawn bigger, may have less room than the app likes. */
+const room = () => { const { width: w, height: h } = screen.getPrimaryDisplay().workAreaSize; return { width: Math.min(1320, w), height: Math.min(860, h), minWidth: Math.min(860, w), minHeight: Math.min(620, h) } }
+
 function open() {
   const dark = backend.settings.value.theme === 'dark'
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
-    ...aside(), width: 1320, height: 860, minWidth: 860, minHeight: 620, show: false, titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 20 },
+    ...aside(), ...(alone ? { width: 1320, height: 860, minWidth: 860, minHeight: 620 } : room()), show: false, ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: buttons(), autoHideMenuBar: true } : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } }),
     backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
@@ -41,6 +47,10 @@ function open() {
   win.on('closed', () => { win = null })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e, url) => { if (!ours(url)) e.preventDefault() })
+  if (WINDOWS) win.webContents.on('context-menu', (_e, p) => { // Windows people expect one wherever there are words
+    const can = p.editFlags, at = win!, items: Electron.MenuItemConstructorOptions[] = p.isEditable ? [...p.dictionarySuggestions.slice(0, 4).map((label) => ({ label, click: () => at.webContents.replaceMisspelling(label) })), ...(p.dictionarySuggestions.length ? [{ type: 'separator' as const }] : []), { role: 'cut', enabled: can.canCut }, { role: 'copy', enabled: can.canCopy }, { role: 'paste', enabled: can.canPaste }, { type: 'separator' }, { role: 'selectAll' }] : p.selectionText.trim() ? [{ role: 'copy' }] : []
+    if (items.length && !alone) Menu.buildFromTemplate(items).popup({ window: at })
+  })
   void win.loadURL(page)
 }
 
@@ -58,7 +68,7 @@ app.whenReady().then(async () => {
     reach: testing ? async () => (existsSync(join(dataDir, 'firewall')) ? 'blocked' : 'ok') : undefined,
     dataDir, phoneDir: join(import.meta.dirname, '../phone'), secrets: new Secrets(dataDir), baseURL: testing ? process.env.TCA_TEST_CLAUDE : undefined, web: testing && process.env.TCA_TEST_GITHUB ? ((to: string | URL, init?: RequestInit) => fetch(String(to).replace(/^https:\/\/(api\.github\.com|[\w-]+\.example)(?=\/|$)/, (_, h: string) => process.env.TCA_TEST_GITHUB! + (h === 'api.github.com' ? '' : '/example')), init)) as typeof fetch : undefined,
     licenses: async () => { if (!testing) await shell.openPath(app.isPackaged ? join(process.resourcesPath, 'licenses.txt') : join(import.meta.dirname, '../../native/licenses.txt')) },
-    studio, openFile: async (path) => { if (testing) return; const why = await shell.openPath(path); if (why) throw new Error('This Mac has no app that opens this kind of file. Save a copy and open it elsewhere.') },
+    studio, openFile: async (path) => { if (testing) return; const why = await shell.openPath(path); if (why) throw new Error(`This ${PC} has no app that opens this kind of file. Save a copy and open it elsewhere.`) },
     saveFile: async (path, name) => {
       let to = join(testing ? dataDir : app.getPath('downloads'), name)
       if (!testing) { const r = await dialog.showSaveDialog(win!, { defaultPath: to, buttonLabel: 'Save' }); if (r.canceled || !r.filePath) return null; to = r.filePath }
@@ -71,11 +81,11 @@ app.whenReady().then(async () => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }
     try {
       const value = await backend.handle(method, params, 'mac')
-      if (method === 'update') nativeTheme.themeSource = backend.settings.value.theme
+      if (method === 'update') { nativeTheme.themeSource = backend.settings.value.theme; if (process.platform === 'win32') win?.setTitleBarOverlay(buttons()) }
       return { value }
     } catch (err) { return { error: say(err) } }
   })
-  Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
+  Menu.setApplicationMenu(Menu.buildFromTemplate([process.platform === 'darwin' ? { role: 'appMenu' } : { role: 'fileMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
   open()
   await backend.start()
   powerMonitor.on('resume', () => void backend.check())
