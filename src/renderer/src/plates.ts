@@ -58,18 +58,6 @@ const sea: Plate = (g) => {
 
 // The night sky
 const stars = (g: G, n: number, ok: (x: number, y: number) => boolean) => { for (let i = 0; i < n; i++) { const x = WIDE * rand(i, 21), y = 620 + 960 * rand(i, 22), b = rand(i, 23) ** 5; if (!ok(x, y)) continue; disc(g, x, y, 0.8 + 1.5 * b, 0.45 + 0.55 * b) } }
-const saturn: Plate = (g, ink) => {
-  const X = 430, Y = 1190, R = 176, tilt = 0.36, turn = -21 * D, spin = (x: number, y: number): [number, number] => [X + x * cos(turn) - y * sin(turn), Y + x * sin(turn) + y * cos(turn)]
-  // How bright the rings are, from the inside out. The dark gap is the one Cassini found
-  const bright = (r: number) => r < 1.24 ? 0 : r < 1.53 ? 0.16 + 0.2 * smooth(1.24, 1.53, r) : r < 1.95 ? 0.72 + 0.28 * noise(r * 60, 3) : r < 2.03 ? 0.03 : r < 2.21 ? 0.58 + 0.14 * noise(r * 50, 9) : r < 2.225 ? 0.1 : r < 2.27 ? 0.52 : 0
-  const half = (front: boolean) => { for (let r = 1.24; r < 2.27; r += 0.0285) { const b = bright(r); if (b < 0.02) continue; const p: number[] = [], w: number[] = []; for (let i = 0; i <= 220; i++) { const a = (front ? 0 : PI) + i / 220 * PI, x = cos(a) * r, y = sin(a) * r * tilt, [px, py] = spin(x * R, y * R), dark = !front && x > 0.05 && x * 0.9 - 0.3 < 0.96 && hypot(x * 0.82 - 0.16, y * 0.2) < 0.93 ? 0.08 : 1; p.push(px, py); w.push(0.0285 * R * tilt / hypot(tilt * cos(a), sin(a)) * (0.14 + 0.62 * ink(b * dark))) } cutLine(g, p, w) } }
-  stars(g, 120, (x, y) => { const dx = x - X, dy = y - Y, u = dx * cos(turn) + dy * sin(turn), v = -dx * sin(turn) + dy * cos(turn); return hypot(u / (R * 2.4), v / (R * 1.15)) > 1 })
-  half(false); const globe: number[] = []; for (let i = 0; i < 120; i++) globe.push(...spin(cos(i / 120 * TAU) * R, sin(i / 120 * TAU) * R * 0.92)); clear(g, globe)
-  for (let k = 0; k < 74; k++) { const lat = -88 + k * 2.4, p: number[] = [], w: number[] = [], band = 0.66 + 0.24 * sin(lat * 0.23 + 1) + 0.14 * sin(lat * 0.61); for (let i = 0; i <= 120; i++) { const lon = (-90 + i * 1.5) * D, x = cos(lat * D) * sin(lon), y0 = -sin(lat * D) * 0.93, z0 = cos(lat * D) * cos(lon), y = y0 * cos(0.37) + z0 * sin(0.37), z = z0 * cos(0.37) - y0 * sin(0.37); if (z < 0) { p.push(...spin(x * R, y * R * 0.98)); w.push(0); continue } const light = smooth(-0.25, 0.85, -0.5 * x - 0.24 * y + 0.8 * z), shade = abs(y - 0.02 - 0.5 * Math.sqrt(max(0, 1 - x * x)) + 0.16) < 0.055 ? 0.25 : 1; p.push(...spin(x * R, y * R * 0.98)); w.push(5.2 * (0.08 + 0.84 * ink(clamp(band * light * shade)))) } cutLine(g, p, w) }
-  line(g, globe, 1.1, 0.8, true)
-  // The near side of the rings crosses in front
-  const band: number[] = []; for (const r of [1.24, 2.27]) for (let i = 0; i <= 80; i++) { const a = r < 2 ? i / 80 * PI : PI - i / 80 * PI; band.push(...spin(cos(a) * r * R, sin(a) * r * tilt * R)) } clear(g, band); half(true)
-}
 /**
  * A black hole with a glowing disk around it, seen from just above. Light from the far side of the disk is bent up and over the hole, and light from underneath is bent round into a thin second ring.
  * Each path of light is followed through curved space (u'' = 3u² - u, with the hole's mass as 1), so the shape is the one an eye would see. The side turning toward us is brighter.
@@ -256,7 +244,7 @@ const meadow: Plate = (g) => {
 }
 /** The same drawing, smaller, so that one big shape never crowds the page. */
 const quiet = (draw: Plate, size: number, x = 400, y = 1230): Plate => (g, ink) => { g.save(); g.translate(x * (1 - size), y * (1 - size)); g.scale(size, size); draw(g, ink); g.restore() }
-export const PLATES = { hole, eclipse: quiet(eclipse, 0.8, 390, 1180), dawn, saturn, galaxy, pulsar, aurora, lake, mist, meadow, still, tree, sea, dunes, rain, silk, veils, drift, sphere, circle, raked }
+export const PLATES = { hole, eclipse: quiet(eclipse, 0.8, 390, 1180), dawn, galaxy, pulsar, aurora, lake, mist, meadow, still, tree, sea, dunes, rain, silk, veils, drift, sphere, circle, raked }
 export type PlateName = keyof typeof PLATES
 /** Draws one onto a canvas of any size. `crop` is the part of the sheet to show, as left, top, and width. */
 export function print(c: HTMLCanvasElement, name: PlateName, light: boolean, crop: [number, number, number] = [0, 0, WIDE]) {
