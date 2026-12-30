@@ -8,6 +8,8 @@ declare const __GOOGLE_CLIENT__: { id: string; secret: string } | null
 const BUILT_IN = typeof __GOOGLE_CLIENT__ === 'undefined' ? null : __GOOGLE_CLIENT__
 const AUTH = 'https://www.googleapis.com/auth/', TOKEN = 'https://oauth2.googleapis.com/token', OWN = 'google-client', CLIENT = /^[\w-]+\.apps\.googleusercontent\.com$/
 type Client = { id: string; secret: string }
+/** Google sends these back when somebody else has to say yes first. Most of the time it only shows its own page, which the screen explains. */
+const MEANS = { admin_policy_enforced: 'Your company has to allow this app first. Ask whoever looks after your Google accounts, then try again.', org_internal: 'That was not your work account. Try again, and choose the account from your company.' }
 type Kept = { client: string; secret: string; refresh: string }
 
 /** Reads the file Google gives out when an app is registered. */
@@ -45,7 +47,7 @@ export class Google {
       if (!got.length) throw new Error('Nothing was ticked on Google\'s page, so nothing was connected. Try again, and tick the boxes there.')
       if (!t.refresh_token) throw new Error('Google did not give lasting access. Try again.')
       return { kept: JSON.stringify({ client: client.id, secret: client.secret, refresh: t.refresh_token } satisfies Kept), got }
-    })
+    }, undefined, MEANS)
   }
   forget(name: string) { this.live.delete(name) }
   async access(name: string): Promise<string> {
@@ -61,7 +63,11 @@ export class Google {
   async release(kept: string) { await this.web('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: (JSON.parse(kept) as Kept).refresh }), redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => {}) }
   private async ask(form: Record<string, string>) {
     const r = await this.web(TOKEN, { method: 'POST', body: new URLSearchParams(form), redirect: 'error', signal: AbortSignal.timeout(30_000) }).catch(() => { throw new Error('Google could not be reached') })
-    if (!r.ok) throw new Error('Google sign-in has run out or was turned down. Connect Google again.')
+    if (r.status === 429 || r.status >= 500) throw new Error('Google is busy just now. Try again in a minute.') // Nothing is wrong with the sign-in, so it stays
+    if (!r.ok) {
+      const { error } = (await r.json().catch(() => ({}))) as { error?: string }
+      throw new Error(error === 'invalid_client' || error === 'deleted_client' ? 'Google no longer knows this app, so your sign-in has run out. Ask whoever set Google up for the new file.' : 'Your Google sign-in has run out. Sign in with Google again. Nothing you made with it is lost.')
+    }
     return await r.json() as { access_token: string; refresh_token?: string; expires_in: number; scope?: string }
   }
 }

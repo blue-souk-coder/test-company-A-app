@@ -21,7 +21,10 @@ export type CareView = {
   /** The app stopped, and the person has not been told yet. `ask` is whether they were ever asked about crash reports. */
   crash: { last: boolean; ask: boolean } | null
   crashes: 'unasked' | 'yes' | 'no'; asks: boolean; asked: PartAsked[]; kept: number; /** Opened with less, after stopping twice in a row right at the start. */ careful: boolean
+  /** Somebody used the reset command, so the question is on screen. */ reset: boolean
 }
+/** Where people read these. Empty until there is an address, and the screen says so. */
+export const PAPERS: { privacy: string; agreement: string } = { privacy: '', agreement: '' }
 export type KeptReport = { id: string; title: string; at: string; text: string; story: boolean }
 /** A version as people say it: 1.0.0-beta.1 is Version 1.00 Beta. */
 export function versionName(v: string): string {

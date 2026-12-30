@@ -1,5 +1,5 @@
 import { app, clipboard, dialog, session, shell, type BrowserWindow } from 'electron'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Care } from './backend'
 import { lastTime, Reports } from './reports'
@@ -18,7 +18,7 @@ export function gently(dir: string) { if (lastTime(dir).early >= 2) app.disableH
 const pretend = (dir: string): Engine => { const at = join(dir, 'update.json'); return { look: async () => (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : null), fetch: async () => {}, restart: () => writeFileSync(join(dir, 'restarted'), '') } }
 
 /** The parts of the app that look after it: updates, feedback and crash reports. */
-export async function caring(o: { dir: string; testing: boolean; window: () => BrowserWindow | null; changed: () => void; working: () => string | null }): Promise<Care & { watch: (w: BrowserWindow) => void }> {
+export async function caring(o: { reset: boolean; dir: string; testing: boolean; window: () => BrowserWindow | null; changed: () => void; working: () => string | null }): Promise<Care & { watch: (w: BrowserWindow) => void }> {
   if (!app.isPackaged && !o.testing) rmSync(join(o.dir, 'running.json'), { force: true }) // While it is being built it is stopped all day long
   const file = new JsonFile(join(o.dir, 'updates.json'), { auto: true })
   const root = join(import.meta.dirname, '../..'), reports = new Reports({
@@ -37,6 +37,12 @@ export async function caring(o: { dir: string; testing: boolean; window: () => B
   const falls: number[] = []
   return {
     version: app.getVersion(), reports, updates, auto: { get: () => file.value.auto, set: (on) => { file.value.auto = on; file.save(); if (on) void updates.tick() } },
+    again: {
+      asked: o.reset,
+      save: (d) => { const name = `Knowledge Base backup ${new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '-')}.zip`; writeFileSync(join(o.testing ? o.dir : app.getPath('downloads'), name), d, { mode: 0o600 }); return name },
+      trash: async (folder) => { if (o.testing) renameSync(folder, `${folder} in the trash`); else await shell.trashItem(folder) },
+      restart: () => { if (!o.testing) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--reset') }); app.quit() }
+    },
     picture: async () => { const shot = await o.window()!.webContents.capturePage(), { width } = shot.getSize(); return (width > 1500 ? shot.resize({ width: 1500, quality: 'best' }) : shot).toDataURL() },
     watch: (w) => {
       w.on('session-end', () => reports.end()) // Windows is shutting down

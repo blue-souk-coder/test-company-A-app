@@ -7,11 +7,12 @@ A copy without a signature never updates itself. It has nothing to compare a new
 ## Publishing a version
 
 1. Raise `version` in `package.json`. A test version ends in `-beta.1`, `-beta.2` and so on. People on a beta get newer betas, and then the finished version. People on a finished version never get a beta.
-2. Write three short lines in `build/release-notes.md`. People read them before they restart.
-3. Build with `electron-builder.release.yml` on a computer that can sign. It puts a **draft** on this repository's Releases page. Nobody receives a draft.
-4. Read it over, then publish it. For a beta, tick **Set as a pre-release**.
+2. Write a few short lines in `build/release-notes.md`. People read them before they restart.
+3. When that is on `main` and its checks are green, put a tag on it, `v` and the same version, such as `v1.0.0-beta.1`. Only a tag starts a release.
+4. GitHub runs every check again, then waits for the person named in the `release` environment to say yes. It builds and signs both systems, checks its own signatures, and leaves a **draft** on the Releases page. Nobody receives a draft.
+5. Download it, open it, read the notes, then publish it. A beta is already marked as a pre-release.
 
-The Mac needs the `.zip`, the `.dmg` and `latest-mac.yml` or `beta-mac.yml`. Windows needs the `.exe` and its `.yml`. Signing needs an Apple Developer ID and a Windows signing account, which are not set up yet.
+Without the signing accounts the same tag makes test copies named `unsigned-test`, kept for a week with that run, and no release. [How to set up signing](signing.md).
 
 ## Going back a version
 

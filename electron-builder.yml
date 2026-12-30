@@ -1,6 +1,6 @@
 appId: com.papercamel.knowledgebase
 productName: Knowledge Base
-artifactName: Knowledge-Base-${version}-${arch}.${ext}
+artifactName: Knowledge-Base-${version}-unsigned-test-${arch}.${ext} # Only a signed release drops these words. See electron-builder.release.yml
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
 extraResources:
@@ -10,7 +10,7 @@ extraResources:
   - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }
 electronLanguages: [en]
 mac:
-  extraResources: [{ from: 'native/bin/${arch}/listen', to: listen }]
+  extraResources: [{ from: 'native/bin/${arch}/listen', to: listen }, { from: resources/uninstall.sh, to: uninstall.sh }]
   category: public.app-category.productivity
   icon: build/icon.icns
   target: [dmg]
@@ -23,6 +23,7 @@ mac:
 dmg: { title: Knowledge Base }
 win: # Not signed yet, so Windows asks before it opens the installer
   icon: build/icon.png
+  extraResources: [{ from: resources/uninstall.ps1, to: uninstall.ps1 }]
   target: [{ target: nsis, arch: [x64] }]
 nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false, shortcutName: Knowledge Base } # For this person only, so nobody needs an administrator of the computer
 electronFuses:

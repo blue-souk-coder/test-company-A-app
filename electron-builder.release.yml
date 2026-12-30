@@ -1,5 +1,7 @@
-# A release: signed, and put on GitHub as a draft that a person publishes. The signing itself comes from the accounts named in docs/updates.md.
+# A release: signed, or not made at all. Only .github/workflows/release.yml uses it, with the accounts named in docs/signing.md.
 extends: 'file:./electron-builder.yml'
+artifactName: Knowledge-Base-${version}-${arch}.${ext}
+forceCodeSigning: true
 publish: { provider: github, owner: blue-souk-coder, repo: test-company-A-app, releaseType: draft }
-mac: { target: [dmg, zip] } # The Mac updates itself from the .zip
+mac: { target: [dmg, zip], hardenedRuntime: true, notarize: true, entitlements: build/entitlements.mac.plist, entitlementsInherit: build/entitlements.mac.plist } # The Mac updates itself from the .zip
 releaseInfo: { releaseNotesFile: build/release-notes.md }

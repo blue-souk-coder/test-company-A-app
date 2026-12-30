@@ -1,3 +1,4 @@
-- Tell us what broke or what would help, from the small bubble in the corner
-- The app keeps itself up to date, and asks before it restarts
-- After a crash, your words are still there
+- The first Beta, for organizations: set up once, and everyone joins with an ID
+- Works on Windows as well as on a Mac
+- Team chat, private messages, and connections an administrator can share
+- Start again on one computer, with a copy to keep, in Settings, This app

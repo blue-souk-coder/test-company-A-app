@@ -22,3 +22,8 @@ make 1.0.0-beta.1 'Knowledge Base Proof' one; make 1.0.0-beta.3 'Somebody Else' 
 mkdir -p "$W/home"; ditto "$(ls -d dist/one/mac*/*.app)" "$W/home/Knowledge Base.app"; P="$W/home/Knowledge Base.app/Contents/MacOS/Knowledge Base"
 node scripts/updates.mjs "$P" dist/other refuse
 node scripts/updates.mjs "$P" dist/two replace 1.0.0-beta.2
+node scripts/again.mjs "$P"
+# The way out, from inside the finished app
+H="$W/leaving"; mkdir -p "$H/Applications" "$H/Library/Application Support/Knowledge Base/chats" "$H/kb/fernhill"; echo keep > "$H/kb/fernhill/README.md"; ditto "$W/home/Knowledge Base.app" "$H/Applications/Knowledge Base.app"
+printf 'yes\nremove\n' | HOME="$H" sh "$H/Applications/Knowledge Base.app/Contents/Resources/uninstall.sh"
+[ ! -e "$H/Applications/Knowledge Base.app" ] && [ ! -e "$H/Library/Application Support/Knowledge Base" ] && [ "$(cat "$H/kb/fernhill/README.md")" = keep ] && [ -d "$H/.Trash/Knowledge Base.app" ] && echo 'yes  It leaves cleanly, and everything is in the Trash'

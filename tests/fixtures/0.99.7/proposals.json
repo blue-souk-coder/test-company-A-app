@@ -1,0 +1,25 @@
+[
+ {
+  "id": "9a6944db",
+  "branch": "kb/cl/add-a-returns-page-9a6944db",
+  "dir": "@DATA@/drafts/9a6944db",
+  "base": "cd18c4b3878f6fb7ee307a810de8935f714ece91",
+  "title": "Add a returns page",
+  "summary": "How returns work. Source: Casey Lane.",
+  "chatId": "4ac5d0b80047",
+  "files": [
+   {
+    "path": "operations/returns.md",
+    "title": "Returns",
+    "isNew": true,
+    "body": "\n# Returns\n\nCustomers have 30 days.\n"
+   }
+  ],
+  "diff": "diff --git a/operations/returns.md b/operations/returns.md\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..59d3950bf3f9d807b512ff3d70a48bb51e29230d\n--- /dev/null\n+++ b/operations/returns.md\n@@ -0,0 +1,13 @@\n+---\n+id: tca-returns\n+title: \"Returns\"\n+owner: Avery Stone\n+status: active\n+last_updated: 2026-12-21\n+tags: [test]\n+primary_domain: operations\n+---\n+\n+# Returns\n+\n+Customers have 30 days.\n",
+  "hash": "e643905e825e7e33e2419eab83dca0d93600f7fa09fae55c62330ac849f2a271",
+  "rules": false,
+  "problems": [],
+  "status": "ready",
+  "createdAt": "2026-12-30T21:22:47.916Z"
+ }
+]

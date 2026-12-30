@@ -15,7 +15,7 @@ const before = version(), p = spawn(program, [`--user-data-dir=${mkdtempSync(joi
 const stop = setTimeout(() => { console.error('It took too long', said.slice(-900)); p.kill(); process.exit(1) }, 400_000)
 try {
   console.log(`     It starts as ${before}`); let b; for (let i = 0; i < 90 && !b; i++) { await wait(500); b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null) }
-  const page = b.contexts()[0].pages()[0]; await page.waitForLoadState(); const call = async (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), update = async () => (await call('state')).value.care.update
+  let page; for (let i = 0; i < 120 && !(page = b.contexts()[0].pages()[0]); i++) await wait(500) /* The app answers a moment before its window is there */; await page.waitForLoadState(); const call = async (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), update = async () => (await call('state')).value.care.update
   must((await update()).on, 'This copy knows it is signed, so it can look for updates'); let u; for (let i = 0; i < 240; i++) { if (i === 3) console.log('    ', JSON.stringify(await call('updateLook'))); await wait(1000); u = await update(); if (u.state === 'ready' || u.wrong) break }
   console.log('    ', JSON.stringify(u))
   if (want === 'refuse') { let r = null; if (u.state === 'ready') { r = await call('updateRestart').catch((e) => ({ error: e.message })); await wait(20_000); console.log('     Afterwards:', JSON.stringify(await update().catch((e) => e.message))) } must(u.state !== 'ready' || !!r, 'It did not install by itself'); must(!!u.wrong || version() === before, 'The wrong signature was turned away'); must(version() === before, `It is still ${before}`) }

@@ -1,3 +1,4 @@
+import type { ResetView } from './reset'
 import type { CareView, KeptReport, PartAsked, Rating, Told } from './care'
 import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
@@ -353,6 +354,11 @@ export type Api = {
   crashed(p: { name: string; message: string; stack: string }): Promise<void>
   kept(): Promise<KeptReport[]>
   keptDrop(p: { id: string }): Promise<void>
+  /** Starting again on this computer: what would go, a copy to keep, and the yes itself. */
+  resetLook(): Promise<ResetView>
+  resetSave(p: { words: { where: string; text: string }[] }): Promise<{ name: string }>
+  resetNow(p: { word: string; copy: boolean }): Promise<void>
+  resetAsk(p: { on: boolean }): Promise<void>
 }
 export type Method = keyof Api
 /** What a paired phone may ask for. Setup, the key, settings and pairing stay on the Mac. */

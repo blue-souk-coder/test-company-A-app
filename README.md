@@ -4,17 +4,67 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
+**Version 1.00 Beta** (`1.0.0-beta.1`). [Known problems](docs/known-problems.md).
+
+| For | Read |
+| --- | --- |
+| Whoever sets up an organization | [The administrator's guide](docs/guides/administrator.md) |
+| Everyone who joins one | [Join your team in five minutes](docs/guides/join.md) |
+| Anyone who is stuck | [Fixing common problems](docs/guides/problems.md) |
+| Comparing with the privacy policy | [What leaves the computer](docs/privacy.md) |
+| Whoever publishes versions | [Signing](docs/signing.md), [Updates](docs/updates.md), [What Google's review asks for](docs/google-review.md) |
+
 ## Install
 
-1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`.
+**These two commands work once the first signed version is published.** Until then they say so and stop. They download the newest version, check who signed it, and refuse anything else. They ask for no administrator password.
+
+On a Mac, in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/blue-souk-coder/test-company-A-app/main/scripts/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/blue-souk-coder/test-company-A-app/main/scripts/install.ps1 | iex
+```
+
+### Start again, on this computer only
+
+The same as **Start again** in Settings, This app. It shows exactly what will go, offers a copy of the chats and settings, and waits until you type RESET. It never touches GitHub, the Knowledge Base, the team chat, or a file outside the app's own folders. The local copy of the Knowledge Base stays unless you choose otherwise, and always stays when it holds work that was not sent.
+
+```bash
+open -n -a "Knowledge Base" --args --reset
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\knowledge-base-app\Knowledge Base.exe" --reset
+```
+
+### Remove it
+
+Close the app first. The app goes to the Trash or is uninstalled, and you are asked separately about what it kept.
+
+```bash
+sh "/Applications/Knowledge Base.app/Contents/Resources/uninstall.sh"
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\knowledge-base-app\resources\uninstall.ps1"
+```
+
+### A test copy
+
+1. Build the installer with `npm install` and `npm run dist`, or use one you were given. It lands in `dist/`, and its name says `unsigned-test`.
 2. Open the `.dmg` and drag the app into Applications.
-3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
+3. The first time, macOS stops a copy that is not signed: open System Settings, Privacy & Security, and choose **Open Anyway**.
 4. Nothing else needs installing. Git, GitHub's helper and the checks are inside the app, and it leaves any tools and sign-ins already on the computer alone.
 5. Say how you will use it: working for yourself (five steps), owning a business (seven), being the administrator for an organization (the full setup, done once, see below), or being a member of one (the short way in, with the **Organization ID** your administrator gave you). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ### On Windows
 
-Windows 10 and later, 64-bit. `npm run dist:win` builds the installer, `Knowledge-Base-<version>-x64.exe`, on a Mac or on Windows. It installs for one person and asks for no password. It is not signed yet, so Windows shows a warning first: choose **More info**, then **Run anyway**.
+Windows 10 and later, 64-bit. `npm run dist:win` builds a test copy, `Knowledge-Base-<version>-unsigned-test-x64.exe`, on a Mac or on Windows. It installs for one person and asks for no password. A test copy is not signed, so Windows shows a warning first: choose **More info**, then **Run anyway**.
 
 - An administrator can do the whole setup there. [Try it on a Windows computer](docs/windows-check.md) is a one-page check for a person. Until somebody has done it, treat Windows as untried: machines press the buttons in GitHub Actions, and cannot say how it feels.
 - Keys are kept in Windows' own protected storage, for that person's account. If it is not available, nothing is saved.
@@ -73,6 +123,8 @@ Google wants to know an app before people can sign in with it. One person does t
 2. Under Branding, name the app. Under Audience, choose **Internal** if everyone uses the same company's Google accounts. Otherwise choose External. It starts in testing: only the test users you list can sign in, and Google asks them to connect again every seven days. To publish it, Google wants the address of a home page and a privacy policy. Until Google has verified the app, people see a warning first, and at most 100 people can sign in.
 3. Under Clients, make a client of the type **Desktop app**, tick that it is for an AI-powered agent, and download its file. Google shows the file only once.
 4. Save it as `google-client.json` in this folder and build the app. Git ignores that file. A copy built without it asks for the file the first time someone adds Google.
+
+Google's own warnings, and what to do about each, are in the app beside the sign-in. For people outside one organization, see [what Google's review asks for](docs/google-review.md).
 
 ## Charts and files
 
@@ -184,7 +236,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 
 - **Updates** download quietly and wait for **Restart to update**. Only a signed copy updates itself, so today's test copies do not. [How versions are published, and how to go back one](docs/updates.md).
 - **The bubble in the corner** takes what broke, an idea or an opinion, and shows exactly what is sent. It never goes to a public page.
-- **Crash reports** are off until a person says yes. They say where in the app's own code something failed, and nothing anyone wrote. [What leaves the computer, and where it goes](docs/feedback.md).
+- **Crash reports** are off until a person says yes. They say where in the app's own code something failed, and nothing anyone wrote. [How they work](docs/feedback.md).
 - **After a crash** the app opens with unsent words and drafts in place. After two in a row at the start, it opens without the graphics card.
 
 ## For developers
@@ -196,6 +248,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 | `npm run test:app` | Walks through a first open on Mac and iPhone sizes, using stand-ins for GitHub and Claude. Needs Google Chrome. GitHub runs it on Windows too, and keeps the pictures for a week |
 | `npm run dist` | Builds the installer for this kind of Mac. `dist:win` and `dist:intel` build the others |
 | `npm run opens -- <program> <folder>` | Opens a finished copy as a new person would, and says what works |
+| `node scripts/again.mjs <program>` | Starts a finished copy again with RESET, beside files that must survive |
 
 `src/main/approvals.ts` is the only file that commits, pushes or opens a pull request during normal use. `src/main/setup.ts` does so once, when someone starts a new company. `tests/gate.test.ts` fails if the chat code can reach either path.
 

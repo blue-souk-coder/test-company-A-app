@@ -1,0 +1,23 @@
+{
+ "list": [
+  {
+   "name": "Call Prep",
+   "purpose": "Gets ready for calls",
+   "symbol": "phone",
+   "stone": "tide",
+   "members": [
+    "everyone"
+   ],
+   "reads": [
+    "operations/"
+   ],
+   "always": [],
+   "never": [],
+   "recurring": [],
+   "save_prompts": "when-finished",
+   "notes": "",
+   "id": "my-call-prep",
+   "mine": true
+  }
+ ]
+}

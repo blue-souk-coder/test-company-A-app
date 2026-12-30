@@ -28,7 +28,7 @@ import { learn } from './kb/library'
 import { exclusive, latest, loadChief, loadWorkspaces, WorkspaceSchema } from './kb/repo'
 import { syncNow } from './kb/refresh'
 import { Phone, type Device } from './phone'
-import { WINDOWS } from '../shared/computer'
+import { PC, WINDOWS } from '../shared/computer'
 import { about as aboutFile, Books } from './books'
 import { readFileWords, type Brought } from './bring'
 import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
@@ -40,7 +40,9 @@ import { run } from './exec'
 import { isDue } from './schedule'
 import type { Secrets } from './secrets'
 import { Earlier, type Kept } from './earlier'
-import { Setup } from './setup'
+import { kbHome, Setup } from './setup'
+import { agree, backup, look as resetLook } from './reset'
+import { RESET_WORD } from '../shared/reset'
 import { SignIn } from './account'
 import { GitHub } from './github'
 import { fromId } from '../shared/orgid'
@@ -53,7 +55,7 @@ import type { Reports } from './reports'
 import type { Updates } from './updates'
 
 /** The app looking after itself. Left out in tests that are about something else. */
-export type Care = { version: string; reports: Reports; updates: Updates; auto: { get: () => boolean; set: (on: boolean) => void }; picture: () => Promise<string> }
+export type Care = { version: string; reports: Reports; updates: Updates; auto: { get: () => boolean; set: (on: boolean) => void }; picture: () => Promise<string>; again: { asked: boolean; /** Puts the copy where the person finds it, and says its name. */ save: (d: Uint8Array) => string; trash: (folder: string) => Promise<void>; restart: () => void } }
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
@@ -95,7 +97,8 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   openExternal: z.object({ url: z.string().max(2000) }),
   tell: z.object({ kind: z.enum(KINDS_TOLD), text: z.string().max(4000), rating: z.enum(RATINGS).optional(), screen: z.string().max(60), about: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional(), name: z.string().max(80).optional(), email: z.string().trim().max(120).regex(/^$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/, 'That email address does not look right').optional(), picture: z.string().max(8_000_000).startsWith('data:image/png;base64,').optional(), send: z.boolean(), id: z.string().regex(/^[0-9a-f]{32}$/).optional(), at: z.iso.datetime().optional() }),
   tellAsk: z.object({ on: z.boolean().optional(), seen: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional() }), crashAnswer: z.object({ yes: z.boolean() }), updateAuto: z.object({ on: z.boolean() }),
-  crashed: z.object({ name: z.string().max(80), message: z.string().max(4000), stack: z.string().max(20_000) }), keptDrop: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) })
+  crashed: z.object({ name: z.string().max(80), message: z.string().max(4000), stack: z.string().max(20_000) }), keptDrop: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) }),
+  resetSave: z.object({ words: z.array(z.object({ where: z.string().max(200), text: z.string().max(200_000) })).max(200) }), resetNow: z.object({ word: z.string().max(20), copy: z.boolean() }), resetAsk: z.object({ on: z.boolean() })
 }
 
 const WORKSPACE_ID = /^wrkspc_[A-Za-z0-9]+$/
@@ -230,7 +233,7 @@ export class Backend {
   }
   /** Names a crash report must not carry, whatever else happens. */
   private names() { const s = this.settings.value, { org } = this.orgs.view(); return [s.name, s.company, s.team, s.repo, s.folder, s.github.replace(/^\d+\+/, ''), ...this.mine.value.list.map((w) => w.name), ...(org ? [org.name, ...org.people.flatMap((p) => [p.name, p.login])] : [])].filter(Boolean) }
-  private care(): CareView | null { const c = this.o.care; return c ? { version: c.version, update: c.updates.view(), ...c.reports.view() } : null }
+  private care(): CareView | null { const c = this.o.care; return c ? { version: c.version, update: c.updates.view(), ...c.reports.view(), reset: c.again.asked } : null }
   stop() { this.team.stop(); this.timers.forEach(clearInterval); this.phone.off() }
 
   async refresh(): Promise<SyncState> {
@@ -287,6 +290,9 @@ export class Backend {
       if (back || Date.now() - this.resent > 5 * 60_000) { this.resent = Date.now(); await this.approvals.retry() }
     } finally { this.checking = false }
   }
+
+  /** The computer was asleep. Everything that keeps time is looked at now, not when its turn comes round. */
+  woke() { void this.check(); void this.team.look().catch(() => {}); void this.rhythm(new Date()).catch(() => {}); void this.approvals.follow().catch(() => {}) }
 
   /** Twice a day, a full sync in any case: pull, and send anything approved while offline. Each morning: the brief. Missed times are caught up once. */
   private pacing = false
@@ -692,7 +698,15 @@ export class Backend {
       openExternal: (x) => { if (!/^https:\/\//.test(x!.url)) throw new Error('Only secure web links can be opened'); this.o.openExternal(x!.url) },
       updateLook: () => care().updates.look(), updateRestart: () => care().updates.restart(), updateAuto: (x) => { care().auto.set(x!.on); this.emit({ type: 'state' }) },
       tell: (x) => care().reports.tell(x!), tellPicture: async () => ({ picture: await care().picture() }), tellAsk: (x) => care().reports.ask(x!), crashAnswer: (x) => care().reports.answer(x!.yes), crashTold: () => care().reports.told(), crashed: (x) => care().reports.fault(x!, 'window'),
-      kept: () => care().reports.list(), keptDrop: (x) => care().reports.drop(x!.id)
+      kept: () => care().reports.list(), keptDrop: (x) => care().reports.drop(x!.id),
+      resetLook: () => resetLook(this.o.dataDir, kbHome(), this.working()), resetAsk: (x) => { care().again.asked = x!.on; this.emit({ type: 'state' }) },
+      resetSave: async (x) => ({ name: care().again.save(await backup(this.o.dataDir, x!.words)) }),
+      resetNow: async (x) => {
+        const v = await resetLook(this.o.dataDir, kbHome(), this.working()); if (v.busy) throw new Error(v.busy)
+        if (x!.word !== RESET_WORD) throw new Error(`Type ${RESET_WORD} first`)
+        if (x!.copy) { if (!v.copy) throw new Error('There is no copy here to remove'); if (v.copy.why) throw new Error(`The Knowledge Base on this ${PC} has to stay. ${v.copy.why}`); await care().again.trash(v.copy.path) }
+        agree(this.o.dataDir, x!.word); care().again.restart()
+      }
     }
     if (!Object.hasOwn(api, method)) throw new Error('Unknown request')
     return (await api[method](p)) ?? null

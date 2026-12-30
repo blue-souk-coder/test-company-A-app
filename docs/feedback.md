@@ -2,7 +2,9 @@
 
 The small bubble in the corner opens **Something broke**, **I have an idea** and **What do you think of this?** In Settings, asking for another connection comes here too. Nothing goes to this repository's public Issues page.
 
-## What leaves the computer
+## What a report holds
+
+[Everything that leaves the computer](privacy.md) is a list of its own.
 
 Feedback holds the person's words, their rating if they gave one, the app's version, the system, the name of the screen, the time and a random number. A picture is off until somebody adds it. Words in it are dots and photos are hidden unless the person shows them, and covers are painted into the picture. A name and email go only when they are typed in. **See exactly what is sent** shows all of it first. Anything that looks like a key is taken out.
 

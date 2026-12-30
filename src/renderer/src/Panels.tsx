@@ -4,7 +4,7 @@ import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
 import { alone, others, signers } from '../../shared/path'
 import { TellIcon } from './Care'
-import { IconButton } from './Icon'
+import { Icon, IconButton } from './Icon'
 import { Settings } from './Settings'
 import { SpaceEditor } from './Space'
 import { lookFor, Seal } from './Seal'
@@ -55,10 +55,10 @@ export function Panels() {
 }
 
 function Past() {
-  const { s, open, fresh, show } = useStore()
-  return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button><div className="list">{s.chats.map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
+  const { s, open, fresh, show } = useStore(), [find, setFind] = useState(''), [more, setMore] = useState(60), q = find.trim().toLowerCase(), all = q ? s.chats.filter((c) => c.title.toLowerCase().includes(q)) : s.chats
+  return <Sheet title="Past chats"><button className="secondary full" onClick={fresh}>New chat</button>{s.chats.length > 12 && <label className="find"><Icon name="search" size={18} /><input type="search" maxLength={60} aria-label="Find a chat" placeholder="Find a chat" value={find} onChange={(e) => { setFind(e.target.value); setMore(60) }} /></label>}<div className="list">{all.slice(0, more).map((c) => { const w = s.workspaces.find((x) => x.id === c.workspace); return (
     <button key={c.id} className="row" onClick={() => open(c.id)}><Seal look={lookFor(s.settings.looks, w)} size={34} /><span className="grow"><strong>{c.title}</strong><small>{new Date(c.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, {w ? w.name : `with ${CHIEF.name}`}</small></span></button>) })}
-    {!s.chats.length && <p className="empty">Your chats will appear here. They stay on this {PC}.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
+    {all.length > more && <button className="secondary full" onClick={() => setMore(more + 200)}>Show older chats</button>}{!!q && !all.length && <p className="empty">No chat is called that.</p>}{!s.chats.length && <p className="empty">Your chats will appear here. They stay on this {PC}.</p>}</div>{!!s.earlier && <button className="source" onClick={() => show({ kind: 'settings', at: 'spaces' })}>Chats from an earlier setup</button>}</Sheet>
 }
 /** One setup from the archive. Everything in it can be opened, and brought back piece by piece or whole. */
 function Earlier({ id }: { id: string }) {

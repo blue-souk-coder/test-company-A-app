@@ -1,10 +1,18 @@
 name: checks
-on: { pull_request: {}, push: { branches: [main, 'build/**'] } }
+on: { workflow_call: {}, pull_request: {}, push: { branches: [main, 'build/**'] } }
 permissions: { contents: read }
 # Where feedback and crash reports go. Empty until somebody adds them, and the build works either way
 env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 jobs:
+  # The release itself runs only for a version tag, so its workflow is read here first
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color
+
   build-and-test:
     # On each kind of computer the app is for, and on Linux, which is the quickest to answer
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest, windows-latest] } }
@@ -72,7 +80,8 @@ jobs:
           if (-not (Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter 'Knowledge Base.lnk')) { throw 'It is not in the Start menu' }
           & (Join-Path $app.DirectoryName 'resources/tools/git/cmd/git.exe') --version
           & (Join-Path $app.DirectoryName 'resources/tools/gh/gh.exe') --version
-          node scripts/opens.mjs $app.FullName shots
+          node scripts/opens.mjs $app.FullName shots; if ($LASTEXITCODE) { throw 'It did not open properly' }
+          node scripts/again.mjs $app.FullName; if ($LASTEXITCODE) { throw 'It did not start again properly' }
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: "dist/*.exe\nshots", retention-days: 14 }
@@ -89,6 +98,7 @@ jobs:
       - run: npm run dist:intel
       - run: sh scripts/one-kind.sh 'dist/mac/Knowledge Base.app' x86_64
       - run: node scripts/opens.mjs "$PWD/dist/mac/Knowledge Base.app/Contents/MacOS/Knowledge Base" shots still
+      - run: node scripts/again.mjs "$PWD/dist/mac/Knowledge Base.app/Contents/MacOS/Knowledge Base"
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: intel-mac, path: shots, retention-days: 7, if-no-files-found: ignore }
@@ -124,6 +134,7 @@ jobs:
           $app = (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Knowledge Base.exe' | Select-Object -First 1).FullName
           Get-ChildItem dist/two; node scripts/updates.mjs $app dist/other refuse; if ($LASTEXITCODE) { throw 'The wrong one was not turned away' }
           node scripts/updates.mjs $app dist/two replace 1.0.0-beta.2; if ($LASTEXITCODE) { throw 'It did not update' }
+      - { shell: pwsh, run: ./scripts/commands.ps1 }
 
   updates-mac:
     runs-on: macos-latest

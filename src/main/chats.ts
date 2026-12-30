@@ -3,7 +3,7 @@ import { identity, KNOWN } from './identity'
 import { zone } from './today'
 import Anthropic from '@anthropic-ai/sdk'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, Drafting, SavePrompts, Settings, SyncState, Workspace, Plan } from '../shared/types'
 import { GUIDE, guideRequest, PLAN, plainPlan, toPlan, type Asked } from './advise'
@@ -95,7 +95,8 @@ export class Chats {
     }
     return c
   }
-  private write(c: Saved) { writeFileSync(this.file(c.id), JSON.stringify(c), { mode: 0o600 }) }
+  /** Written beside it, then put in place, so a computer that stops halfway never leaves half a chat. */
+  private write(c: Saved) { const f = this.file(c.id); writeFileSync(`${f}.tmp`, JSON.stringify(c), { mode: 0o600 }); renameSync(`${f}.tmp`, f) }
   private save(c: Saved) { c.updatedAt = new Date().toISOString(); this.write(c) }
   /** When no draft came of it, the piece goes back to asking, and says why. */
   private undrafted(c: Saved, why: string) {
@@ -126,7 +127,7 @@ export class Chats {
   list(without = new Set<string>()): ChatSummary[] {
     return this.ids().filter((id) => !without.has(id)).flatMap((f) => {
       try { const { id, workspace, title, updatedAt, homes = [], items, aside } = this.load(f); return aside ? [] : [{ id, workspace, title, updatedAt, homes, work: items.flatMap((i) => (i.type === 'deliverable' ? [{ id: i.deliverable.id, title: i.deliverable.title, state: i.deliverable.state, draft: i.deliverable.draft, workspace: i.deliverable.workspace === undefined ? workspace : i.deliverable.workspace }] : [])) }] } catch { return [] }
-    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 200)
+    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
   private start(workspace: string | null, text: string): Saved {

@@ -16,7 +16,7 @@ const picture = (page, n) => page.screenshot({ path: join(pictures, `opened-${n}
 const must = (ok, what) => { console.log(`${ok ? 'yes' : 'NO '}  ${what}`); if (!ok) process.exitCode = 1 }
 try {
   let b; for (let i = 0; i < 60 && !b; i++) { await new Promise((r) => setTimeout(r, 500)); b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null) }
-  must(!!b, 'It opens'); const page = b.contexts()[0].pages()[0]; if (still) await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForLoadState(); const call = (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), first = page.getByText('How will you use it?')
+  must(!!b, 'It opens'); let page; for (let i = 0; i < 60 && !(page = b.contexts()[0].pages()[0]); i++) await new Promise((r) => setTimeout(r, 500)); if (still) await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForLoadState(); const call = (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), first = page.getByText('How will you use it?')
   await page.waitForTimeout(2500); await picture(page, 1)
   for (let i = 0; i < 60 && !await first.isVisible().catch(() => false); i++) { const go = page.getByRole('button', { name: /start|begin|continue|skip|open|meet/i }).first(); if (await go.isVisible().catch(() => false)) await go.click().catch(() => {}); await page.waitForTimeout(700) }
   must(await first.isVisible(), 'The first question shows'); await picture(page, 2)

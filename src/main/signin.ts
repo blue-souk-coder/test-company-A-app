@@ -6,7 +6,7 @@ const DONE = '<!doctype html><meta charset="utf-8"><title>Knowledge Base</title>
 const NOT = DONE.replace('You are connected.', 'Nothing was connected.')
 
 /** Opens a service's own sign-in page in the person's browser and waits for the answer to come back to this Mac. The password is typed there and never seen here. */
-export async function byBrowser<T>(name: string, open: (url: string) => void, job: (o: { back: string; state: string; visit: (page: string | URL) => Promise<string> }) => Promise<T>, patience = 5 * 60_000): Promise<T> {
+export async function byBrowser<T>(name: string, open: (url: string) => void, job: (o: { back: string; state: string; visit: (page: string | URL) => Promise<string> }) => Promise<T>, patience = 5 * 60_000, /** What an answer means, for the ones worth explaining. */ means: Record<string, string> = {}): Promise<T> {
   const state = randomBytes(24).toString('base64url'), server = createServer()
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen(0, '127.0.0.1', ok) })
   const back = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`; let timer: NodeJS.Timeout | undefined
@@ -16,7 +16,7 @@ export async function byBrowser<T>(name: string, open: (url: string) => void, jo
     server.on('request', (req, res) => {
       const q = new URL(req.url ?? '/', back).searchParams
       if (q.get('state') !== state) return void res.writeHead(404).end()
-      const code = q.get('code'); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(code ? DONE : NOT, () => (code ? ok(code) : no(new Error(`Signing in to ${name} was cancelled. Nothing was connected.`))))
+      const code = q.get('code'); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(code ? DONE : NOT, () => (code ? ok(code) : no(new Error((Object.hasOwn(means, q.get('error') ?? '') && means[q.get('error')!]) || `Signing in to ${name} was cancelled. Nothing was connected.`))))
     })
     open(String(page))
   })

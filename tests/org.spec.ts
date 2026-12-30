@@ -59,8 +59,10 @@ test('four people join by the ID, and nobody else gets in', async () => {
     const id = await ready(world)
     // Four people, each at a clean computer, all at once. What they are asked for is only what nobody else could answer.
     const took: Record<string, number> = {}
+    // GitHub's small Windows computers draw without a graphics card, and four openings at once stand still there. So there they open one after another, and join together
+    let line: Promise<unknown> = Promise.resolve(); const inTurn = <T,>(job: () => Promise<T>) => { if (process.platform !== 'win32') return job(); const mine = line.then(job); line = mine.catch(() => {}); return mine }
     await Promise.all(([['theo-lind', 'Theo Lind', 'Operations manager'], ['priya-raman', 'Priya Raman', 'Marketing lead'], ['jonah-vale', 'Jonah Vale', 'Sales'], ['mara-quinn', 'Mara Quinn', 'Bookkeeper']] as const).map(async ([login, name], i) => {
-      const began = Date.now(), c = await computer(world, login, i + 1), q = c.page
+      let began = 0; const c = await inTurn(() => { began = Date.now(); return computer(world, login, i + 1) }), q = c.page
       try {
         await member(c); await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await head(q, 'Nadia Osei invited you'); await expect(q.getByText(`You are signed in to GitHub as ${login}.`)).toBeVisible(); if (!i) await c.shot('invited'); await c.press('Accept both')
         await head(q, 'Already done for you'); await expect(q.locator('.logo-top img')).toBeVisible(); await expect(q.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 }); await expect(q.getByText('Nadia Osei set up Fernhill Supply.')).toBeVisible(); await expect(q.getByText('You are in it.')).toBeVisible(); if (!i) await c.shot('done-for-you', 1400); await c.press('Continue')

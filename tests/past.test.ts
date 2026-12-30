@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Backend } from '../src/main/backend'
-import { readClient } from '../src/main/google'
+import { Google, readClient } from '../src/main/google'
 import { events, letter } from '../src/main/google-words'
 import { doing, holds, tidy } from '../src/main/past'
 import type { AppState, Connection, PastView } from '../src/shared/types'
@@ -51,6 +51,13 @@ describe('Google, in one sign-in', () => {
     person = () => ({ error: 'access_denied' }); await expect(call('connectionGoogle', { kinds: ['gmail'], workspaces: null })).rejects.toThrow(/cancelled/)
     expect((await state()).connections).toEqual([]); expect([...store.keys()].sort()).toEqual(['claude-key', 'google-client'])
     expect(() => readClient('{"web":{}}')).toThrow(/website/); expect(() => readClient('hello')).toThrow(/not the file/)
+  })
+  it('says what stopped it, and keeps the sign-in when Google is only busy', async () => {
+    await start(() => [], google([])); await call('googleClient', { file: CLIENT }); person = () => ({ error: 'admin_policy_enforced' }); await expect(call('connectionGoogle', { kinds: ['gmail'], workspaces: null })).rejects.toThrow(/Your company has to allow this app first/)
+    person = () => ({ error: '__proto__' }); await expect(call('connectionGoogle', { kinds: ['gmail'], workspaces: null })).rejects.toThrow(/cancelled/)
+    const kept = JSON.stringify({ client: '1-stand.apps.googleusercontent.com', secret: 'hush', refresh: 'hush-too' }), says = (status: number, error: string) => new Google({ get: () => kept, set: () => {}, remove: () => {} }, () => {}, (async () => new Response(JSON.stringify({ error, error_description: 'hush' }), { status })) as typeof fetch).access('x').then(() => '', (e: Error) => e.message)
+    expect(await says(400, 'invalid_grant')).toMatch(/has run out\. Sign in with Google again/); expect(await says(401, 'deleted_client')).toMatch(/no longer knows this app, so your sign-in has run out/); for (const n of [429, 500, 503]) expect(await says(n, 'x')).toBe('Google is busy just now. Try again in a minute.')
+    expect(await says(400, 'invalid_grant')).not.toContain('hush')
   })
   it('opens meeting notes and nothing else in Drive', async () => {
     const NOTE = 'note-document-id-000001', OTHER = 'payroll-document-id-0001'

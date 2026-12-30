@@ -1,0 +1,115 @@
+name: release
+# Builds what people install, and only from a version tag such as v1.0.0-beta.1. A pull request, or a copy of this repository, can never start it.
+# With the signing accounts in the "release" environment, it signs, checks its own signatures and leaves a draft for a person to publish.
+# Without them it makes test copies named "unsigned-test", keeps them for a week as files of this run, and makes no release at all.
+on: { push: { tags: ['v*'] } }
+permissions: { contents: read }
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  # The tag has to say the same as the app, so nobody is offered a version that calls itself something else
+  tag:
+    if: github.repository == 'blue-souk-coder/test-company-A-app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME" || { echo "The tag is $GITHUB_REF_NAME, and package.json says something else"; exit 1; }
+
+  mac:
+    needs: [checks, tag]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: release # Its secrets arrive only after the person named there says yes
+    outputs: { signed: '${{ steps.accounts.outputs.signed }}' }
+    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build && npm run listen && node scripts/tools.mjs mac arm64 && node scripts/tools.mjs mac x64 && node scripts/licenses.mjs
+      - id: accounts
+        env: { A: '${{ secrets.MAC_CERTIFICATE }}', B: '${{ secrets.MAC_CERTIFICATE_PASSWORD }}', C: '${{ secrets.APPLE_API_KEY }}', D: '${{ vars.APPLE_API_KEY_ID }}', E: '${{ vars.APPLE_API_ISSUER }}', F: '${{ vars.APPLE_TEAM_ID }}' }
+        run: sh scripts/accounts.sh Mac "$A" "$B" "$C" "$D" "$E" "$F"
+      - if: steps.accounts.outputs.signed != 'yes'
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+      # Only this step is given the certificate and the key
+      - if: steps.accounts.outputs.signed == 'yes'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_TEXT: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          export APPLE_API_KEY="$RUNNER_TEMP/apple.p8"; trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077; printf '%s\n' "$APPLE_API_KEY_TEXT" > "$APPLE_API_KEY"); unset APPLE_API_KEY_TEXT
+          npx electron-builder --mac --arm64 --x64 --publish never --config electron-builder.release.yml "-c.mac.identity=$APPLE_TEAM_ID"
+      - if: steps.accounts.outputs.signed == 'yes'
+        env: { TEAM: '${{ vars.APPLE_TEAM_ID }}' }
+        run: sh scripts/signed-mac.sh "$TEAM"
+      - run: sh scripts/one-kind.sh 'dist/mac-arm64/Knowledge Base.app' arm64 && sh scripts/one-kind.sh 'dist/mac/Knowledge Base.app' x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: 'mac-${{ steps.accounts.outputs.signed == ''yes'' && ''signed'' || ''unsigned-test'' }}', path: "dist/*.dmg\ndist/*.zip\ndist/*.blockmap\ndist/*.yml\n!dist/builder-*.yml", retention-days: 7, if-no-files-found: error }
+
+  windows:
+    needs: [checks, tag]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: release
+    outputs: { signed: '${{ steps.accounts.outputs.signed }}' }
+    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build && node scripts/tools.mjs win x64 && node scripts/licenses.mjs
+      - id: accounts
+        env: { A: '${{ secrets.AZURE_TENANT_ID }}', B: '${{ secrets.AZURE_CLIENT_ID }}', C: '${{ secrets.AZURE_CLIENT_SECRET }}', D: '${{ vars.AZURE_SIGN_ENDPOINT }}', E: '${{ vars.AZURE_SIGN_ACCOUNT }}', F: '${{ vars.AZURE_SIGN_PROFILE }}', G: '${{ vars.WINDOWS_PUBLISHER }}' }
+        run: sh scripts/accounts.sh Windows "$A" "$B" "$C" "$D" "$E" "$F" "$G"
+      - if: steps.accounts.outputs.signed != 'yes'
+        run: npx electron-builder --win --x64 --publish never
+      - if: steps.accounts.outputs.signed == 'yes'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+        run: |
+          npx electron-builder --win --x64 --publish never --config electron-builder.release.yml "-c.win.azureSignOptions.endpoint=$ENDPOINT" "-c.win.azureSignOptions.codeSigningAccountName=$ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$PROFILE" "-c.win.azureSignOptions.publisherName=$PUBLISHER"
+      - if: steps.accounts.outputs.signed == 'yes'
+        shell: pwsh
+        env: { PUBLISHER: '${{ vars.WINDOWS_PUBLISHER }}' }
+        run: ./scripts/signed-windows.ps1 $env:PUBLISHER
+      - uses: actions/upload-artifact@v4
+        with: { name: 'windows-${{ steps.accounts.outputs.signed == ''yes'' && ''signed'' || ''unsigned-test'' }}', path: "dist/*.exe\ndist/*.blockmap\ndist/*.yml\n!dist/builder-*.yml", retention-days: 7, if-no-files-found: error }
+
+  # Only when both are signed. It is a draft: nobody is offered it until a person opens it on GitHub and publishes it
+  draft:
+    needs: [mac, windows]
+    if: needs.mac.outputs.signed == 'yes' && needs.windows.outputs.signed == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { path: files, pattern: '*-signed', merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          ls -l files; if ls files | grep -i unsigned; then echo 'An unsigned file must never be in a release'; exit 1; fi
+          beta=''; case "$GITHUB_REF_NAME" in *-beta.*) beta='--prerelease' ;; esac
+          gh release create "$GITHUB_REF_NAME" files/* --draft $beta --verify-tag --title "$GITHUB_REF_NAME" --notes-file build/release-notes.md

@@ -6,7 +6,7 @@ About 40 minutes, for the administrator, on their own Windows 11 or Windows 10 c
 
 ## Install
 
-1. Open `Knowledge-Base-0.99.8-x64.exe`. This test copy is not signed, so Windows shows a blue box. Choose **More info**, then **Run anyway**. If your antivirus says anything, write down its words and stop there.
+1. Open the installer, whose name ends in `unsigned-test-x64.exe`. This test copy is not signed, so Windows shows a blue box. Choose **More info**, then **Run anyway**. If your antivirus says anything, write down its words and stop there.
 2. It installs without asking for a password, and opens. It is also in the Start menu.
 
 ## Does it feel like Windows?
@@ -37,5 +37,6 @@ About 40 minutes, for the administrator, on their own Windows 11 or Windows 10 c
 17. **Sleep.** Close the lid for ten minutes. After you open it, new messages arrive within a few seconds.
 18. **Restart.** Restart the computer and open the app. You are still signed in, and your Claude key still works.
 19. **Remove it.** In Windows Settings, Apps, uninstall it, then install it again. Your chats and settings are still there.
+20. **Start again.** In Settings, This app, press **See what goes** and read the list. Keep a copy, type RESET, and press **Start again**. The app opens at its first screen. The `kb` folder in your user folder is as it was.
 
 **Not in this version on Windows:** the iPhone page, and a Dictate button of our own.

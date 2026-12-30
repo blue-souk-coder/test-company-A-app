@@ -1,0 +1,79 @@
+{
+ "setupDone": true,
+ "introSeen": true,
+ "theme": "light",
+ "repo": "test/kb",
+ "folder": "@ROOT@",
+ "company": "Birch Coffee",
+ "name": "Casey Lane",
+ "initials": "cl",
+ "github": "1+test-user",
+ "looks": {
+  "chief": {
+   "stone": "moss",
+   "symbol": "compass"
+  }
+ },
+ "monthlyLimit": 40,
+ "fallback": true,
+ "runHere": [],
+ "tourSeen": true,
+ "publicFor": "",
+ "guardFor": "",
+ "about": {
+  "company": "",
+  "work": ""
+ },
+ "path": {
+  "kind": "",
+  "crew": "alone",
+  "seat": "lead"
+ },
+ "syncAt": [
+  "06:00",
+  "18:00"
+ ],
+ "live": true,
+ "brief": {
+  "on": true,
+  "at": "07:00"
+ },
+ "lastSync": "updated",
+ "lastBrief": "",
+ "briefChat": null,
+ "title": "",
+ "team": "",
+ "card": {
+  "title": true,
+  "company": true
+ },
+ "chatSeen": 0,
+ "chatsRead": {},
+ "before": null,
+ "bubbles": {
+  "tint": "white",
+  "finish": "solid",
+  "shape": "round",
+  "float": true
+ },
+ "orbs": {
+  "look": "both",
+  "form": "pebble",
+  "tint": "own"
+ },
+ "ground": "black",
+ "backdrop": "eagle",
+ "sand": "gold",
+ "keyOwner": "company",
+ "routines": {
+  "meetings": {
+   "on": false,
+   "last": ""
+  },
+  "sweep": {
+   "on": false,
+   "last": ""
+  }
+ },
+ "pulls": {}
+}

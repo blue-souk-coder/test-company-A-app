@@ -7,6 +7,7 @@ import type { Connection, ConnectionKind } from '../../shared/types'
 import { BookTile, Bring } from './Books'
 import { Icon, type IconName } from './Icon'
 import { BringHistory } from './History'
+import { Copy } from './People'
 import { Places } from './Places'
 import { ReadyApps } from './ReadyApps'
 import { useStore } from './store'
@@ -37,6 +38,18 @@ export function WhereTo({ value, onChange }: { value: string[] | null; onChange:
   return <fieldset><legend>Which workspaces can use it</legend><div className="chips"><button type="button" aria-pressed={value === null} onClick={() => onChange(null)}>All of them</button>{s.workspaces.map((w) => { const on = value?.includes(w.id) ?? false; return <button key={w.id} type="button" aria-pressed={on} onClick={() => onChange(on ? value!.filter((x) => x !== w.id) : [...(value ?? []), w.id])}>{w.name}</button> })}{s.settings.setupDone && <button type="button" onClick={() => show({ kind: 'builder' })}><Icon name="plus" size={14} />New workspace</button>}</div><p className="help">{CHIEF.name} can always use it.</p></fieldset>
 }
 
+/** What Google's own page says when it stops somebody, and what to do about each. The app cannot see that page, so it is explained here, while they look at it. */
+const STOPS: [string, string][] = [
+  ['Google has not verified this app', 'Google has not reviewed it yet. If you trust whoever gave you this app, choose Advanced, then Go to Knowledge Base.'],
+  ['Access blocked, or your administrator has to approve it', 'Your company decides which apps may be used with its accounts. Send the message below to whoever looks after them, and sign in once they have said yes.'],
+  ['Only people in its organization can use it', 'You chose another account. Go back and choose your work account.'],
+  ['The app is being tested', 'Only people on a list can sign in for now. Ask whoever set Google up to add your address under Audience, Test users.'],
+  ['It worked, and then it stopped', 'Google ends a sign-in after a changed password, when an administrator ends it, and every seven days while an app is being tested. Sign in again here. Nothing is lost.']
+]
+const FOR_ADMIN = 'Hello. I would like to use Knowledge Base with my work Google account. It only reads, and cannot send, change or delete anything.\n\nIn the Google Admin console, open Security, then Access and data control, then API controls, then Manage app access. Find Knowledge Base, or add it with the client ID from our Google Cloud project, and set it to Trusted for the people who use it.\n\nIt asks for read access to Gmail, Calendar, Drive and Meet, and only for the ones a person chooses.'
+function GoogleTrouble({ waiting }: { waiting: boolean }) {
+  return <details className="tech stops"><summary>{waiting ? 'Did Google stop you?' : 'What Google may say'}</summary><dl>{STOPS.map(([says, then]) => <div key={says}><dt>{says}</dt><dd>{then}</dd></div>)}</dl><Copy text={FOR_ADMIN} className="source">Copy the message for your administrator</Copy></details>
+}
 /** Google, in one sign-in. The part someone tapped is ticked, and the rest can come along. */
 function AddGoogle({ first, onDone }: { first: GoogleKind; onDone: (made?: string) => void }) {
   const { api, act, s } = useStore(), left = GOOGLE_KINDS.filter((k) => !s.connections.some((c) => c.kind === k)), [on, setOn] = useState<GoogleKind[]>([first]), [busy, setBusy] = useState(false)
@@ -46,7 +59,7 @@ function AddGoogle({ first, onDone }: { first: GoogleKind; onDone: (made?: strin
   return <div className="stack connect-form"><p className="help">Google's own page opens in your browser. Sign in there and say yes. Add the others in the same sign-in, if you like.</p>
     <div className="offers">{left.map((k) => <button key={k} type="button" className="offer" aria-pressed={on.includes(k)} onClick={() => setOn(on.includes(k) ? on.filter((x) => x !== k) : [...on, k])}><span className="paper"><Icon name={SERVICES[k].icon} /></span><span className="grow"><strong>{SERVICES[k].name}</strong><small>{SERVICES[k].line}</small></span><span className="tickmark"><Icon name="check" size={14} /></span></button>)}</div>
     {on.includes('meet') && !on.includes('drive') && <p className="help">For meeting notes, Google's page speaks of all your Drive files, because it has no smaller permission. This app opens only the notes and transcripts.</p>}
-    <details className="tech"><summary>Google says it has not checked this app</summary><p className="help">That is normal for a new app that Google has not reviewed yet. If you trust whoever gave you this app, choose Advanced, then Go to Knowledge Base.</p></details>
+    <GoogleTrouble waiting={busy} />
     <div className="actions"><button type="button" className="quiet" onClick={() => onDone()}>Cancel</button><button type="button" className="primary" disabled={!on.length || busy} onClick={go}>{busy ? 'Waiting for Google' : 'Sign in with Google'}</button></div></div>
 }
 /** Shown only when whoever built this copy of the app left Google out. */

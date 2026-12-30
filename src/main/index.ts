@@ -8,6 +8,7 @@ import { caring, gently } from './care'
 import { equip, say } from './exec'
 import { Listener } from './listen'
 import { bringAlong } from './moved'
+import { finish } from './reset'
 import { Secrets } from './secrets'
 import { studio } from './studio'
 import { PC, WINDOWS } from '../shared/computer'
@@ -22,6 +23,8 @@ if (process.platform === 'win32') app.setAppUserModelId('com.papercamel.knowledg
 if (alone) app.setActivationPolicy?.('accessory')
 const aside = () => { const main = screen.getPrimaryDisplay(), other = alone ? screen.getAllDisplays().find((d) => d.id !== main.id)?.workArea : undefined; return other ? { x: other.x + Math.max(0, Math.round((other.width - 1320) / 2)), y: other.y + Math.max(0, Math.round((other.height - 860) / 2)) } : {} }
 if (!app.requestSingleInstanceLock()) app.exit() // A second copy leaves at once, before it touches anything the first one uses
+// Somebody said yes to starting again. It happens here, before anything has been read
+if (finish(app.getPath('userData')) === 'stuck') { dialog.showErrorBox('Not finished yet', `Something on this ${PC} is holding on to a file, so the app could not start again. Restart the ${PC}, then open Knowledge Base once more.`); app.exit(1) }
 gently(app.getPath('userData'))
 
 let win: BrowserWindow | null = null
@@ -67,7 +70,7 @@ app.whenReady().then(async () => {
   const tell = (e: AppEvent) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }
   const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin', process.arch, 'listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
   app.on('before-quit', () => listener.quit())
-  care = await caring({ dir: dataDir, testing, window: () => win, changed: () => tell({ type: 'state' }), working: () => backend.working() })
+  care = await caring({ reset: process.argv.includes('--reset'), dir: dataDir, testing, window: () => win, changed: () => tell({ type: 'state' }), working: () => backend.working() })
   backend = new Backend({
     care,
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
@@ -95,9 +98,9 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([process.platform === 'darwin' ? { role: 'appMenu' } : { role: 'fileMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
   open()
   await backend.start()
-  powerMonitor.on('resume', () => void backend.check())
+  powerMonitor.on('resume', () => { backend.woke(); setTimeout(() => backend.woke(), 8000) }) // The second time for a computer whose internet comes back a moment later
   app.on('activate', () => { if (!win) open() })
-  app.on('second-instance', () => { if (win) { win.show(); win.focus() } else open() })
+  app.on('second-instance', (_e, argv) => { if (argv.includes('--reset')) { care.again.asked = true; tell({ type: 'state' }) } if (win) { win.show(); win.focus() } else open() })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('before-quit', () => backend?.stop())
