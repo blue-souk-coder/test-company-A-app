@@ -72,7 +72,7 @@ async function centered(page: Page) {
   for (const k of ['house', 'title', 'button'] as const) expect(Math.abs(at[k] - at.middle), k).toBeLessThanOrEqual(1)
 }
 
-type Stage = { mac: Page; w: ReturnType<typeof makeWorld>; claude: Awaited<ReturnType<typeof fakeClaude>>; shot: (page: Page, name: string, wait?: number) => Promise<void> }
+type Stage = { mac: Page; app: Awaited<ReturnType<typeof _electron.launch>>; w: ReturnType<typeof makeWorld>; claude: Awaited<ReturnType<typeof fakeClaude>>; shot: (page: Page, name: string, wait?: number) => Promise<void> }
 /** A Mac that has never opened the app. The opening and the setup each get their own, so they can run side by side. */
 async function firstOpen(letter: string, run: (stage: Stage) => Promise<void>, small = false) {
   const w = makeWorld({ shared: false }), past = pastCrew(2200), claude = await fakeClaude((b) => past(b) ?? script(b)), github = await fakeGitHub()
@@ -88,7 +88,7 @@ async function firstOpen(letter: string, run: (stage: Stage) => Promise<void>, s
     if (small) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(860, 620))
     // Nothing moves until the person opens it
     await expect(mac.locator('.intro:not(.unseen)')).toBeAttached({ timeout: 20_000 }); await mac.waitForTimeout(600); await mac.screenshot({ path: join(SHOTS, `${letter}00-mac-cover.png`) }); await expect(mac.locator('.intro-words h1')).toHaveCount(0); await mac.getByRole('button', { name: 'Open', exact: true }).click()
-    await run({ mac, w, claude, shot })
+    await run({ mac, app, w, claude, shot })
     expect(errors).toEqual([])
   } catch (e) {
     console.log('Last inputs in the Mac window:', await app.windows()[0]?.evaluate(() => (window as unknown as { inputs: string[] }).inputs.slice(-12)).catch(() => 'none'))
@@ -120,7 +120,7 @@ test('first open: the opening, watched to the end', () => firstOpen('a', async (
 test('first open: setup, the launch and the tour', () => firstOpen('s', async ({ mac, w, claude, shot }) => {
   // Scene by scene with Next, and one step back with the arrow key
   // The first sequence simply plays. The first thing anyone can press is Continue.
-  await expect(mac.getByRole('button', { name: /Next|Skip/ })).toHaveCount(0); await mac.getByRole('button', { name: 'Continue' }).click({ timeout: 20_000 })
+  await expect(mac.getByRole('button', { name: /Next|Skip/ })).toHaveCount(0); await mac.getByRole('button', { name: 'Continue' }).click({ timeout: patient(20_000) })
   await expect(mac.getByRole('heading', { name: SCENES[0][0] })).toBeVisible(); await mac.getByRole('button', { name: 'Next' }).click()
   await expect(mac.getByRole('heading', { name: SCENES[1][0] })).toBeVisible(); await mac.getByRole('button', { name: 'Back' }).click(); await expect(mac.getByRole('heading', { name: SCENES[0][0] })).toBeVisible(); await expect(mac.getByRole('button', { name: 'Back' })).toHaveCount(0); await mac.getByRole('button', { name: 'Next' }).click(); await expect(mac.getByRole('heading', { name: SCENES[1][0] })).toBeVisible(); await shot(mac, 'mac-story-back', 1300); await mac.keyboard.press('ArrowLeft')
   for (const [words, under] of SCENES.slice(0, 8)) { await expect(mac.getByRole('heading', { name: words })).toBeVisible(); if (under) await expect(mac.locator('.story-words p', { hasText: under })).toBeVisible(); await mac.getByRole('button', { name: 'Next' }).click() }
@@ -214,7 +214,7 @@ test('first open: a new company in a small window, with a launch that has to be 
   await expect(mac.getByRole('heading', { name: 'Welcome to Acme Goods' })).toBeVisible({ timeout: 10_000 }); await mac.getByRole('button', { name: 'Start working' }).click({ timeout: 15_000 }); await expect(mac.getByRole('dialog', { name: 'Tour' })).toBeHidden(); await expect(mac.getByText(/, Casey/)).toBeVisible(); await shot(mac, 'small-home')
 }, true))
 
-test('first open: someone taking over a business, by themselves', () => firstOpen('o', async ({ mac, w, claude, shot }) => {
+test('first open: someone taking over a business, by themselves', () => firstOpen('o', async ({ mac, app, w, claude, shot }) => {
   await mac.getByRole('button', { name: 'Continue' }).click({ timeout: patient(20_000) }); await mac.getByRole('button', { name: 'Skip' }).click(); await mac.getByRole('button', { name: 'Get started' }).click()
   // Each answer changes the second question. The assistant to an owner joins, and an owner starts a new one.
   await mac.getByRole('button', { name: 'I don\u2019t have one' }).click(); await mac.getByRole('button', { name: /^I\u2019m setting it up for my organization/ }).click(); await expect(mac.getByText('What do you look after?')).toBeVisible(); await mac.getByRole('button', { name: /^I own a business/ }).click(); await expect(mac.getByText('What do you look after?')).toHaveCount(0); await mac.getByRole('button', { name: 'I am the assistant' }).click(); await shot(mac, 'owner-who'); await mac.getByRole('button', { name: 'Continue' }).click(); await expect(mac.locator('.paths [aria-pressed=true]'), 'nobody is assumed to be new to it').toHaveCount(0); await shot(mac, 'owner-new'); await mac.getByRole('button', { name: /^The owner is taking it over/ }).click()
@@ -231,7 +231,10 @@ test('first open: someone taking over a business, by themselves', () => firstOpe
   await mac.getByLabel('Your company').last().fill('Heating and cooling, with service contracts across the county.'); await mac.getByLabel('Your role').last().fill('I know repairs. I do not know payroll or taxes.'); await mac.getByRole('button', { name: 'Continue' }).click()
   // Every part of the business gets a place, also the ones nobody mentioned
   await expect(mac.getByRole('heading', { name: 'The whole business, in order' })).toBeVisible({ timeout: 20_000 }); await expect(mac.locator('.offer')).toHaveCount(6); await shot(mac, 'owner-pick', 1200); const asked = claude.seen.find((b) => JSON.stringify(b.messages).includes('service contracts across the county') && b.output_config?.format)!; expect(JSON.stringify(asked.messages)).toContain('run all of it by themselves'); expect(JSON.stringify(asked.system)).toContain('together run this whole business')
-  await expect(mac.getByRole('button', { name: 'Create these 6' })).toBeInViewport({ ratio: 1 }); expect(await mac.evaluate(() => document.querySelector('.offers+.actions .primary')!.getBoundingClientRect().top - [...document.querySelectorAll('.offer')].at(-1)!.getBoundingClientRect().bottom), 'the button covers no workspace').toBeGreaterThanOrEqual(0); await mac.getByRole('button', { name: 'Create these 6' }).click(); await expect(mac.getByText('Six workspaces, made for the way you work.')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'owner-arrive', 1300)
+  await expect(mac.getByRole('button', { name: 'Create these 6' })).toBeInViewport({ ratio: 1 }); // At the usual size, and in a short window once the list is scrolled to its end
+  const clear = () => mac.evaluate(() => { const last = [...document.querySelectorAll('.offer')].at(-1)!; for (let e: Element | null = last; e; e = e.parentElement) e.scrollTop = e.scrollHeight; return document.querySelector('.offers+.actions .primary')!.getBoundingClientRect().top - last.getBoundingClientRect().bottom })
+  expect(await clear(), 'the button covers no workspace').toBeGreaterThanOrEqual(0); const usual = await mac.evaluate(() => [innerWidth, innerHeight]), size = (a: number[]) => app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0]!.setContentSize(x!, y!), a)
+  await size([1024, 660]); await mac.waitForTimeout(500); expect(await clear(), 'nor in a short window').toBeGreaterThanOrEqual(0); await shot(mac, 'owner-pick-short', 300); await size(usual); await mac.getByRole('button', { name: 'Create these 6' }).click(); await expect(mac.getByText('Six workspaces, made for the way you work.')).toBeVisible({ timeout: 20_000 }); await shot(mac, 'owner-arrive', 1300)
   await expect(mac.locator('.shell')).toBeVisible({ timeout: 20_000 }); const tour = mac.getByRole('dialog', { name: 'Tour' }); await expect(tour.getByText('Seven quick stops')).toBeVisible({ timeout: 15_000 }); await tour.getByRole('button', { name: 'Start working' }).click(); await expect(mac.getByRole('button', { name: 'What should I ask the previous owner?' })).toBeVisible(); await expect(mac.locator('.spaces-list .seal-button:not(.add)')).toHaveCount(6); await shot(mac, 'owner-home-screen', 1200)
   // The first chat knows the situation
   await mac.getByRole('button', { name: 'What should I ask the previous owner?' }).click(); await expect(mac.getByText('Where shall we start?')).toBeVisible({ timeout: 20_000 }); expect(JSON.stringify(claude.seen.at(-1)!.system)).toContain('is a starting point, not proof')

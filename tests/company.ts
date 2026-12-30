@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { OrgDraft } from '../src/shared/org'
 import { FERNHILL, hub } from './hub'
-import { fakeClaude, makeWorld } from './world'
+import { fakeClaude, makeWorld, patient } from './world'
 
 /** A made-up organization of five, each with their own computer, for the walkthroughs that need several people. */
 export const SHOTS = resolve(process.env.SHOTS ?? 'test-results/shots'); mkdirSync(SHOTS, { recursive: true })
@@ -14,9 +14,9 @@ export async function computer({ w, g, claude }: World, login: string, port: num
   const data = join(w.dir, `data-${login}`), home = join(w.dir, `home-${login}`); mkdirSync(data, { recursive: true }); mkdirSync(home, { recursive: true }); if (opened === 'seen') writeFileSync(join(data, 'settings.json'), JSON.stringify({ introSeen: true })) // the opening is walked through elsewhere
   const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: data, TCA_TEST_HOME: home, TCA_WHO: login, TCA_TEST_CLAUDE: claude.url, TCA_TEST_GITHUB: g.url, TCA_TEST_PORT: String(PORT + port) } as Record<string, string> }), page = await app.firstWindow(), errors: string[] = []; page.setDefaultTimeout(10_000)
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) })
-  let n = 0; const shot = async (name: string, wait = 800) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${tag}-${login.split('-')[0]}-${String(++n).padStart(2, '0')}-${name}.png`) }) }
+  let n = 0; const shot = async (name: string, wait = 800) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${tag}-${login.split('-')[0]}-${String(++n).padStart(2, '0')}-${name}.png`), timeout: patient(10_000) }) }
   if (!opened) {
-    await expect(page.locator('.intro:not(.unseen)')).toBeAttached({ timeout: 20_000 }); await page.getByRole('button', { name: 'Open', exact: true }).click(); await page.getByRole('button', { name: 'Continue' }).click({ timeout: 25_000 })
+    await expect(page.locator('.intro:not(.unseen)')).toBeAttached({ timeout: 20_000 }); await page.getByRole('button', { name: 'Open', exact: true }).click(); await page.getByRole('button', { name: 'Continue' }).click({ timeout: patient(25_000) })
     const started = page.getByRole('button', { name: 'Get started' }); while (!await started.isVisible()) { await page.getByRole('button', { name: 'Next' }).click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(150) } await started.click()
   }
   return { app, page, errors, shot, press: (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click() }
