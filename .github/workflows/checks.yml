@@ -33,7 +33,7 @@ jobs:
 
   # Every screen, walked through on a real Windows computer. The pictures are kept for a person to look at
   windows-screens:
-    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5] } }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8] } }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -44,11 +44,31 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx install-electron --no
-      - run: npx playwright test --shard=${{ matrix.part }}/5 --workers=2
+      - run: npx playwright test --shard=${{ matrix.part }}/8 --workers=1
         env: { SHOTS: shots }
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'windows-screens-${{ matrix.part }}', path: shots, retention-days: 7, if-no-files-found: ignore }
+
+  windows-again:
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx install-electron --no
+      - shell: bash
+        run: |
+          bad=0; for i in 1 2 3; do npx playwright test tests/swap.spec.ts tests/walkthrough.spec.ts -g "Theo takes over|working day" --workers=2 --output="r$i" || bad=1; done; exit $bad
+        env: { SHOTS: shots }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'windows-again-${{ matrix.part }}', path: shots, retention-days: 7, if-no-files-found: ignore }
 
   # The installer a person would run, installed and opened. It is a test copy: not signed, and not a release
   windows-installer:
