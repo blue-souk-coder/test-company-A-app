@@ -62,7 +62,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
     const pace = steady(); let frame = 0, t = 0, last = 0, said = -1, warm = 0
     // Every effect is drawn once, unseen, before the clock starts, so the graphics card has it ready when its moment comes
     const draw = (now: number) => {
-      if (still) return paint(14)
+      if (still) { setLine(3); return paint(14) } // Also when motion is switched off halfway
       frame = requestAnimationFrame(draw)
       if (warm < WARM.length) { paint(WARM[warm++]!); if (warm === WARM.length) { paint(0); setReady(true) } return }
       if (wait.current) { last = 0; return }

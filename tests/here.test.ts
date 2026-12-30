@@ -55,7 +55,7 @@ describe('who is here', () => {
 })
 describe('when somebody last committed', () => {
   it('comes from the history on GitHub, for everyone, and is asked again only when there is something new', async () => {
-    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString(); let head = 'one', asked = 0
+    const today = Date.now(), day = (n: number) => new Date(today - n * 86_400_000).toISOString(); let head = 'one', asked = 0
     g.repo(KB)!.saves = [{ login: 'theo-lind', at: day(400) }, ...Array.from({ length: 120 }, () => ({ login: 'nadia-osei', at: day(3) }))]
     const nadia = computer('nadia-osei', { head: () => head, web: ((to: string, init?: RequestInit) => { if (String(to).includes('/commits?')) asked++; return fetch(String(to).replace('https://api.github.com', g.url), init) }) as typeof fetch }); await nadia.start(); await look(nadia, nadia)
     expect(of(nadia, 'nadia-osei').saved).toBe(g.repo(KB)!.saves![1]!.at); expect(of(nadia, 'theo-lind').saved, 'older than the latest hundred').toBe(g.repo(KB)!.saves![0]!.at); expect(of(nadia, 'priya-raman').saved, 'never').toBeNull()

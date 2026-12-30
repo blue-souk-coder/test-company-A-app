@@ -46,7 +46,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) test(`every screen 
     const call = (m: string, p?: unknown) => mac.evaluate(async ([m, p]) => { const r = await (window as any).bridge.call(m, p); if (r?.error) throw new Error(`${m}: ${r.error}`); return r.value }, [m, p] as const)
     const next = mac.getByRole('button', { name: 'Next' }), story = ['.story-words h1', '.story-words p', '.story-foot']
     // The opening
-    await mac.locator('.intro:not(.unseen)').waitFor({ state: 'attached', timeout: 20_000 }); await look('cover', ['.cover h1', '.cover button'], 700, true); await mac.getByRole('button', { name: 'Open', exact: true }).click()
+    await mac.locator('.intro:not(.unseen)').waitFor({ state: 'attached', timeout: patient(20_000) }); await look('cover', ['.cover h1', '.cover button'], 700, true); await mac.getByRole('button', { name: 'Open', exact: true }).click()
     const go = mac.getByRole('button', { name: 'Continue' }); await go.waitFor({ timeout: patient(25_000) }); await look('opening', ['.intro-words h1', '.intro-foot button'], 1500); await go.click()
     // Straight to each scene. The scenes also move on by themselves, so pressing Next here could skip one on a busy Mac
     const dots = mac.locator('.story-dots button'); for (let i = 1; i <= 8; i++) { await expect(dots.nth(i - 1), `scene ${i} is the one on screen`).toHaveClass('now'); await look(`story-${i}`, story, i === 1 || i === 2 ? 4600 : i === 5 ? 5600 : i === 6 ? 11_400 : i === 8 ? 10_900 : 1500); if (i < 8) await dots.nth(i).click(); else await next.click() }

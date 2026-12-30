@@ -87,7 +87,7 @@ async function firstOpen(letter: string, run: (stage: Stage) => Promise<void>, s
     const shot = async (page: Page, name: string, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${letter}${String(++n).padStart(2, '0')}-${name}.png`) }) }
     if (small) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(860, 620))
     // Nothing moves until the person opens it
-    await expect(mac.locator('.intro:not(.unseen)')).toBeAttached({ timeout: 20_000 }); await mac.waitForTimeout(600); await mac.screenshot({ path: join(SHOTS, `${letter}00-mac-cover.png`) }); await expect(mac.locator('.intro-words h1')).toHaveCount(0); await mac.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(mac.locator('.intro:not(.unseen)')).toBeAttached({ timeout: patient(20_000) }); await mac.waitForTimeout(600); await mac.screenshot({ path: join(SHOTS, `${letter}00-mac-cover.png`) }); await expect(mac.locator('.intro-words h1')).toHaveCount(0); await mac.getByRole('button', { name: 'Open', exact: true }).click()
     await run({ mac, app, w, claude, shot })
     expect(errors).toEqual([])
   } catch (e) {
