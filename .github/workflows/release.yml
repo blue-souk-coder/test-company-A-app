@@ -110,6 +110,6 @@ jobs:
         with: { path: files, pattern: '*-signed', merge-multiple: true }
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          ls -l files; if ls files | grep -i unsigned; then echo 'An unsigned file must never be in a release'; exit 1; fi
+          ls -l files; if find files -iname '*unsigned*' | grep .; then echo 'An unsigned file must never be in a release'; exit 1; fi
           beta=''; case "$GITHUB_REF_NAME" in *-beta.*) beta='--prerelease' ;; esac
           gh release create "$GITHUB_REF_NAME" files/* --draft $beta --verify-tag --title "$GITHUB_REF_NAME" --notes-file build/release-notes.md

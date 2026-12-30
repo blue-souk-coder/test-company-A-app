@@ -32,7 +32,7 @@ export async function computer({ w, g, claude }: World, login: string, port: num
   }
   return { app, page, errors, shot, press: (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click() }
 }
-export const head = (page: Page, name: string | RegExp) => expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 30_000 })
+export const head = (page: Page, name: string | RegExp) => expect(page.getByRole('heading', { name })).toBeVisible({ timeout: patient(30_000) })
 export const step = async (what: string, job: () => Promise<void>) => test.step(what, job)
 
 export async function made(orgs: Parameters<typeof hub>[1]['orgs']): Promise<World & { done: () => void }> { const w = makeWorld({ shared: false }); w.instead({}); const g = await hub(w.dir, { accounts: structuredClone(FERNHILL.accounts), orgs }), claude = await fakeClaude(() => [{ type: 'text', text: 'Hello.' }]); return { w, g, claude, done: () => { claude.close(); g.close(); w.done() } } }

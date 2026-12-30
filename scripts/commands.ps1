@@ -8,7 +8,9 @@ Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue | Stop-Process -Force
 # Uninstall. Windows PowerShell, because that is the one everybody has
 $decoys = "$HOME\kb\fernhill\README.md", "$env:APPDATA\Knowledge Base Beta\settings.json", "$HOME\Documents\chats\a.json"; foreach ($d in $decoys) { Put $d 'keep' }
 if (Test-Path $data) { Remove-Item $data -Recurse -Force }; Put "$data\chats\a.json" '{}'; Put "$data\team.json" '{"waiting":[{"id":"1"},{"id":"2"}]}'; Put "$data\chat-key.enc" 'x'
-function Leave($words) { $in = "$work-in.txt"; [IO.File]::WriteAllText($in, $words); (cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File ""$(Split-Path $app)\resources\uninstall.ps1"" < ""$in"" 2>&1") -join "`n" }
+# This runs in PowerShell 7, whose own folders would confuse the older one it starts
+$clean = 'set PSModulePath=&& powershell -NoProfile -ExecutionPolicy Bypass'
+function Leave($words) { $in = "$work-in.txt"; [IO.File]::WriteAllText($in, $words); (cmd /c "$clean -File ""$(Split-Path $app)\resources\uninstall.ps1"" < ""$in"" 2>&1") -join "`n" }
 $said = Leave "no`r`n"; $said; Must ((Test-Path $app) -and $said.Contains('Nothing was removed')) 'Anything but yes removes nothing'
 Copy-Item (Split-Path $app) "$work-copy" -Recurse
 $said = Leave "yes`r`n`r`n"; $said; Must (-not (Test-Path $app)) 'The app is removed'; Must ($said.Contains('1 chats') -and $said.Contains('2 team messages not sent') -and $said.Contains('They were kept')) 'It says what it kept, and keeps it'; Must (Test-Path "$data\chats\a.json") 'The chats are still there'
@@ -19,7 +21,7 @@ $feed = 'http://127.0.0.1:8799/'; ConvertTo-Json -Depth 5 -InputObject @(@{ draf
 $server = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList 'scripts/serve.mjs', "`"$work`"", '8799'; Start-Sleep 2
 function Come($publisher) {
   $t = [IO.File]::ReadAllText((Resolve-Path 'scripts/install.ps1')); foreach ($c in @("`$Publisher = ''", "`$Publisher = '$publisher'"), @('https://api.github.com/repos/blue-souk-coder/test-company-A-app/releases?per_page=20', "${feed}list.json"), @('https://github.com/blue-souk-coder/test-company-A-app/releases/download/', $feed)) { if (-not $t.Contains($c[0])) { throw "install.ps1 no longer holds $($c[0])" }; $t = $t.Replace($c[0], $c[1]) }
-  [IO.File]::WriteAllText("$work-install.ps1", $t); (cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -Command ""Get-Content -Raw '$work-install.ps1' | Invoke-Expression"" 2>&1") -join "`n"
+  [IO.File]::WriteAllText("$work-install.ps1", $t); (cmd /c "$clean -Command ""Get-Content -Raw '$work-install.ps1' | Invoke-Expression"" 2>&1") -join "`n"
 }
 try {
   $said = Come ''; $said; Must ($said.Contains('no signed version yet')) 'Before there is a signed version it does nothing'

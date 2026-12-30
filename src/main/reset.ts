@@ -38,7 +38,8 @@ export async function unsent(folder: string, drafts: string): Promise<string> {
     return others.length ? 'Another folder on this computer works from it.' : ''
   } catch (e) { console.error(`reset: ${(e as Error).message}`); return 'I could not make sure that everything in it is on GitHub.' }
 }
-const real = (p: string) => { try { return realpathSync(p) } catch { return resolve(p) } }
+/** One spelling for each folder. Windows has a short and a long one, and does not mind capitals. */
+const real = (p: string) => { const at = (() => { try { return realpathSync.native(p) } catch { return resolve(p) } })(); return process.platform === 'win32' ? at.toLowerCase() : at }
 
 /** Exactly what would go. It only looks. */
 export async function look(dir: string, home: string, busy: string | null): Promise<ResetView> {

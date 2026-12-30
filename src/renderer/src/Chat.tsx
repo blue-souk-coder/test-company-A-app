@@ -107,6 +107,8 @@ export function Chat() {
 
 function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>{CHIEF.name}</span></div> }
 
+/** The mark of a commit, drawn finer than the one in the menu: a point of sand held on a line. */
+const Bead = () => <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.500 9H5.250M12.750 9h3.750" /><circle className="held" cx="9" cy="9" r="3.750" /><circle className="grain" cx="9" cy="9" r="1.550" /></svg>
 /** Chats where Not now was the answer, and how far along they were. */
 const later = new Map<string, number>()
 /** The space between the words and the message box. When an answer is finished, the question rises here. Until then, and after Not now, it is one small icon on the left that says what it does when pointed at. It never covers the words. */
@@ -115,7 +117,7 @@ function Ask({ asked, resting }: { asked: number; resting: boolean }) {
   if (!me || chat!.earlier) return <div className="dock" />
   if (!me.ask) return <div className="dock"><button className="ask-line" disabled={phone} onClick={() => show({ kind: 'commit' })}>{me.said}</button></div>
   const go = () => { const fly = lift(box.current!); void act(async () => { await api.commitSession({ chat: chat!.id }); fly() }) }
-  if (!resting || put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')) return <div className="dock"><div className={phone ? 'nub open' : 'nub'} ref={box}><button aria-label="Commit this session" onClick={go}><Icon name="commit" size={17} /><span>Commit your session now?</span></button></div></div>
+  if (!resting || put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')) return <div className="dock"><div className={phone ? 'nub open' : 'nub'} ref={box}><button aria-label="Commit this session" onClick={go}><Bead /><span>Commit your session now?</span></button></div></div>
   return <div className="dock asking"><div><div className="ask" ref={box} role="group" aria-label="Commit this session"><span className="ask-mark"><Plate size={34} grains={420} still /></span><span className="grow">{me.said && <small>{me.said}</small>}Shall we commit your work to the Knowledge Base now?</span><div><button className="quiet" onClick={() => { later.set(chat!.id, asked); setPut(asked) }}>Not now</button><button className="primary" onClick={go}>Yes, draft it</button></div></div></div></div>
 }
 const MADE = { pdf: 'PDF', document: 'Word document', spreadsheet: 'Spreadsheet', slides: 'Slides' }

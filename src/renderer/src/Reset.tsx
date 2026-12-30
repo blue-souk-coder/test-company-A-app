@@ -20,7 +20,8 @@ function typed(): { where: string; text: string }[] {
 export function Reset() {
   const { s, api, act } = useStore(), [open, setOpen] = useState(false), [v, setV] = useState<ResetView | null>(null), [word, setWord] = useState(''), [copy, setCopy] = useState(false), [saved, setSaved] = useState(''), [busy, setBusy] = useState(false), box = useRef<HTMLFormElement>(null), asked = !!s.care?.reset, on = open || asked, words = on ? typed() : []
   useEffect(() => { const f = () => setOpen(true); addEventListener('start-again', f); return () => removeEventListener('start-again', f) }, [])
-  useEffect(() => { if (!on) return; setV(null); setWord(''); setCopy(false); setSaved(''); void act(async () => setV(await api.resetLook())); box.current?.focus() }, [on, api, act])
+  useEffect(() => { setV(null); setWord(''); setCopy(false); setSaved(''); if (!on) return; // Emptied as it closes, so the next time never begins with the last one's list
+    void act(async () => setV(await api.resetLook())); box.current?.focus() }, [on, api, act])
   const close = () => { setOpen(false); if (asked) void act(() => api.resetAsk({ on: false })) }
   useEffect(() => { if (!on) return; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); if (!busy) close() } }; addEventListener('keydown', key, true); return () => removeEventListener('keydown', key, true) })
   if (!on) return null
