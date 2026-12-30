@@ -12,7 +12,7 @@ export type World = { w: ReturnType<typeof makeWorld>; g: Awaited<ReturnType<typ
 /** One person's own clean computer: their own files, their own app, their own GitHub account. */
 export async function computer({ w, g, claude }: World, login: string, port: number, opened: boolean | 'seen' = false, tag = 'org') {
   const data = join(w.dir, `data-${login}`), home = join(w.dir, `home-${login}`); mkdirSync(data, { recursive: true }); mkdirSync(home, { recursive: true }); if (opened === 'seen') writeFileSync(join(data, 'settings.json'), JSON.stringify({ introSeen: true })) // the opening is walked through elsewhere
-  const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: data, TCA_TEST_HOME: home, TCA_WHO: login, TCA_TEST_CLAUDE: claude.url, TCA_TEST_GITHUB: g.url, TCA_TEST_PORT: String(PORT + port) } as Record<string, string> }), page = await app.firstWindow(), errors: string[] = []; page.setDefaultTimeout(10_000)
+  const app = await _electron.launch({ args: ['.', '--use-mock-keychain'], env: { ...process.env, TCA_TEST_DATA: data, TCA_TEST_HOME: home, TCA_WHO: login, TCA_TEST_CLAUDE: claude.url, TCA_TEST_GITHUB: g.url, TCA_TEST_PORT: String(PORT + port) } as Record<string, string> }), page = await app.firstWindow(), errors: string[] = []; page.setDefaultTimeout(patient(10_000))
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) })
   let n = 0; const shot = async (name: string, wait = 800) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(SHOTS, `${tag}-${login.split('-')[0]}-${String(++n).padStart(2, '0')}-${name}.png`), timeout: patient(10_000) }) }
   if (!opened) {
