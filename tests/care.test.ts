@@ -79,6 +79,12 @@ describe('feedback', () => {
     const again = make({ address }); expect(again.view().kept).toBe(1); answer = 200; await Promise.all([again.flush(), again.flush()]); await again.flush(); expect(got).toHaveLength(1); expect(got[0]!.toString('latin1')).toContain('"type":"attachment"'); expect(again.view().kept).toBe(0); expect(readdirSync(join(dir, 'reports'))).toEqual([])
     again.end(); const off = make({ address, web: (async () => { throw new TypeError('fetch failed') }) as typeof fetch }); expect(await off.tell({ kind: 'idea', text: 'Another', screen: 'Chat', send: true })).toMatchObject({ done: 'kept' }); off.drop(off.list()[0]!.id); expect(off.view().kept).toBe(0)
   })
+  it('puts what failed in the email after a crash, and only then', async () => {
+    const r = make({ email: 'help@fernhill.example' }); r.fault(Object.assign(new TypeError('Cannot read properties of undefined (reading "acme-prices")'), {}), 'window')
+    const p = { text: 'I had just opened Settings', screen: 'Settings', send: true }; await r.tell({ kind: 'idea', ...p }); await r.tell({ kind: 'crash', ...p }); const [idea, crash] = mail.map((m) => new URL(m).searchParams.get('body')!)
+    expect(new URL(mail[1]!).pathname).toBe('help@fernhill.example'); expect(crash).toContain('Your words: I had just opened Settings'); expect(crash).toContain('What failed: TypeError'); expect(crash).not.toContain('acme-prices'); expect(idea).not.toContain('What failed')
+    r.answer(false); expect((await r.tell({ kind: 'crash', ...p, send: false })).text).not.toContain('What failed')
+  })
   it('opens a filled-in email while there is no private place for it', async () => {
     const saved: Buffer[] = [], copied: string[] = [], r = make({ savePicture: (b) => { saved.push(b); return 'picture.png' }, copy: (t) => copied.push(t) })
     expect(await r.tell({ kind: 'request', text: 'Birch Ledger & co?\nTo see invoices', screen: 'Settings', picture: PNG, send: true })).toMatchObject({ done: 'mail', picture: 'picture.png' }); expect(saved).toHaveLength(1)

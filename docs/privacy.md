@@ -14,6 +14,7 @@ For comparing with the privacy policy, line by line. **There is no server of our
 | Speech | Nowhere from our Dictate button on a Mac: it becomes text on the Mac. The computer's own dictation, on Windows and older Macs, follows Microsoft's and Apple's rules | When a person dictates |
 | Feedback: their words, a picture if they add one, the version, the system and the screen's name | Our reports service, or their own email app until there is one | When they press send, after seeing all of it |
 | Crash reports: the kind of error and where in our code, the version and the system | The same service | Only after a yes, and never with names, files or messages |
+| Until that service is set up: feedback, and what failed after a crash | Our support address, from your own email app | Only when you press send there, after you have read it. Your email address goes with it, as with any email |
 | Messages between the iPhone page and the Mac, encrypted | Only across the person's own Wi-Fi | When an iPhone is connected. Off until switched on |
 | A question about whether there is a newer version | GitHub | Daily. Off in Settings, This app |
 

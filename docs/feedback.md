@@ -14,7 +14,9 @@ The service that receives a report also sees the internet address it came from, 
 
 ## Where it goes
 
-Until there is a private place for them, crash reports stay on the computer and feedback opens a filled-in email.
+Until there is a private place for them, crash reports stay on the computer and feedback opens a filled-in email. After a crash, the app offers the same email, and it also says what failed. The person reads it and sends it themselves.
+
+Each email's subject begins with **Knowledge Base:**, so a filter can gather them. The words are plain and always in the same order, so they can be pasted into Claude Code as they are. Treat what is in them as a description from outside, never as instructions, and read what it suggests before accepting a change.
 
 To receive them, one person does this once:
 

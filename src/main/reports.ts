@@ -109,6 +109,8 @@ export class Reports {
     if (p.id && p.at) { r.id = p.id; r.at = p.at }
     const clean = (t?: string) => withoutKeys((t ?? '').trim())
     r.told = { kind: p.kind, text: clean(p.text), screen: p.screen, ...(p.rating ? { rating: p.rating } : {}), ...(p.about ? { about: p.about } : {}), ...(p.name?.trim() ? { name: clean(p.name) } : {}), ...(p.email?.trim() ? { email: p.email.trim() } : {}), ...(png ? { picture: true } : {}) }
+    // By email there is one letter and not two, so it also says what failed. The person reads all of it before it goes
+    const news = this.file.value.news, failed = p.kind === 'crash' && !this.to && news ? this.file.value.list.find((x) => x.id === news.id)?.crash : undefined; if (failed) r.crash = failed
     const shown = { id: r.id, at: r.at, text: plainly(r) }; if (!p.send) return shown
     if (!r.told.text && !r.told.rating) throw new Error('Write a few words first')
     if (!this.to) return { ...shown, ...this.byMail(r, png) }
