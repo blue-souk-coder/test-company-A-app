@@ -65,7 +65,10 @@ test('four people join by the ID, and nobody else gets in', async () => {
       let began = 0; const c = await inTurn(() => { began = Date.now(); return computer(world, login, i + 1) }), q = c.page
       try {
         await member(c); await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await head(q, 'Nadia Osei invited you'); await expect(q.getByText(`You are signed in to GitHub as ${login}.`)).toBeVisible(); if (!i) await c.shot('invited'); await c.press('Accept both')
-        await head(q, 'Already done for you'); await expect(q.locator('.logo-top img')).toBeVisible(); await expect(q.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 }); await expect(q.getByText('Nadia Osei set up Fernhill Supply.')).toBeVisible(); await expect(q.getByText('You are in it.')).toBeVisible(); if (!i) await c.shot('done-for-you', 1400); await c.press('Continue')
+        await head(q, 'Already done for you'); await expect(q.locator('.logo-top img')).toBeVisible(); await expect(q.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 });
+        // One of them has the smallest window there is, and still sees all of it
+        if (i === 1) { const was = await c.app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]!, s = b.getSize(); b.setSize(860, 620); return s }); await expect.poll(() => q.evaluate(() => innerHeight)).toBeLessThan(640); await expect(q.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 }); await c.app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setSize(s[0]!, s[1]!), was) }
+        await expect(q.getByText('Nadia Osei set up Fernhill Supply.')).toBeVisible(); await expect(q.getByText('You are in it.')).toBeVisible(); if (!i) await c.shot('done-for-you', 1400); await c.press('Continue')
         await head(q, 'A little about you'); await expect(q.getByLabel('Your name')).toHaveValue(name); if (!i) await c.shot('you'); await c.press('Continue')
         await head(q, 'Your Claude key'); await expect(q.getByText('Nadia Osei gives you yours')).toBeVisible(); if (!i) await c.shot('key'); await q.locator('input[type=password]').fill('a-made-up-company-stand-in-key'); await c.press('Check and store it')
         await head(q, 'Sign in to your apps'); if (!i) await c.shot('apps'); await c.press(/^Continue/)

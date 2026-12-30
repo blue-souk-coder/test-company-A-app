@@ -48,7 +48,7 @@ const STOPS: [string, string][] = [
 ]
 const FOR_ADMIN = 'Hello. I would like to use Knowledge Base with my work Google account. It only reads, and cannot send, change or delete anything.\n\nIn the Google Admin console, open Security, then Access and data control, then API controls, then Manage app access. Find Knowledge Base, or add it with the client ID from our Google Cloud project, and set it to Trusted for the people who use it.\n\nIt asks for read access to Gmail, Calendar, Drive and Meet, and only for the ones a person chooses.'
 function GoogleTrouble({ waiting }: { waiting: boolean }) {
-  return <details className="tech stops"><summary>{waiting ? 'Did Google stop you?' : 'What Google may say'}</summary><dl>{STOPS.map(([says, then]) => <div key={says}><dt>{says}</dt><dd>{then}</dd></div>)}</dl><Copy text={FOR_ADMIN} className="source">Copy the message for your administrator</Copy></details>
+  return <details className="tech google-says"><summary>{waiting ? 'Did Google stop you?' : 'What Google may say'}</summary><dl>{STOPS.map(([says, then]) => <div key={says}><dt>{says}</dt><dd>{then}</dd></div>)}</dl><Copy text={FOR_ADMIN} className="source">Copy the message for your administrator</Copy></details>
 }
 /** Google, in one sign-in. The part someone tapped is ticked, and the rest can come along. */
 function AddGoogle({ first, onDone }: { first: GoogleKind; onDone: (made?: string) => void }) {
