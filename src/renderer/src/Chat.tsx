@@ -1,4 +1,5 @@
 import { holding, usedFirst } from './Care'
+import { createPortal } from 'react-dom'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
@@ -111,13 +112,18 @@ function FromChief() { const { s } = useStore(); return <div className="from-chi
 const Bead = () => <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.500 9H5.250M12.750 9h3.750" /><circle className="held" cx="9" cy="9" r="3.750" /><circle className="grain" cx="9" cy="9" r="1.550" /></svg>
 /** Chats where Not now was the answer, and how far along they were. */
 const later = new Map<string, number>()
-/** The space between the words and the message box. When an answer is finished, the question rises here. Until then, and after Not now, it is one small icon on the left that says what it does when pointed at. It never covers the words. */
+/** The space between the words and the message box. When an answer is finished, the question rises here. Until then, and after Not now, it is one small icon in the message box that says what it does when pointed at. It never covers the words. */
 function Ask({ asked, resting }: { asked: number; resting: boolean }) {
-  const { s, chat, workspace, api, act, show, phone } = useStore(), me = s.sessions[chat!.id], box = useRef<HTMLDivElement>(null), [put, setPut] = useState(later.get(chat!.id))
+  const { s, chat, workspace, api, act, show, phone } = useStore(), me = s.sessions[chat!.id], box = useRef<HTMLDivElement>(null), [put, setPut] = useState(later.get(chat!.id)), [slot, setSlot] = useState<Element | null>(null)
+  useLayoutEffect(() => setSlot(document.querySelector('.composer .commit-slot')))
   if (!me || chat!.earlier) return <div className="dock" />
   if (!me.ask) return <div className="dock"><button className="ask-line" disabled={phone} onClick={() => show({ kind: 'commit' })}>{me.said}</button></div>
   const go = () => { const fly = lift(box.current!); void act(async () => { await api.commitSession({ chat: chat!.id }); fly() }) }
-  if (!resting || put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')) return <div className="dock"><div className={phone ? 'nub open' : 'nub'} ref={box}><button aria-label="Commit this session" onClick={go}><Bead /><span>Commit your session now?</span></button></div></div>
+  if (!resting || put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')) {
+    // On the computer it sits beside the paperclip, so nothing stands between the words and the message box
+    const nub = <div className={phone ? 'nub open' : 'nub'} ref={box}><button type="button" aria-label="Commit this session" onClick={go}><Bead /><span>Commit your session now?</span></button></div>
+    return <div className="dock">{phone ? nub : slot && createPortal(nub, slot)}</div>
+  }
   return <div className="dock asking"><div><div className="ask" ref={box} role="group" aria-label="Commit this session"><span className="ask-mark"><Plate size={34} grains={420} still /></span><span className="grow">{me.said && <small>{me.said}</small>}Shall we commit your work to the Knowledge Base now?</span><div><button className="quiet" onClick={() => { later.set(chat!.id, asked); setPut(asked) }}>Not now</button><button className="primary" onClick={go}>Yes, draft it</button></div></div></div></div>
 }
 const MADE = { pdf: 'PDF', document: 'Word document', spreadsheet: 'Spreadsheet', slides: 'Slides' }
@@ -170,7 +176,7 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
       {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}
       {files.length === 1 && !draft.trim() && !reading && !chat?.busy && <div className="could" aria-label="What this could become"><p className="help">{files[0]!.about} What would help?</p><div className="chips">{files[0]!.offers.map((o) => <button key={o.title} type="button" title={o.why} disabled={sending} onClick={() => { setSending(true); void send(o.ask, [files[0]!.id]).then((ok) => { if (ok) setFiles([]); setSending(false) }) }}>{o.title}</button>)}</div></div>}
-      {!phone && <><input ref={pick} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button></>}
+      {!phone && <><input ref={pick} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><button type="button" className="icon clip" aria-label="Add a file" title="Add a file" disabled={!s.hasKey || reading || files.length > 4} onClick={() => pick.current?.click()}><Icon name="clip" /></button><span className="commit-slot" /></>}
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} value={draft} onChange={setDraft} />

@@ -1,0 +1,3 @@
+# A real GitHub computer that the checker does not know yet
+self-hosted-runner:
+  labels: [macos-26-intel]
