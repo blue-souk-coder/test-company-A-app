@@ -324,7 +324,7 @@ export type Api = {
   /** Gives back the names of shared connections whose keys that person has already had. */
   orgShut(p: { login: string }): Promise<{ replace: string[] }>
   /** Drafts a change to the organization file, for an administrator to look over and approve. */
-  orgChange(p: { edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces'>>; named?: boolean }): Promise<Proposal>
+  orgChange(p: { edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces' | 'logo'>>; named?: boolean }): Promise<Proposal>
   orgGoogleDone(): Promise<void>
   orgCheck(): Promise<void>
   joinLook(p: { id: string }): Promise<JoinView>

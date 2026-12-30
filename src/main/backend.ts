@@ -46,7 +46,7 @@ import { GitHub } from './github'
 import { fromId } from '../shared/orgid'
 import { Organization } from './org'
 import { forAreas } from './suggest'
-import { DraftPatch, forArea, LISTED, LOGIN, PersonSchema, SuggestionSchema, POLICIES } from '../shared/org'
+import { DraftPatch, LogoSchema, forArea, LISTED, LOGIN, PersonSchema, SuggestionSchema, POLICIES } from '../shared/org'
 import { JsonFile } from './store'
 import { KINDS_TOLD, PARTS_ASKED, RATINGS, type CareView, type PartAsked } from '../shared/care'
 import type { Reports } from './reports'
@@ -86,7 +86,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   orgSwapStart: z.object({ from: z.string().regex(LOGIN), to: z.string().regex(LOGIN) }), orgSwapGive: z.object({ computers: z.array(computer.shape.pub).min(1).max(20) }), orgSwapTake: z.object({ leave: z.array(id).max(100) }),
   shareSet: z.object({ id, all: z.boolean(), to: z.array(z.string().regex(LOGIN)).max(500), computers: z.array(computer).max(500) }), shareApprove: computer.extend({ ids: z.array(id).min(1).max(100) }), shareStop: z.object({ id: id.optional(), login: z.string().regex(LOGIN).optional() }).refine((x) => !!x.id || !!x.login), shareReplace: z.object({ id, key: z.string().trim().min(1).max(4000) }),
   orgSave: DraftPatch, orgSuggest: z.object({ areas: z.array(z.enum(SEATS)).max(7) }), orgPerson: z.object({ login: z.string().max(80) }), orgInvite: z.object({ login: z.string().regex(LOGIN), admin: z.boolean().optional() }), orgShut: z.object({ login: z.string().regex(LOGIN) }),
-  orgChange: z.object({ edit: z.object({ about: z.string().trim().max(6000), works: z.string().trim().max(2000), zones: z.array(z.string().max(60)).max(12), claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60), people: z.array(PersonSchema).max(500), workspaces: z.array(SuggestionSchema).max(40) }).partial().strict(), named: z.boolean().optional() }),
+  orgChange: z.object({ edit: z.object({ about: z.string().trim().max(6000), works: z.string().trim().max(2000), zones: z.array(z.string().max(60)).max(12), claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60), people: z.array(PersonSchema).max(500), workspaces: z.array(SuggestionSchema).max(40), logo: LogoSchema }).partial().strict(), named: z.boolean().optional() }),
   joinLook: z.object({ id: z.string().max(40) }), joinAccept: z.object({ id: z.string().max(40) }), joinEnter: z.object({ id: z.string().max(40) }), joinDone: z.object({ name: z.string().trim().min(1, 'Your name goes here').max(60).regex(/^[^<>\n"]+$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), area: z.enum(SEATS) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean(), repo: z.string().max(200).optional() }),
   mend: z.object({ id }),

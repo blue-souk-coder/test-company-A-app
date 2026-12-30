@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
-import { ORG_FILE, bindsAll, forArea, readOrg, readPeople, welcome, writeOrg, type Joined, type JoinView, type Org, type OrgDraft, type PersonState } from '../src/shared/org'
+import { turns } from '../src/shared/orgwords'
+import { ORG_FILE, bindsAll, forArea, logoSize, readOrg, readPeople, welcome, writeOrg, type Joined, type JoinView, type Org, type OrgDraft, type PersonState } from '../src/shared/org'
 import type { AppState, Method, Proposal } from '../src/shared/types'
 import { fakeClaude, git, makeWorld } from './world'
 import { FERNHILL, hub, KB_ID } from './hub'
@@ -19,6 +20,12 @@ describe('the organization file', () => {
   it('says what is wrong with a broken, tampered or newer one, and never throws', () => {
     for (const bad of ['', 'null', '[]', '{', '"x"', '{"format":1}', '{"format":"2"}', JSON.stringify({ ...ORG, claude: 'anything' }), JSON.stringify({ ...ORG, people: [{ login: '../x', name: 'A' }] }), JSON.stringify({ ...ORG, people: [ORG.people[0], ORG.people[0]] }), JSON.stringify({ ...ORG, connections: [{ kind: 'shell' }] }), JSON.stringify({ ...ORG, workspaces: [{ ...SPACE, reads: ['../../'] }] }), 'x'.repeat(700_000)]) expect(readOrg(bad), bad.slice(0, 60)).toEqual({ trouble: 'unreadable' })
     expect(readOrg('{"format":2,"anything":true}')).toEqual({ trouble: 'newer' })
+  })
+  it('carries a small logo, and leaves out one that is not sound without losing the rest', () => {
+    const png = (w: number, h: number, more = 'AKIAABCDEFGHIJKLMNOP') => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return `data:image/png;base64,${b.toString('base64')}${more}` }, good = png(300, 100)
+    expect(logoSize(good)).toEqual({ w: 300, h: 100 }); expect(readOrg(writeOrg({ ...ORG, logo: good })), 'letters in a picture are not a key').toEqual({ org: { ...ORG, logo: good } }); expect(writeOrg({ ...ORG, logo: '' })).toBe(writeOrg(ORG))
+    for (const bad of ['https://example.invalid/a.png', 'data:image/svg+xml;base64,PHN2Zz4=', png(9000, 9000), png(10, 10, '"onerror="'), png(10, 10, 'A'.repeat(50_000)), 7]) expect(readOrg(JSON.stringify({ ...ORG, logo: bad }))).toEqual({ org: ORG })
+    expect(turns(ORG, { ...ORG, logo: good })).toEqual([{ add: true, text: 'Its logo is shown to everyone in it' }]); expect(turns({ ...ORG, logo: good }, { ...ORG, logo: png(200, 100) })).toEqual([{ add: true, text: 'The logo is a new one' }]); expect(bindsAll(ORG, { ...ORG, logo: good })).toBe(false)
   })
   it('refuses anything that looks like a key', () => { for (const key of [`sk-ant-api03-${'a'.repeat(30)}`, `ghp_${'a'.repeat(36)}`, `GOCSPX-${'a'.repeat(20)}`]) expect(() => writeOrg({ ...ORG, about: `Our key is ${key}` })).toThrow('looks like a password or key') })
   it('asks twice for what binds everyone, and once for the rest', () => {

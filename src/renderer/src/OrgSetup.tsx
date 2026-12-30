@@ -11,6 +11,7 @@ import { Arrive, Launch, own } from './Launch'
 import { Copy, PeopleList } from './People'
 import { Plate } from './Pulse'
 import { lookFor, Seal } from './Seal'
+import { Logo, LogoPick } from './Brand'
 import { KeyForm } from './Settings'
 import { Halo } from './Story'
 import { useStore } from './store'
@@ -87,6 +88,7 @@ function About({ d, put, next }: Part) {
     <button className="primary big full" disabled={!d.you.name.trim()}>Continue</button><div className="asides"><button type="button" onClick={() => setYou(false)}>Back to the organization</button></div></form>
   return <form key="org" className="stack" onSubmit={(e) => { e.preventDefault(); if (d.name.trim().length > 1) setYou(true) }}><Head title="About your organization" lead="Nobody who joins is asked for any of this again." />
     <input className="field" autoFocus placeholder="Its name" aria-label="Name of the organization" maxLength={60} value={d.name} onChange={(e) => put({ name: e.target.value.replace(/[<>]/g, '') })} />
+    <LogoPick value={d.logo} onPick={(logo) => put({ logo })} />
     <textarea className="field" rows={3} maxLength={6000} placeholder="What it does, and for whom" aria-label="What the organization does" value={d.about} onChange={(e) => put({ about: e.target.value })} />
     <textarea className="field" rows={2} maxLength={2000} placeholder="How the team works: shifts, meetings, who is where" aria-label="How the team works" value={d.works} onChange={(e) => put({ works: e.target.value })} />
     <div className="zones"><span className="help">Time zones</span>{d.zones.map((z) => <button key={z} type="button" className="chip" aria-label={`Remove ${city(z)}`} onClick={() => put({ zones: d.zones.filter((x) => x !== z) })}>{city(z)}<Icon name="close" size={13} /></button>)}{d.zones.length < 12 && <select className="field" aria-label="Add a time zone" value="" onChange={(e) => put({ zones: [...new Set([...d.zones, e.target.value])] })}><option value="" disabled>Add</option>{ZONES.filter((z) => !d.zones.includes(z)).map((z) => <option key={z} value={z}>{z.replaceAll('_', ' ')}</option>)}</select>}</div>
@@ -114,7 +116,7 @@ function Where({ d, put, next, upgrade }: Part) {
     <div className="asides"><button type="button" aria-expanded={stuck} onClick={() => setStuck(!stuck)}>I am stuck here</button><button type="button" onClick={() => setMode('')}>Go back</button></div></div>
   if (mode === 'link') { const mine = !!repo?.ok && repo.repo.split('/')[0]!.toLowerCase() === login.toLowerCase(), can = homes?.filter((x) => x.may !== false) ?? []; return <form className="stack" onSubmit={(e) => { e.preventDefault(); if (repo?.ok && !repo.empty) { put({ home: { ...h, how: 'link', repo: repo.repo, owner: mine ? h.owner : '' } }); next() } }}><Head title="Use the one you have" lead="Paste its link on GitHub." />
     <input className="field" autoFocus spellCheck={false} placeholder="github.com/company/knowledge-base" aria-label="GitHub link of the Knowledge Base" value={link} onChange={(e) => setLink(e.target.value)} /><p className={repo ? (repo.ok && !repo.empty ? 'found good' : 'found') : 'found wait'} role="status">{repo ? repo.empty ? 'There is nothing in it yet. Go back and let the app create one.' : repo.message : link ? 'Looking' : `Signed in to GitHub as ${login}`}</p>
-    {repo?.set && <div className="notice">This one is already set up as an organization. To join it, go back to the first question and type its Organization ID.</div>}
+    {repo?.set && <div className="notice">This one is already set up as an organization. To join it, go back to the first question and choose that you are a member.</div>}
     {mine && <div className="rows"><div><div className="set"><span><strong>Move it into an organization</strong><small>It belongs to you personally now. In an organization it outlasts any one person, and its connections can be shared. Links and the ID keep working.</small></span><div className="set-do"><select className="field" aria-label="Move it into an organization" value={h.owner} onChange={(e) => put({ home: { ...h, owner: e.target.value } })}><option value="">Leave it with me</option>{can.map((x) => <option key={x.login} value={x.login}>{x.name}</option>)}</select></div></div></div></div>}
     <button className="primary big full" disabled={!repo?.ok || repo.empty || repo.set}>Continue</button><div className="asides"><button type="button" onClick={() => { setMode(''); put({ home: { ...h, how: upgrade ? 'move' : 'fresh', repo: '' } }) }}>Create a new one instead</button></div></form> }
   const chosen = homes!.find((x) => x.login === h.owner)
@@ -220,7 +222,7 @@ function Review({ d, put, go, onLaunch, upgrade }: Part & { go: (s: OrgStep) => 
 /** The end of it: one address, and one message to send. */
 function Done({ d, onOpen, upgrade }: { d: OrgDraft; onOpen: () => void; upgrade: boolean }) {
   const { s } = useStore(), id = s.org.org?.id ?? '', left = [['later', 'asked'].includes(d.google), d.people.some((p) => !p.login), !d.people.length, !d.people.some((p) => p.admin)].filter(Boolean).length, text = welcome({ name: d.name, id, claude: d.claude })
-  return <div className="stack"><Head title={`${d.name} is ready`} lead="Send this to your team. It is an address, not a password: it only works for people you invited." /><p className="code-shown big-id" aria-label="Organization ID">{id}</p><Copy text={text} className="primary big full">Copy the welcome message</Copy><Copy text={id} className="secondary full">Copy only the ID</Copy>
+  return <div className="stack">{d.logo && <div className="logo-top"><Logo src={d.logo} size={56} /></div>}<Head title={`${d.name} is ready`} lead="Send this to your team. It is an address, not a password: it only works for people you invited." /><p className="code-shown big-id" aria-label="Organization ID">{id}</p><Copy text={text} className="primary big full">Copy the welcome message</Copy><Copy text={id} className="secondary full">Copy only the ID</Copy>
     <details className="tech"><summary>Read the message first</summary><p className="message">{text}</p></details>{left > 0 && <p className="help center">{left === 1 ? 'One thing' : `${left} things`} to finish when you have time. {left === 1 ? 'It waits' : 'They wait'} in Settings, under Organization.</p>}
     <div className="asides"><button type="button" onClick={onOpen}>{upgrade ? 'Back to the app' : `Open ${own(d.name)} Knowledge Base`}</button></div></div>
 }

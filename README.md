@@ -10,7 +10,7 @@ The app is called Knowledge Base. Test Company A is the made-up company it is tr
 2. Open the `.dmg` and drag the app into Applications.
 3. The app is not signed with an Apple Developer ID yet. The first time, macOS will stop it: open System Settings, Privacy & Security, and choose **Open Anyway**.
 4. Nothing else needs installing. Git, GitHub's helper and the checks are inside the app, and it leaves any tools and sign-ins already on the computer alone.
-5. Enter your **Organization ID**, or choose **I don't have one** and say how you will use it: working for yourself (five steps), owning a business (seven), or setting it up for an organization (see below). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
+5. Say how you will use it: working for yourself (five steps), owning a business (seven), being the administrator for an organization (the full setup, done once, see below), or being a member of one (the short way in, with the **Organization ID** your administrator gave you). The steps cover you, how Sunday looks, your Knowledge Base on GitHub, your Claude API key, your tools, and whether to start fresh or bring in history. Then press **Launch**. Nothing is created or copied before that. The figure on screen settles as the real work is done: GitHub, the copy on this Mac, then your tools. The company's name is filled in from the GitHub organization, so everyone spells it the same way.
 
 ### On Windows
 
@@ -32,6 +32,7 @@ One administrator does the full setup once: the organization, its home on GitHub
 
 - The ID is an address, not a password. Somebody who was not invited learns nothing from it, not even the organization's name.
 - What the administrator chose is in `.claude/organization.json`, checked by `src/shared/org.ts`. It never holds a key. After launch it changes only through a draft that an administrator approves, and GitHub decides who is one.
+- **Its own name and logo.** The administrator can add a logo in setup or on the Organization page. Everyone in the organization sees it with the name, in the app's top corner and while they join. The picture is drawn again as a small PNG on a tile that reads well in both looks, and kept as text in the same file, so it needs no server and no new way to save. An app from before this leaves it alone.
 - Settings, Organization shows people, invitations and what each person receives. Somebody who already uses the app alone can choose **Turn this into an organization** in Settings, You.
 - **Shared connections.** An administrator can give a connection that works with a key to the people they choose. It starts with nobody chosen. Each person's computer is said yes to once, by a click, and a new computer always needs a new one. Personal sign-ins, such as email, and Claude keys cannot be shared, and there is no code for it. Only an organization account on GitHub makes this safe, so it is not offered where one person's account owns the Knowledge Base.
 - **How a shared key travels.** It is locked separately for each approved computer, with its address, and left in a conversation of the private team chat that is closed to everyone but administrators. A computer opens its copy only when GitHub says its writer is an administrator now, the organization file names them, the post was never edited, and it is newer than the last one. Who receives what is written there too, and not in the organization file, so the name of a payroll service never reaches a Knowledge Base that others can read.
@@ -101,18 +102,20 @@ It looks back two weeks, or to your last commit. If a commit does not finish, ev
 
 ## From a chat to a commit
 
-**In every chat**, a card stays under your latest question: "Shall we commit your work to the Knowledge Base now?" Yes reads everything new in the chat and drafts as many commits as it needs, so the chat stays free. If an answer is still being written, the draft starts when it is finished. While a long answer scrolls by, the card folds into a small button at the top. The Commit button fills while drafts are written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
+**In every chat**, a question rises above the message box when an answer is finished: "Shall we commit your work to the Knowledge Base now?" Yes reads everything new in the chat and drafts as many commits as it needs, so the chat stays free. While an answer is still being written, and after Not now, the question is a small Commit icon on the left instead. Pointing at it shows "Commit your session now?", and pressing it drafts the work once the answer is finished. The Commit button fills while drafts are written, then turns green and counts what is ready. **Share your work** lists every draft to approve, edit or reject one by one, or to commit all at once, and anything finished in the open chat that has not been drafted. Edit takes a request in words and drafts it again. Nothing reaches the Knowledge Base until you approve it.
 
 Each space reopens on the conversation left there. New chat starts a blank one.
 
 ## Who it is for
 
-The first question in setup is what brings someone here. There are two answers, and each has a second question.
+The first question in setup is what brings someone here. There are four answers.
 
 | Answer | Then | What follows |
 | --- | --- | --- |
-| I'm taking over a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
-| I'm part of an asynchronous start-up | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
+| I work for myself | Nothing more | Workspaces for one person who does every part of the work. |
+| I own a business | Just me, me and an assistant, me and a small team, or I am the assistant | An owner gets 5 or 6 workspaces that together run the whole business, also the parts they did not mention. Their assistant gets only their own work. |
+| I'm the administrator for an organization | The whole company, operations, marketing, technology, money, sales, or something else | Whoever looks after the whole company gets an overview across every area. Everyone else gets their own area. Work is written so a teammate in another time zone can carry on from it. |
+| I'm a member of an organization | The Organization ID | The app finds the Knowledge Base the administrator set up, and asks only for what nobody else could answer: an invitation to accept, a Claude key and their own sign-ins. |
 
 The answer is kept in `settings.path` and described in `src/shared/path.ts`. Workspace suggestions, new chats, the daily brief, the tour and Help read it. It can be changed in Settings, under You: new chats and briefs follow it, and workspaces stay as they are. Anyone who set up before version 0.99 was never asked, and nothing changes for them until they choose.
 

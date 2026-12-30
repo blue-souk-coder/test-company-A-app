@@ -37,13 +37,15 @@ function Idea() {
 }
 export function Chat() {
   const { chat, live, workspace, s, phone, send, show, open } = useStore()
-  const box = useRef<HTMLDivElement>(null), stick = useRef(true), last = useRef({ top: 0, tall: 0 }), [far, setFar] = useState(false), [past, setPast] = useState<'' | 'up' | 'down'>(''), slot = useRef<{ chat: string; at: number } | null>(null), [typing, setTyping] = useState(false)
+  const box = useRef<HTMLDivElement>(null), stick = useRef(true), last = useRef({ top: 0, tall: 0 }), [far, setFar] = useState(false), slot = useRef<{ chat: string; at: number } | null>(null), [typing, setTyping] = useState(false)
   // Follows the words as they are written, until someone scrolls up to read. Reaching the end again, or the arrow, takes it up once more.
   const follow = useCallback(() => { const b = box.current; if (b && stick.current) b.scrollTop = b.scrollHeight }, [])
   const asked = chat?.items.reduce((n, i) => n + Number(i.type === 'user'), 0) ?? 0
   useLayoutEffect(() => { stick.current = true; follow() }, [chat?.id, asked, follow])
   useLayoutEffect(follow, [chat?.items.length, live, chat?.busy, s.sessions, follow])
-  const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current); const q = b.querySelector('.asked')?.getBoundingClientRect(), v = b.getBoundingClientRect(); setPast(!q ? '' : q.bottom < v.top + 26 ? 'up' : q.top > v.bottom - 60 ? 'down' : '') }
+  const moved = () => { const b = box.current!, was = last.current, gap = b.scrollHeight - b.scrollTop - b.clientHeight; if (gap < 24) stick.current = true; else if (b.scrollTop < was.top - 1 && b.scrollHeight >= was.tall) stick.current = false; last.current = { top: b.scrollTop, tall: b.scrollHeight }; setFar(gap > 160 && !stick.current) }
+  // The question rising below, or a longer message, makes this shorter. The last words stay in view.
+  useEffect(() => { const b = box.current; if (!b) return; const o = new ResizeObserver(follow); o.observe(b); return () => o.disconnect() }, [chat?.id, follow])
   const look = lookFor(s.settings.looks, workspace)
   const own = workspace ? requests(workspace.notes) : [], ideas = !workspace && s.past?.here && s.past.asks.length > 1 ? s.past.asks : !workspace ? firstAsks(s.settings.path) : own.length ? own : ['What do we already know?', 'Help me start a document', 'What is missing?']
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, ready = s.settings.lastBrief === today && s.chats.some((c) => c.id === s.settings.briefChat), pull = workspace ? s.settings.pulls[workspace.id] : undefined, feeds = workspace ? s.connections.filter((c) => c.workspaces?.includes(workspace.id)) : []
@@ -73,15 +75,15 @@ export function Chat() {
   const flow = <Streaming key={`s${place}`} text={coming} onBusy={setTyping} tick={follow} />
   const groups: (ChatItem | { type: 'looked'; list: string[] })[] = [], from = new Map<unknown, number>()
   for (const [n, i] of chat.items.entries()) { const last = groups.at(-1); if (i.type !== 'activity') { groups.push(i); from.set(i, n) } else if (last?.type === 'looked') last.list.push(i.text); else groups.push({ type: 'looked', list: [i.text] }) }
-  const end = groups.at(-1), question = groups.findLastIndex((g) => g.type === 'user'), working = chat.busy && !live && !typing
+  const end = groups.at(-1), working = chat.busy && !live && !typing
   return (
-    <><div className={far ? 'scroll far' : 'scroll'} ref={box} onScroll={moved} onWheel={(e) => { if (e.deltaY < 0 && box.current!.scrollTop > 0) stick.current = false }}>
+    <><div className="scroll" ref={box} onScroll={moved} onWheel={(e) => { if (e.deltaY < 0 && box.current!.scrollTop > 0) stick.current = false }}>
       <div className="talk">{chat.earlier && <div className="notice" role="note">From an earlier setup{chat.earlier && ` of ${chat.earlier}`}. Write here to carry on, and this chat joins the ones you have now.</div>}
         {groups.map((g, i) => {
           const it = (() => {
             if (from.get(g) === place && coming) return flow
             if (typing && (from.get(g) ?? (g === end ? Infinity : -1)) > place) return null
-            if (g.type === 'user') return <Fragment key={i}><div className={i === question ? 'mine asked' : 'mine'}>{g.text}</div>{i === question && <Ask key={chat.id} asked={asked} past={past} />}</Fragment>
+            if (g.type === 'user') return <div key={i} className="mine">{g.text}</div>
             if (g.type === 'assistant') return <Text key={i}>{g.text}</Text>
             if (g.type === 'notice') return <div key={i} className="notice" role="status">{g.text}</div>
             if (g.type === 'looked') return g === end && working ? null : <details key={i} className="looked"><summary>{g.list.length === 1 ? g.list[0] : `Checked ${g.list.length} things`}</summary><ul>{g.list.map((t, n) => <li key={n}>{t}</li>)}</ul></details>
@@ -99,7 +101,7 @@ export function Chat() {
         <div className="foot" />
       </div>
     </div>
-    <div className="to-end">{far && <button aria-label="Go to the latest" title="Go to the latest" onClick={() => { const b = box.current!; stick.current = true; setFar(false); b.scrollTo({ top: b.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><Icon name="down" size={18} />{(chat.busy || typing) && <i aria-hidden="true" />}</button>}</div></>
+    <div className="to-end">{far && <button aria-label="Go to the latest" title="Go to the latest" onClick={() => { const b = box.current!; stick.current = true; setFar(false); b.scrollTo({ top: b.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><Icon name="down" size={18} />{(chat.busy || typing) && <i aria-hidden="true" />}</button>}</div><Ask key={chat.id} asked={asked} resting={!chat.busy && !typing} /></>
   )
 }
 
@@ -107,15 +109,14 @@ function FromChief() { const { s } = useStore(); return <div className="from-chi
 
 /** Chats where Not now was the answer, and how far along they were. */
 const later = new Map<string, number>()
-/** Stays with the session, under the latest question. While the answer scrolls by it is one small button, still in view, so the work can be committed at any moment. */
-function Ask({ asked, past }: { asked: number; past: '' | 'up' | 'down' }) {
+/** The space between the words and the message box. When an answer is finished, the question rises here. Until then, and after Not now, it is one small icon on the left that says what it does when pointed at. It never covers the words. */
+function Ask({ asked, resting }: { asked: number; resting: boolean }) {
   const { s, chat, workspace, api, act, show, phone } = useStore(), me = s.sessions[chat!.id], box = useRef<HTMLDivElement>(null), [put, setPut] = useState(later.get(chat!.id))
-  if (!me || chat!.earlier) return null
-  if (!me.ask) return <button className="ask line" disabled={phone} onClick={() => show({ kind: 'commit' })}>{me.said}</button>
+  if (!me || chat!.earlier) return <div className="dock" />
+  if (!me.ask) return <div className="dock"><button className="ask-line" disabled={phone} onClick={() => show({ kind: 'commit' })}>{me.said}</button></div>
   const go = () => { const fly = lift(box.current!); void act(async () => { await api.commitSession({ chat: chat!.id }); fly() }) }
-  const folded = put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')
-  if (past || folded) return <div className={`ask-seat${folded ? ' low' : ''}${past === 'up' ? ' over' : ''}`}><div className="ask small" ref={box}><button onClick={go}><Icon name="commit" size={16} />Commit this session</button></div></div>
-  return <div className="ask-seat"><div className="ask" ref={box} role="group" aria-label="Commit this session"><span className="ask-mark"><Plate size={34} grains={420} still /></span><span className="grow">{me.said && <small>{me.said}</small>}Shall we commit your work to the Knowledge Base now?</span><div><button className="quiet" onClick={() => { later.set(chat!.id, asked); setPut(asked) }}>Not now</button><button className="primary" onClick={go}>Yes, draft it</button></div></div></div>
+  if (!resting || put === asked || (!!workspace && workspace.save_prompts !== 'when-finished')) return <div className="dock"><div className={phone ? 'nub open' : 'nub'} ref={box}><button aria-label="Commit this session" onClick={go}><Icon name="commit" size={17} /><span>Commit your session now?</span></button></div></div>
+  return <div className="dock asking"><div><div className="ask" ref={box} role="group" aria-label="Commit this session"><span className="ask-mark"><Plate size={34} grains={420} still /></span><span className="grow">{me.said && <small>{me.said}</small>}Shall we commit your work to the Knowledge Base now?</span><div><button className="quiet" onClick={() => { later.set(chat!.id, asked); setPut(asked) }}>Not now</button><button className="primary" onClick={go}>Yes, draft it</button></div></div></div></div>
 }
 const MADE = { pdf: 'PDF', document: 'Word document', spreadsheet: 'Spreadsheet', slides: 'Slides' }
 /** A file made in this chat. It opens in the Mac's own apps, and a copy goes wherever the person says. */

@@ -138,7 +138,7 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
           {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}
         </article>) })}
       {(p.rules || p.policy) && open_ && !p.problems.length && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. {p.first ? 'I have looked these files over.' : p.rules ? signers(s.settings.path).agreed : 'I have looked it over.'}</span></label>}
-      <details className="tech"><summary>Show technical details</summary><pre>{p.diff}</pre></details>
+      <details className="tech"><summary>Show technical details</summary><pre>{p.diff.replace(/(data:image\/png;base64,)[A-Za-z0-9+/=]+/g, '$1 (a picture)')}</pre></details>
       {p.url && (phone ? <a className="source" href={p.url} target="_blank" rel="noreferrer noopener">See it on GitHub</a> : <button className="source" onClick={() => void act(() => api.openExternal({ url: p.url! }))}>See it on GitHub</button>)}
     </Sheet>
   )

@@ -90,7 +90,7 @@ export class Organization {
   /** The file, from what was filled in. In a Knowledge Base anyone can read, people and services stay out of it without a yes of their own. */
   private compose(d: OrgDraft, id: string, open: boolean): Org {
     const me = this.me(), you: Person = { login: me, name: d.you.name, title: d.you.title, area: d.you.area, admin: true }, hidden = open && !d.named
-    return { format: FORMAT, id, name: d.name, about: d.about, works: d.works, zones: d.zones, claude: d.claude, connections: hidden ? [] : d.connections.map((kind) => ({ kind })), people: hidden ? [] : [you, ...d.people.filter((p) => !same(p.login, me))], workspaces: d.workspaces ?? [], by: hidden ? null : { name: d.you.name, login: me }, key: this.d.key() }
+    return { format: FORMAT, id, name: d.name, about: d.about, works: d.works, zones: d.zones, claude: d.claude, connections: hidden ? [] : d.connections.map((kind) => ({ kind })), people: hidden ? [] : [you, ...d.people.filter((p) => !same(p.login, me))], workspaces: d.workspaces ?? [], by: hidden ? null : { name: d.you.name, login: me }, key: this.d.key(), ...(d.logo ? { logo: d.logo } : {}) }
   }
   private me() { return this.d.settings().github.replace(/^\d+\+/, '') }
 
@@ -220,14 +220,14 @@ export class Organization {
 
   private pending() { return this.d.proposals.raw().find((p) => ['ready', 'stuck'].includes(p.status) && !p.url && p.files.some((f) => f.path === ORG_FILE)) ?? null }
   /** Drafts a change to the file. It waits, like everything else, for a person to approve it. */
-  async change(edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces'>>, named = false): Promise<Proposal> {
+  async change(edit: Partial<Pick<Org, 'about' | 'works' | 'zones' | 'claude' | 'connections' | 'people' | 'workspaces' | 'logo'>>, named = false): Promise<Proposal> {
     await this.mustRun(); await this.d.refresh(); const old = this.pending()
     if (this.d.proposals.raw().some((p) => ['saving', 'checking'].includes(p.status) && p.files.some((f) => f.path === ORG_FILE))) throw new Error('Your last change is still on its way to GitHub. Try again in a minute.')
     const read = old ? readOrg(this.d.proposals.pages(old.id).find((f) => f.path === ORG_FILE)?.content ?? '') : null, now = read && 'org' in read ? read.org : this.file().org
     if (!now) throw new Error(this.file().trouble === 'newer' ? 'This organization was changed with a newer version of the app. Update this one first.' : 'The organization file cannot be read, so it cannot be changed here.')
     const next: Org = { ...now, ...edit }, open = await this.d.isPublic(); if (open === null) throw new Error(NO_NET)
     if (open && (next.people.length || next.connections.length)) { if (!named && !this.named()) throw new Error('Anyone on the internet can read this Knowledge Base. Say yes to naming people and services in it first.'); this.kept.value.namedFor = this.kb; this.kept.save() }
-    const about = Object.keys(edit), what = about.length === 1 ? { about: 'the description', works: 'how we work', zones: 'our time zones', claude: 'the Claude policy', connections: 'the connections', people: 'the people', workspaces: 'the suggested workspaces' }[about[0] as keyof typeof edit] : 'the organization'
+    const about = Object.keys(edit), what = about.length === 1 ? { about: 'the description', works: 'how we work', zones: 'our time zones', claude: 'the Claude policy', connections: 'the connections', people: 'the people', workspaces: 'the suggested workspaces', logo: 'the logo' }[about[0] as keyof typeof edit] : 'the organization'
     return this.d.proposals.organization({ title: `Change ${what}`, summary: `${this.d.settings().name} changed this on the Organization page.${bindsAll(now, next) ? ' It binds everyone, so it asks for a second yes.' : ''}`, content: writeOrg(next), ...(old ? { id: old.id } : {}) })
   }
 

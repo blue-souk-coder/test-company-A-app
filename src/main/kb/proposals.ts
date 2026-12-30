@@ -21,6 +21,8 @@ export const ProposeInput = z.object({
   proposal_id: z.string().optional()
 })
 
+/** The one line that holds a picture, where letters fall in any order */
+const LOGO = /^\+ {2}"logo": "data:image\/png;base64,[A-Za-z0-9+/]+={0,2}",?$/
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,})/
 const orgIn = (text: string): Org | null => { const r = readOrg(text); return 'org' in r ? r.org : null }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'change'
@@ -124,7 +126,7 @@ export class Proposals {
       const mine = diff.split(/^diff --git /m).find((d) => d.includes(` b/${f}\n`)) ?? ''
       if (/^\+(?!\+\+).*\u2014/m.test(mine)) out.push(`${f}: replace the em-dashes`)
     }
-    if (pages.some((f) => SECRET.test(readFileSync(join(p.dir, f), 'utf8'))) || diff.split('\n').some((l) => l.startsWith('+') && SECRET.test(l))) out.push('This looks like it contains a password or key. Remove it')
+    if (pages.some((f) => SECRET.test(readFileSync(join(p.dir, f), 'utf8'))) || diff.split('\n').some((l) => l.startsWith('+') && !LOGO.test(l) && SECRET.test(l))) out.push('This looks like it contains a password or key. Remove it')
     return [...new Set(out)]
   }
 

@@ -20,7 +20,7 @@ About 40 minutes, for the administrator, on their own Windows 11 or Windows 10 c
 
 ## The whole setup
 
-9. Choose **I don't have one**, then the choice for an organization. Go through every step to **Launch**, with two made-up people and a new GitHub organization.
+9. Choose **I'm the administrator for an organization**. Go through every step to **Launch**, with two made-up people and a new GitHub organization.
 10. Close the app halfway through once, and open it again. It carries on where you were.
 11. Send the Organization ID to somebody on a Mac. They join, and each of you sees the other in the team chat.
 

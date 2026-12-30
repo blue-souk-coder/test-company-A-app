@@ -6,7 +6,7 @@ import { ORG_FILE } from '../src/shared/org'
 import { FERNHILL, hub } from './hub'
 import { fakeClaude, git, makeWorld } from './world'
 import type { OrgDraft } from '../src/shared/org'
-import { asks, computer, head, made, ready, step } from './company'
+import { asks, computer, head, made, member, ready, square, step } from './company'
 
 test.describe.configure({ mode: 'parallel' })
 test('an administrator with nothing sets up a whole organization', async () => {
@@ -16,9 +16,9 @@ test('an administrator with nothing sets up a whole organization', async () => {
     const nadia = await computer(world, 'nadia-osei', 0), p = nadia.page
     try {
       await step('the administrator starts with nothing', async () => {
-        await nadia.press('I don\u2019t have one'); await nadia.press(/^I\u2019m setting it up for my organization/); await nadia.press('The whole company'); await nadia.press('Continue')
+        await nadia.press(/^I\u2019m the administrator for an organization/); await nadia.press('The whole company'); await nadia.press('Continue')
         await head(p, 'Set up once, for everyone'); await nadia.shot('checklist'); await nadia.press('Begin')
-        await head(p, 'About your organization'); await p.getByLabel('Name of the organization').fill('Fernhill Supply'); await p.getByLabel('What the organization does').fill('We sell garden tools to small nurseries.'); await p.getByLabel('How the team works').fill('Two shifts, with one meeting on Mondays.'); await nadia.shot('about'); await nadia.press('Continue')
+        await head(p, 'About your organization'); await p.getByLabel('Name of the organization').fill('Fernhill Supply'); await p.getByLabel('What the organization does').fill('We sell garden tools to small nurseries.'); await p.getByLabel('How the team works').fill('Two shifts, with one meeting on Mondays.'); await p.getByLabel('Logo').setInputFiles({ name: 'fernhill.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120"><circle cx="90" cy="60" r="34" fill="#1f5b3f"/><path d="M140 40h190v12H140zM140 68h120v12H140z" fill="#1f5b3f"/></svg>') }); await expect(p.locator('.logo-pick img')).toBeVisible(); await nadia.shot('about'); await nadia.press('Continue')
         await head(p, 'A little about you'); await p.getByLabel('Your name').fill('Nadia Osei'); await p.getByLabel('Your title').fill('Owner'); await nadia.shot('you'); await nadia.press('Continue')
       })
       await step('makes the GitHub organization, and the app notices', async () => {
@@ -45,7 +45,7 @@ test('an administrator with nothing sets up a whole organization', async () => {
       await step('looks everything over', async () => { await head(p, 'Ready to launch'); await nadia.shot('review'); expect(g.log.filter((l) => !/ GET /.test(l)), 'nothing was made or sent before Launch').toEqual([]) })
       await step('launches', async () => {
         await nadia.press('Launch'); await expect(p.getByText('Six specialists set out')).toBeVisible({ timeout: 10_000 }); await expect(p.getByRole('button', { name: 'See your Organization ID' })).toBeVisible({ timeout: 90_000 }); await nadia.shot('launched'); await nadia.press('See your Organization ID')
-        await head(p, 'Fernhill Supply is ready'); id = (await p.getByLabel('Organization ID').textContent())!; expect(id).toBe('FERNHILL-14SC-0PJ6'); await nadia.shot('ready'); await nadia.press(/^Open Fernhill Supply/); await expect(p.getByRole('navigation', { name: 'workspaces' })).toBeVisible({ timeout: 25_000 })
+        await head(p, 'Fernhill Supply is ready'); await expect(p.locator('.logo-top img')).toBeVisible(); id = (await p.getByLabel('Organization ID').textContent())!; expect(id).toBe('FERNHILL-14SC-0PJ6'); await nadia.shot('ready'); await nadia.press(/^Open Fernhill Supply/); await expect(p.getByRole('navigation', { name: 'workspaces' })).toBeVisible({ timeout: 25_000 })
       })
       expect(g.repo('fernhill/fernhill-supply-knowledge-base')!.asked.map((i) => [i.to, i.level])).toEqual([['theo-lind', 'push'], ['priya-raman', 'admin'], ['jonah-vale', 'push'], ['mara-quinn', 'push']]); expect(git(w.origin, 'show', `main:${ORG_FILE}`)).not.toContain('a-made-up-company-stand-in-key'); expect(nadia.errors).toEqual([])
     } finally { await nadia.app.close() }
@@ -62,12 +62,12 @@ test('four people join by the ID, and nobody else gets in', async () => {
     await Promise.all(([['theo-lind', 'Theo Lind', 'Operations manager'], ['priya-raman', 'Priya Raman', 'Marketing lead'], ['jonah-vale', 'Jonah Vale', 'Sales'], ['mara-quinn', 'Mara Quinn', 'Bookkeeper']] as const).map(async ([login, name], i) => {
       const began = Date.now(), c = await computer(world, login, i + 1), q = c.page
       try {
-        await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await head(q, 'Nadia Osei invited you'); await expect(q.getByText(`You are signed in to GitHub as ${login}.`)).toBeVisible(); if (!i) await c.shot('invited'); await c.press('Accept both')
-        await head(q, 'Already done for you'); await expect(q.getByText('Nadia Osei set up Fernhill Supply.')).toBeVisible(); await expect(q.getByText('You are in it.')).toBeVisible(); if (!i) await c.shot('done-for-you', 1400); await c.press('Continue')
+        await member(c); await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await head(q, 'Nadia Osei invited you'); await expect(q.getByText(`You are signed in to GitHub as ${login}.`)).toBeVisible(); if (!i) await c.shot('invited'); await c.press('Accept both')
+        await head(q, 'Already done for you'); await expect(q.locator('.logo-top img')).toBeVisible(); await expect(q.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 }); await expect(q.getByText('Nadia Osei set up Fernhill Supply.')).toBeVisible(); await expect(q.getByText('You are in it.')).toBeVisible(); if (!i) await c.shot('done-for-you', 1400); await c.press('Continue')
         await head(q, 'A little about you'); await expect(q.getByLabel('Your name')).toHaveValue(name); if (!i) await c.shot('you'); await c.press('Continue')
         await head(q, 'Your Claude key'); await expect(q.getByText('Nadia Osei gives you yours')).toBeVisible(); if (!i) await c.shot('key'); await q.locator('input[type=password]').fill('a-made-up-company-stand-in-key'); await c.press('Check and store it')
         await head(q, 'Sign in to your apps'); if (!i) await c.shot('apps'); await c.press(/^Continue/)
-        await head(q, 'Start with a question'); if (!i) await c.shot('slide'); await c.press('Skip this'); await expect(q.getByRole('navigation', { name: 'workspaces' })).toBeVisible({ timeout: 25_000 }); took[login] = Date.now() - began; if (!i) await c.shot('inside', 2500)
+        await head(q, 'Start with a question'); if (!i) await c.shot('slide'); await c.press('Skip this'); await expect(q.getByRole('navigation', { name: 'workspaces' })).toBeVisible({ timeout: 25_000 }); took[login] = Date.now() - began; await expect(q.getByRole('img', { name: 'Fernhill Supply, Knowledge Base' })).toBeVisible(); expect(await q.title()).toBe('Fernhill Supply\u2019s Knowledge Base'); if (!i) await c.shot('inside', 2500)
         expect(c.errors).toEqual([])
       } finally { await c.app.close() }
     }))
@@ -77,7 +77,7 @@ test('four people join by the ID, and nobody else gets in', async () => {
       const sol = await computer(world, 'sol-reyes', 6), q = sol.page
       try {
         // One letter wrong is caught as it is typed, before anybody is asked
-        await q.getByLabel('Organization ID').fill(id.replace(/6$/, '7')); await sol.press('Continue'); await expect(q.getByText('That ID is not quite right')).toBeVisible()
+        await member(sol); await q.getByLabel('Organization ID').fill(id.replace(/6$/, '7')); await sol.press('Continue'); await expect(q.getByText('That ID is not quite right')).toBeVisible()
         await q.getByLabel('Organization ID').fill(id); await sol.press('Continue'); await head(q, 'Ask your administrator'); await expect(q.getByText('There is no invitation for sol\u2011reyes yet, or this ID is wrong.')).toBeVisible(); await expect(q.locator('body')).not.toContainText(/Fernhill Supply|Nadia/); await sol.shot('not-invited')
         g.invite('sol-reyes', 'nadia-osei'); await head(q, 'Nadia Osei invited you'); expect(sol.errors.filter((e) => !/404/.test(e))).toEqual([])
       } finally { await sol.app.close() }
@@ -96,6 +96,7 @@ test('the administrator looks after it on the Organization page', async () => {
         await expect(q.getByRole('navigation', { name: 'workspaces' })).toBeVisible({ timeout: 25_000 })
         await expect(async () => { await q.keyboard.press('ControlOrMeta+,'); await expect(q.getByRole('tab', { name: 'Organization' })).toBeVisible({ timeout: 1000 }) }).toPass({ timeout: 15_000 }) // A key pressed as the window opens can be missed
         await q.getByRole('tab', { name: 'Organization' }).click(); await expect(q.getByText('Joined').first()).toBeVisible({ timeout: 15_000 }); await again.shot('org-page'); await q.locator('.settings .part').evaluate((e) => e.scrollTo(0, e.scrollHeight)); await again.shot('org-page-end'); await asks(again)('update', { theme: 'light' }); await again.shot('org-page-light'); await asks(again)('update', { theme: 'dark' })
+        await q.locator('.set', { hasText: 'Logo' }).first().getByRole('button', { name: 'Change' }).click(); await q.getByLabel('Logo').setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from(square(300).split(',')[1]!, 'base64') }); await expect(q.getByRole('button', { name: 'Draft the change' })).toBeEnabled(); await again.shot('logo'); await q.getByRole('button', { name: 'Draft the change' }).click(); await expect(q.getByText('The logo is a new one')).toBeVisible({ timeout: 15_000 }); await q.getByText('Show technical details').click(); await expect(q.locator('pre')).toContainText('(a picture)'); await again.shot('logo-review'); await q.getByRole('button', { name: 'Reject' }).click(); await expect(q.getByText('Review this commit')).toHaveCount(0); await q.keyboard.press('ControlOrMeta+,'); await q.getByRole('tab', { name: 'Organization' }).click()
         await q.getByRole('button', { name: 'Remove Jonah Vale' }).click(); await expect(q.getByText('It cannot take back files they already copied')).toBeVisible(); await again.shot('remove'); await q.getByRole('button', { name: 'Remove from GitHub too' }).click()
         await expect(q.getByText('Review this commit')).toBeVisible(); await expect(q.getByRole('button', { name: 'Approve and commit' })).toBeEnabled(); await again.shot('remove-review'); expect(g.repo('fernhill/fernhill-supply-knowledge-base')!.people['jonah-vale']).toBeUndefined(); expect(again.errors).toEqual([])
       } finally { await again.app.close() }
@@ -132,7 +133,7 @@ test('setup that was closed halfway carries on from the same step', async () => 
   const world = await made(structuredClone(FERNHILL.orgs))
   try {
     let c = await computer(world, 'priya-raman', 10, 'seen'), q = c.page
-    try { await head(q, 'Do you have an Organization ID?'); await asks(c)('orgSave', { name: 'Birch Heating', about: 'We fix boilers.', at: 'people', people: [{ login: 'theo-lind', name: 'Theo Lind', title: 'Fitter', area: 'operations', admin: false }] }) } finally { await c.app.close() }
+    try { await head(q, 'How will you use it?'); await asks(c)('orgSave', { name: 'Birch Heating', about: 'We fix boilers.', at: 'people', people: [{ login: 'theo-lind', name: 'Theo Lind', title: 'Fitter', area: 'operations', admin: false }] }) } finally { await c.app.close() }
     c = await computer(world, 'priya-raman', 11, true); q = c.page; try { await head(q, 'Who is joining?'); await expect(q.getByText('Fitter, Operations')).toBeVisible(); await c.shot('resumed') } finally { await c.app.close() }
   } finally { world.done() }
 })
@@ -144,7 +145,7 @@ test('joining survives an old invitation, no internet and a closed app', async (
     // An invitation that ran out, then no internet, then a new invitation
     g.age('theo-lind'); let c = await computer(world, 'theo-lind', 12, 'seen'), q = c.page
     try {
-      await q.getByLabel('Organization ID').fill(id.toLowerCase().replaceAll('-', ' ')); await c.press('Continue'); await head(q, 'Your invitation ran out'); await c.shot('expired'); await c.press('Use another GitHub account'); await head(q, 'Use another account'); await c.shot('other-account'); await c.press('Stay with theo-lind')
+      await member(c); await q.getByLabel('Organization ID').fill(id.toLowerCase().replaceAll('-', ' ')); await c.press('Continue'); await head(q, 'Your invitation ran out'); await c.shot('expired'); await c.press('Use another GitHub account'); await head(q, 'Use another account'); await c.shot('other-account'); await c.press('Stay with theo-lind')
       g.offline(true); await head(q, 'No connection to GitHub'); await c.shot('offline'); g.offline(false); await head(q, 'Your invitation ran out'); g.invite('theo-lind', 'nadia-osei'); await head(q, 'Nadia Osei invited you'); await c.press('Accept both'); await head(q, 'Already done for you')
     } finally { await c.app.close() }
     // Closed before the end: the same place is waiting, with nothing to type again
@@ -159,8 +160,8 @@ test('a damaged organization file, or one from a newer app, stops nobody and ope
     // An ID for a Knowledge Base whose organization file was never written, or was damaged
     git(world.w.dir, 'clone', '--quiet', world.w.origin, join(world.w.dir, 'elsewhere')); const at = join(world.w.dir, 'elsewhere'), put = (text: string) => { writeFileSync(join(at, ORG_FILE), text); git(at, 'add', '-A'); git(at, '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qm', 'x'); git(at, 'push', '-q', 'origin', 'HEAD:main') }
     put('{ "format": 1, "people": "all of them", "admin": true }'); let c = await computer(world, 'mara-quinn', 14, 'seen'), q = c.page
-    try { await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await c.press('Accept both'); await head(q, 'One file could not be read'); await c.shot('damaged'); await c.press('Carry on without it'); await head(q, 'A little about you') } finally { await c.app.close() }
+    try { await member(c); await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await c.press('Accept both'); await head(q, 'One file could not be read'); await c.shot('damaged'); await c.press('Carry on without it'); await head(q, 'A little about you') } finally { await c.app.close() }
     put('{ "format": 9 }'); c = await computer(world, 'jonah-vale', 15, 'seen'); q = c.page
-    try { await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await c.press('Accept both'); await head(q, 'This app is too old'); await c.shot('too-old') } finally { await c.app.close() }
+    try { await member(c); await q.getByLabel('Organization ID').fill(id); await c.press('Continue'); await c.press('Accept both'); await head(q, 'This app is too old'); await c.shot('too-old') } finally { await c.app.close() }
   } finally { world.done() }
 })

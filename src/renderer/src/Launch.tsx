@@ -70,7 +70,7 @@ export function Launch({ work, onRetry, onBack, onDone }: { work: Work; onRetry:
   const leave = () => { if (left.current) return; left.current = true; setLeaving(true); setTimeout(onDone, calm() ? 0 : 650) }
   const built = <ul className="built" role="progressbar" aria-label="Building your Knowledge Base" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(work.goal * 100)}>{['GitHub', `This ${PC}`, work.team ? 'Your people' : 'Your tools'].map((x, i) => <li key={x} className={part > i ? 'done' : part === i ? 'now' : ''}>{x}</li>)}</ul>
   const says = [
-    [work.fresh ? 'Creating your repository on GitHub.' : 'Opening your repository on GitHub.', 'Where your work is kept safe, with its history.'],
+    work.team ? [work.fresh ? 'Creating your company\u2019s Knowledge Base on GitHub.' : 'Setting up your company\u2019s Knowledge Base on GitHub.', 'One place for everyone\u2019s work, with its history.'] : [work.fresh ? 'Creating your repository on GitHub.' : 'Opening your repository on GitHub.', 'Where your work is kept safe, with its history.'],
     [`Making your copy on this ${PC}.`, 'It stays up to date by itself from now on.'],
     work.team ? ['Bringing your people in.', 'The team chat first, then an invitation for each person.'] : work.tools ? ['Connecting your tools.', 'Each one is checked, and only ever read.'] : ['Bringing it into tune.', 'No tools yet. You can add them any time in Settings.']
   ][Math.min(part, 2)]!

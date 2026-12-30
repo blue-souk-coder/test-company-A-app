@@ -16,6 +16,14 @@ export const LISTED = [...GOOGLE_KINDS, 'mercury', 'github', ...(Object.keys(SIG
 export type Listed = (typeof LISTED)[number]
 export const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 
+/** How long a logo may be, as text. Around 30 KB, so the file stays quick to fetch. */
+export const LOGO_MAX = 40_000
+/** The size of a small PNG written as text, or nothing when it is anything else. A picture that says it is huge is not opened. */
+export function logoSize(t: string): { w: number; h: number } | null {
+  if (t.length > LOGO_MAX || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(t)) return null
+  try { const b = atob(t.slice(22, 54)), n = (i: number) => [0, 1, 2, 3].reduce((x, k) => x * 256 + b.charCodeAt(i + k), 0), w = n(16), h = n(20); return w > 0 && h > 0 && w <= 640 && h <= 640 ? { w, h } : null } catch { return null }
+}
+export const LogoSchema = z.string().max(LOGO_MAX).refine((t) => !t || !!logoSize(t))
 const line = (n: number) => z.string().trim().max(n).regex(/^[^<>\n]*$/), folder = z.string().regex(/^[a-z][a-z0-9-]*\/([a-z0-9-]+\/)*$/)
 export const PersonSchema = z.object({ login: z.union([z.literal(''), z.string().regex(LOGIN)]), name: line(60).min(1), title: line(60).default(''), area: z.enum(SEATS).catch('other'), admin: z.boolean().default(false) })
 export type Person = z.infer<typeof PersonSchema>
@@ -30,7 +38,9 @@ export const OrgSchema = z.looseObject({
   claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60).default([]), people: z.array(PersonSchema).max(500).default([]),
   workspaces: z.array(SuggestionSchema).max(40).default([]), by: z.object({ name: line(60), login: z.string().regex(LOGIN) }).nullable().default(null),
   /** The administrator's public chat key. Nothing uses it to open anything yet. */
-  key: z.string().regex(/^[\w-]{43}$/).nullable().default(null)
+  key: z.string().regex(/^[\w-]{43}$/).nullable().default(null),
+  /** Shown to everyone in it. One that is not sound is left out, and nothing else is lost. */
+  logo: LogoSchema.optional().catch(undefined)
 })
 export type Org = z.infer<typeof OrgSchema>
 export type Trouble = 'newer' | 'unreadable'
@@ -48,10 +58,9 @@ export function readOrg(text: string): { org: Org } | { trouble: Trouble } {
 const SECRET = /(?<![A-Za-z0-9])(?:(?:ghp_|gho_|ghu_|ghs_|github_pat_|AKIA)[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{16,}|xox[abp]-[A-Za-z0-9-]{10,}|GOCSPX-[\w-]{10,})/
 /** The file as it is saved: always in the same order, so two people's versions compare line by line. Anything that looks like a key stops it. */
 export function writeOrg(o: Org): string {
-  const { format, id, name, about, works, zones, claude, connections, people, workspaces, by, key, ...rest } = OrgSchema.parse(o)
-  const text = `${JSON.stringify({ format, id, name, about, works, zones, claude, connections, people, workspaces, by, key, ...rest }, null, 2)}\n`
-  if (SECRET.test(text)) throw new Error('Something in it looks like a password or key. Take it out first.')
-  return text
+  const { format, id, name, about, works, zones, claude, connections, people, workspaces, by, key, logo, ...rest } = OrgSchema.parse(o), put = (logo?: string) => `${JSON.stringify({ format, id, name, about, works, zones, claude, connections, people, workspaces, by, key, ...rest, ...(logo ? { logo } : {}) }, null, 2)}\n`
+  if (SECRET.test(put())) throw new Error('Something in it looks like a password or key. Take it out first.')
+  return put(logo)
 }
 /** Rules that bind everyone, or say who decides. Changing one of them asks for a second yes. */
 export const bindsAll = (was: Org | null, now: Org | null): boolean => {
@@ -63,6 +72,7 @@ export const bindsAll = (was: Org | null, now: Org | null): boolean => {
 export type OrgStep = 'list' | 'about' | 'home' | 'claude' | 'google' | 'connections' | 'people' | 'workspaces' | 'review' | 'launch' | 'ready'
 export const ORG_STEPS: OrgStep[] = ['list', 'about', 'home', 'claude', 'google', 'connections', 'people', 'workspaces', 'review', 'launch', 'ready']
 const Draft = {
+  logo: LogoSchema,
   at: z.enum(ORG_STEPS as [OrgStep, ...OrgStep[]]), name: line(60), about: z.string().max(6000), works: z.string().max(2000), zones: z.array(z.string().max(60)).max(12),
   /** `fresh` makes a new Knowledge Base in `owner`. `link` uses one that is on GitHub already. `move` takes the one this person has now into `owner`. */
   home: z.object({ how: z.enum(['', 'fresh', 'link', 'move']), owner: z.string().max(39), repoName: z.string().max(80), repo: z.string().max(200) }),
@@ -73,7 +83,7 @@ const Draft = {
 }
 export const DraftPatch = z.object(Draft).partial()
 export type OrgDraft = z.infer<z.ZodObject<typeof Draft>> & { /** What Launch has already finished, so it can carry on where it stopped. */ done: string[]; /** The repository Launch began to make, which is therefore ours to go on filling. */ began: string }
-export const EMPTY: OrgDraft = { at: 'list', name: '', about: '', works: '', zones: [], home: { how: '', owner: '', repoName: '', repo: '' }, you: { name: '', title: '', area: 'lead' }, claude: 'company', google: '', connections: [], people: [], peopleLater: false, workspaces: null, named: false, done: [], began: '' }
+export const EMPTY: OrgDraft = { logo: '', at: 'list', name: '', about: '', works: '', zones: [], home: { how: '', owner: '', repoName: '', repo: '' }, you: { name: '', title: '', area: 'lead' }, claude: 'company', google: '', connections: [], people: [], peopleLater: false, workspaces: null, named: false, done: [], began: '' }
 
 /** Reads people out of whatever was pasted: a spreadsheet, a list with commas, or one name on each line. */
 export function readPeople(text: string): Person[] {

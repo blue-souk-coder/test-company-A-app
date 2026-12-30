@@ -16,11 +16,11 @@ const picture = (page, n) => page.screenshot({ path: join(pictures, `opened-${n}
 const must = (ok, what) => { console.log(`${ok ? 'yes' : 'NO '}  ${what}`); if (!ok) process.exitCode = 1 }
 try {
   let b; for (let i = 0; i < 60 && !b; i++) { await new Promise((r) => setTimeout(r, 500)); b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null) }
-  must(!!b, 'It opens'); const page = b.contexts()[0].pages()[0]; if (still) await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForLoadState(); const call = (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), first = page.getByText('Do you have an Organization ID?')
+  must(!!b, 'It opens'); const page = b.contexts()[0].pages()[0]; if (still) await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForLoadState(); const call = (m, x) => page.evaluate(([m, x]) => window.bridge.call(m, x), [m, x]), first = page.getByText('How will you use it?')
   await page.waitForTimeout(2500); await picture(page, 1)
   for (let i = 0; i < 60 && !await first.isVisible().catch(() => false); i++) { const go = page.getByRole('button', { name: /start|begin|continue|skip|open|meet/i }).first(); if (await go.isVisible().catch(() => false)) await go.click().catch(() => {}); await page.waitForTimeout(700) }
   must(await first.isVisible(), 'The first question shows'); await picture(page, 2)
-  await page.getByRole('button', { name: /don.t have one/ }).click(); await page.waitForTimeout(900); await picture(page, 3)
+  await page.getByRole('button', { name: /a member of an organization/ }).click(); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(900); await picture(page, 3)
   const words = await page.locator('body').innerText(); must(WIN ? !/\bMac\b|Keychain/.test(words) : true, 'The words fit this computer'); if (!WIN) must(!existsSync(join(home, 'kb')) && !readdirSync(home).some((f) => f.startsWith('.git')), 'Nothing was written to the home folder')
   await b.close()
 } catch (e) { console.error('It failed:', e.message.slice(0, 500), said.slice(-500)); process.exitCode = 1 } finally { clearTimeout(stop); p.kill() }
