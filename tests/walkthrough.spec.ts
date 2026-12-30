@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { sign } from '../src/main/team'
 import { openMenu, pastCrew } from './crew'
 import { CHIEF } from '../src/shared/chief'
-import { fakeClaude, fakeGitHub, git, makeWorld, PAGE, type Script, ON_WINDOWS, patient } from './world'
+import { fakeClaude, fakeGitHub, git, makeWorld, PAGE, type Script, ON_WINDOWS, patient, drafts } from './world'
 
 const SHOTS = resolve(process.env.SHOTS ?? 'test-results/shots')
 mkdirSync(SHOTS, { recursive: true })
@@ -295,7 +295,7 @@ test('a working day, on the Mac and the iPhone', async () => {
     if (ON_WINDOWS) {
       expect(await mac.evaluate(() => (window as any).bridge.call('phone', { action: 'pair', useAddress: true }))).toMatchObject({ error: expect.stringContaining('goes with a Mac') })
       await mac.keyboard.press('Control+,'); await expect(mac.getByRole('tab', { name: 'Knowledge Base' })).toBeVisible(); await expect(mac.getByRole('tab', { name: 'iPhone' })).toHaveCount(0); await mac.keyboard.press('Escape')
-      await mac.getByRole('button', { name: /^Commit/ }).first().click(); await mac.getByRole('button', { name: /Keep the November shipping report/ }).first().click(); await mac.getByRole('button', { name: 'Approve and commit' }).click(); await expect.poll(() => git(w.origin, 'rev-parse', 'main'), { timeout: 40_000 }).not.toBe(before); await shot(mac, 'mac-saved'); expect(errors).toEqual([]); return
+      await mac.getByRole('button', { name: /^Commit/ }).first().click(); await mac.getByRole('button', { name: /Keep the November shipping report/ }).first().click(); await mac.getByRole('button', { name: 'Approve and commit' }).click(); await expect.poll(() => git(w.origin, 'rev-parse', 'main'), { timeout: 40_000 }).not.toBe(before).catch(async (e) => { console.log(await drafts(mac)); await shot(mac, 'mac-not-saved'); throw e }); await shot(mac, 'mac-saved'); expect(errors).toEqual([]); return
     }
     // The iPhone picks up the same work
     const { value } = await mac.evaluate(() => (window as any).bridge.call('phone', { action: 'pair', useAddress: true }))

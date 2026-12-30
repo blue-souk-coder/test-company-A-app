@@ -97,6 +97,8 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
 
 /** The app looks and behaves as on Windows, on a real one or dressed as one. */
 export const ON_WINDOWS = process.platform === 'win32' || process.env.TCA_TEST_OS === 'win32'
+/** Where each draft stands, for a commit that did not arrive. */
+export const drafts = (page: { evaluate: (f: () => Promise<string>) => Promise<string> }) => page.evaluate(async () => { const s = (await (window as any).bridge.call('state')).value; return JSON.stringify({ drafts: s.proposals.map((p: any) => [p.title, p.status, p.note, p.problems, p.sentAt, p.url]), sync: s.sync, now: new Date().toISOString() }) })
 /** GitHub's Windows machines have no graphics card, so scenes take longer to draw there. */
 export const patient = (ms: number) => (process.platform === 'win32' ? ms * 4 : ms)
 /** A Git command that was still running can hold a folder for a moment, and Node does not always wait for it. */
