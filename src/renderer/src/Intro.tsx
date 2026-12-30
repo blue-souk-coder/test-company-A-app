@@ -59,7 +59,9 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
   const [line, setLine] = useState(still ? 3 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null), [cover, setCover] = useState(!!setup), wait = useRef(!!setup)
   useEffect(() => {
     const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!)
-    const pace = steady(); let frame = 0, t = 0, last = 0, said = -1, warm = 0
+    const pace = steady(); let frame = 0, t = 0, last = 0, said = -1, warm = 0, seen = 0, late = false
+    // A computer that cannot keep up is not made to wait: ten seconds behind, the opening goes to its end
+    const watch = setInterval(() => { if (still || document.hidden || wait.current) return; if (++seen > CUES.at(-1)! + 10) { late = true; if (said < 3) setLine(said = 3); clearInterval(watch) } }, 1000)
     // Every effect is drawn once, unseen, before the clock starts, so the graphics card has it ready when its moment comes
     const draw = (now: number) => {
       if (still) { setLine(3); return paint(14) } // Also when motion is switched off halfway
@@ -67,7 +69,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
       if (warm < WARM.length) { paint(WARM[warm++]!); if (warm === WARM.length) { paint(0); setReady(true) } return }
       if (wait.current) { last = 0; return }
       // One clock for the words and the picture. After a pause it carries on from where it was instead of jumping ahead.
-      t += pace(last ? now - last : 0); last = now
+      t = Math.max(late ? CUES.at(-1)! : 0, t + pace(last ? now - last : 0)); last = now
       paint(t)
       const next = CUES.filter((at) => t >= at).length - 1
       if (next !== said) setLine(said = next)
@@ -76,7 +78,7 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
     draw(0)
     const again = () => draw(0)
     if (still) addEventListener('resize', again)
-    return () => { cancelAnimationFrame(frame); removeEventListener('resize', again) }
+    return () => { clearInterval(watch); cancelAnimationFrame(frame); removeEventListener('resize', again) }
   }, [still])
   useEffect(() => { if (!again || still || line !== 3 || story) return; const t = setTimeout(tell, 2600); return () => clearTimeout(t) }, [again, still, line, story])
   useEffect(() => { if (!again) return; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
