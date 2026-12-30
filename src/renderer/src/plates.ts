@@ -134,11 +134,6 @@ const drift: Plate = (g) => {
   const pot = (x: number, y: number) => 1.9 * fbm(x / 520 + 3, y / 420 + 11, 3) + 0.0007 * y
   for (let i = 0; i < 2300; i++) { let x = -120 + 1600 * rand(i, 1), y = 640 + 1020 * rand(i, 2); const b = rand(i, 3) ** 3, n = 46 + Math.round(60 * rand(i, 4)), p: number[] = []; for (let k = 0; k < n; k++) { p.push(x, y); const e = 3, dx = (pot(x, y + e) - pot(x, y - e)), dy = -(pot(x + e, y) - pot(x - e, y)), r = hypot(dx, dy) || 1; x += dx / r * 5; y += dy / r * 5 } cutLine(g, p, p.filter((_, k) => k % 2).map((_, k) => (0.55 + 1.5 * b) * sin(PI * (k + 0.5) / n)), 0.25 + 0.75 * b) }
 }
-const rain: Plate = (g) => {
-  const drops = [[330, 1330, 420, 1], [900, 1120, 210, 0.7], [150, 1010, 150, 0.6], [610, 960, 90, 0.5], [860, 1480, 180, 0.7], [1240, 1330, 170, 0.5]] as const
-  for (const [X, Y, R, a] of drops) { const flat = 0.3 + 0.1 * (Y - 950) / 600; for (let k = 0, r = 5 + R * 0.03; r < R; k++, r += 5 + R * 0.022 + r * 0.045) { const fade = (1 - r / R) ** 0.7, p: number[] = [], w: number[] = []; for (let i = 0; i <= 180; i++) { const t = i / 180 * TAU; p.push(X + cos(t) * r, Y + sin(t) * r * flat); w.push((0.4 + 3.4 * smooth(-0.2, 1, cos(t - (k % 2 ? 0.7 : 3.9))) ** 1.4) * (0.35 + 0.65 * fade)) } cutLine(g, p, w, a * fade) } }
-  for (let k = 0; k < 70; k++) { const f = (k / 69) ** 1.5, y = 900 + 700 * f, p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 7) { const near = min(...drops.map(([X, Y, R]) => hypot(x - X, (y - Y) / 0.36) / R)); p.push(x, y + 2 * sin(x / 70 + k)); w.push((0.4 + 0.9 * f) * smooth(0.5, 0.78, noise(x / (60 + 80 * f) + k * 5.1, k * 2.3)) * smooth(0.95, 1.25, near)) } cutLine(g, p, w, 0.55) }
-}
 
 /** Mountains across still water. The water gives them back a little darker, in level strokes. */
 const lake: Plate = (g) => {
@@ -171,20 +166,6 @@ const circle: Plate = (g) => {
   for (let k = 0; k < 150; k++) { const t = k / 149 * 2 - 1, own = rand(k, 4), end = long * (0.8 + 0.2 * (1 - abs(t) ** 2) - 0.16 * own), p: number[] = [], w: number[] = []; for (let i = 0; i <= 300; i++) { const f = i / 300, a = start + end * f, press = 0.62 + 0.62 * sin(PI * min(1, f * 1.15 + 0.08)) ** 0.8 * (1 - 0.35 * f), r = R + 14 * sin(a * 2 + 0.6) - 26 * f + t * 47 * press + 2 * noise(f * 9, k), dry = smooth(0.42, 1.05, f + 0.32 * (own - 0.5)), wet = 1 - dry * smooth(0.3, 0.62, noise(f * 26 + k * 7.3, k * 3.1)); p.push(X + cos(a) * r * 1.03, Y + sin(a) * r); w.push((0.25 + 1.05 * own) * wet * smooth(0, 0.02 + 0.03 * own, f) * smooth(1, 0.93, f)) } cutLine(g, p, w, 0.5 + 0.5 * rand(k, 8)) }
   for (let i = 0; i < 46; i++) { const a = start + long + 0.05 + 0.5 * rand(i, 1), r = R + 90 * (rand(i, 2) - 0.6); disc(g, X + cos(a) * r, Y + sin(a) * r, 0.6 + 2 * rand(i, 3) ** 4, 0.7) }
 }
-/** Three stones in raked sand. */
-const raked: Plate = (g) => {
-  const stones = [[330, 1235, 66, 0.8], [735, 1010, 38, 0.76], [452, 1290, 27, 0.8]] as const, gap = 15
-  for (let y = 760; y < TALL + 20; y += gap) { const p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 6) { p.push(x, y + 5 * sin(x / 420 + 1)); w.push(1 + 0.9 * noise(x / 60, y)) } cutLine(g, p, w, 0.5) }
-  const rake = (X: number, Y: number, from: number, to: number, flat: number, round: (a: number) => number) => { hush(g, X, Y, 0); const shape = (r: number) => span(0, TAU, 160).flatMap((a) => [X + cos(a) * (r + round(a)), Y + sin(a) * (r * flat + round(a))]); clear(g, shape(to + gap / 2)); for (let r = to; r >= from; r -= gap) cutLine(g, shape(r), span(0, TAU, 160).map((a) => 1 + 1.7 * smooth(-0.4, 1, cos(a - 3.9))), 0.8) }
-  rake(735, 1010, 52, 52 + gap * 5, 0.8, () => 0); rake(372, 1252, 128, 128 + gap * 8, 0.74, (a) => 7 * cos(2 * a + 0.4))
-  for (const [X, Y, R, flat] of stones) { const edge = (a: number) => R * (1 + 0.16 * (noise(cos(a) * 1.4 + X, sin(a) * 1.4 + Y) - 0.5) * 2), shape = span(0, TAU, 90).flatMap((a) => [X + cos(a) * edge(a), Y + sin(a) * edge(a) * flat]); clear(g, shape); for (let k = 0; k < R * 0.62; k++) { const f = k / (R * 0.62), p: number[] = [], w: number[] = []; for (const a of span(0, TAU, 90)) { const r = edge(a) * (1 - f), lit = clamp(0.5 + 0.5 * cos(a + 2.2) * (1 - f) ** 0.7 + 0.22 * f); p.push(X - R * 0.16 * f + cos(a) * r, Y - R * 0.2 * f + sin(a) * r * flat); w.push(0.3 + 1.9 * lit ** 1.8) } cutLine(g, p, w, 0.85) } }
-}
-/** A ball wound from one fine thread, lit from the upper left. */
-const sphere: Plate = (g) => {
-  const X = 420, Y = 1160, R = 335, turns = 66, n = 15000, dirs = [[0.5, 0.5]] as const
-  for (const [which, [ax, az]] of dirs.entries()) { let p: number[] = [], w: number[] = []; const lay = () => { if (p.length > 4) cutLine(g, p, w, which ? 0.45 : 0.9); p = []; w = [] }
-    for (let i = 0; i <= n; i++) { const t = i / n, z = 1 - 2 * t, r = Math.sqrt(max(0, 1 - z * z)), a = t * turns * TAU, wave = 0.11 * sin(2 * a + 3.4 * z) * r, x0 = r * cos(a), y0 = z + wave * (1 - z * z), z0 = r * sin(a), y1 = y0 * cos(ax) - z0 * sin(ax), z1 = y0 * sin(ax) + z0 * cos(ax), x2 = x0 * cos(az) - y1 * sin(az), y2 = x0 * sin(az) + y1 * cos(az); if (z1 < 0) { lay(); continue } const lit = clamp(-0.5 * x2 - 0.62 * y2 + 0.6 * z1), rim = (1 - z1) ** 5; p.push(X + x2 * R, Y + y2 * R); w.push(0.2 + 2.5 * lit ** 1.7 + 0.8 * rim) } lay() }
-}
 /** One tree in winter, on a low hill. Every branch keeps the thickness of the ones it divides into. */
 const tree: Plate = (g) => {
   const X = 400, hill = (x: number) => 1478 - 46 * exp(-(((x - 400) / 420) ** 2)) + 9 * fbm(x / 60, 4, 3)
@@ -208,30 +189,6 @@ const leaf = (g: G, x: number, y: number, a: number, long: number, wide: number,
   for (let i = two.length - 2; i >= 0; i -= 2) back.push(two[i]!, two[i + 1]!); clear(g, [...one, ...back]); const up = -c > 0 ? 1 : -1
   for (let k = -5; k <= 5; k++) { const q = k / 5, tone = q * up > 0 ? 0.95 : 0.42; cutLine(g, side(q), span(0, 1, 16).map((f) => (k === 0 ? 0.5 : 0.35 + wide * 0.085 * tone) * (0.5 + 0.5 * sin(PI * min(1, f + 0.12)))), lit * (abs(k) === 5 ? 0.9 : 0.35 + 0.5 * tone)) }
 }
-/** Cut branches in a plain vase, on a table by a window. */
-const still: Plate = (g) => {
-  const X = 318, foot = 1432, tall = 205, edge = 1392
-  // The light of the window, lying across the wall
-  for (const [row, y0, y1] of [[0, 800, 965], [1, 985, 1165]] as const) for (const x0 of [400, 552]) for (let i = 0; i < 46; i++) { const x = x0 + i * 3, lean = 0.34, fade = 0.17 + 0.12 * noise(i / 9, row + x0); veil(g, x + (1165 - y0) * lean, y0, x + (1165 - y1 - 60) * lean, y1 + 60 * (row ? 0 : 0), fade, 1.5, 0.12) }
-  // The table
-  line(g, [-20, edge, WIDE, edge], 1.1, 0.55)
-  for (let k = 0; k < 44; k++) { const f = (k + 1) / 44, y = edge + 208 * f ** 1.15, p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 7) { const shade = exp(-(((x - (X + 96 + 210 * (0.5 - f))) / 120) ** 2) - ((y - foot - 6) / 24) ** 2); p.push(x, y + 1.4 * sin(x / 130 + k)); w.push((0.4 + 1.25 * smooth(0.36, 0.72, noise(x / 170 + k * 2.3, k * 0.55))) * smooth(1250, 200, x) * (1 - 0.95 * shade)) } cutLine(g, p, w, 0.62) }
-  // The branches, the far ones first
-  const stems = [[0.52, 400, 0.62, 0.42], [-0.3, 470, -0.62, 0.5], [0.16, 500, 0.5, 0.72], [-0.12, 545, -0.42, 0.92], [0.42, 330, 0.95, 1], [-0.58, 380, -0.85, 1]] as const
-  for (const [n, [lean, long, bend, lit]] of stems.entries()) {
-    let x = X + lean * 24, y = foot - tall + 8, a = -PI / 2 + lean; const p = [x, y], parts = 60, at: [number, number, number][] = []
-    for (let i = 1; i <= parts; i++) { a += bend / parts * (0.4 + 1.6 * i / parts) + 0.012 * (noise(i / 7, n * 5) - 0.5); x += cos(a) * long / parts; y += sin(a) * long / parts; p.push(x, y); at.push([x, y, a]) }
-    cutLine(g, p, span(3.1, 0.9, parts + 1), lit)
-    for (let i = 13, k = 0; i < parts; i += 4 + Math.round(1.6 * rand(k, n)), k++) { const [u, v, b] = at[i]!, f = i / parts, size = (58 - 26 * f) * (0.85 + 0.3 * rand(k, n + 9)); for (const s of [-1, 1]) if (rand(k * 2 + s, n + 3) > 0.12) leaf(g, u, v, b + s * (0.8 - 0.3 * f + 0.55 * (rand(k, n + 20 + s) - 0.5)), size, size * (0.15 + 0.05 * rand(k, n + 40)), lit) }
-    leaf(g, x, y, a, 34, 6.5, lit)
-  }
-  // The vase
-  const half = (f: number) => 17 + 7 * exp(-((f / 0.05) ** 2)) + 60 * smooth(0.13, 0.62, f) * (1 - 0.34 * smooth(0.66, 1, f) ** 1.5), rows = 86, body: number[] = []
-  for (let k = 0; k <= 40; k++) body.push(X + half(k / 40), foot - tall + tall * k / 40); for (let k = 40; k >= 0; k--) body.push(X - half(k / 40), foot - tall + tall * k / 40); clear(g, body)
-  for (let k = 0; k <= rows; k++) { const f = k / rows, r = half(f), y = foot - tall + tall * f, p: number[] = [], w: number[] = []; for (const a of span(0, PI, 60)) { const c = -cos(a), light = clamp(0.94 - 0.62 * (c + 0.42) ** 2 - 0.5 * smooth(-0.1, 0.9, c)), back = 0.28 * smooth(0.72, 1, c); p.push(X + c * r, y + sin(a) * r * 0.13); w.push(0.25 + 1.75 * (light + back) ** 1.3 * (1 - 0.3 * f)) } cutLine(g, p, w, 0.95) }
-  hush(g, X, foot - tall - 1, 0); clear(g, span(0, TAU, 40).flatMap((a) => [X + cos(a) * 20, foot - tall + 1 + sin(a) * 4])); line(g, span(0, TAU, 40).flatMap((a) => [X + cos(a) * 23, foot - tall + sin(a) * 4.6]), 1.2, 0.9)
-  for (const [n, [lean, , , lit]] of stems.entries()) cutLine(g, [X + lean * 15, foot - tall + 3, X + lean * 24 + (n % 2), foot - tall - 14], [3, 3], lit)
-}
 /** Tall grass on a still evening, with low hills behind. */
 const meadow: Plate = (g) => {
   for (const [k, base, high, a] of [[1, 1235, 95, 0.3], [2, 1330, 70, 0.48]] as const) { const p: number[] = []; for (let x = -20; x <= WIDE; x += 3) p.push(x, base - high * noise(x / 420 + k * 4.1, k) - 7 * fbm(x / 50, k, 3)); clear(g, [...p, WIDE + 20, TALL + 20, -30, TALL + 20]); for (let q = 0; q < p.length; q += 2) veil(g, p[q]!, p[q + 1]! - 1, p[q]!, p[q + 1]! + 150, a * (0.6 + 0.4 * noise(p[q]! / 2.2, k)), 1.9, 0.02) }
@@ -242,9 +199,97 @@ const meadow: Plate = (g) => {
     if (rand(id, 6) < 0.42 && high > 170) { const n = 9 + Math.round(9 * near); for (let k = 0; k < n; k++) { const f = k / n, m = 26 - Math.round(f * 7), qx = p[m * 2]!, qy = p[m * 2 + 1]!, s = k % 2 ? 1 : -1, L = (7 + 9 * near) * (0.55 + 0.6 * sin(PI * (0.15 + 0.8 * f))); cutLine(g, [qx, qy, qx + cos(a + s * 0.42) * L * 0.5, qy + sin(a + s * 0.42) * L * 0.5, qx + cos(a + s * 0.3) * L, qy + sin(a + s * 0.3) * L], [0.6, 1.1 + 1.3 * near, 0.4], lit) } }
   }
 }
+/** Sunflowers in a plain vase, on a table by a window. */
+const still: Plate = (g) => {
+  const X = 300, foot = 1440, tall = 205, edge = 1398
+  // The table
+  line(g, [-20, edge, WIDE, edge], 1.1, 0.55)
+  for (let k = 0; k < 44; k++) { const f = (k + 1) / 44, y = edge + 208 * f ** 1.15, p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 7) { const shade = exp(-(((x - (X + 96 + 210 * (0.5 - f))) / 120) ** 2) - ((y - foot - 6) / 24) ** 2); p.push(x, y + 1.4 * sin(x / 130 + k)); w.push((0.4 + 1.25 * smooth(0.36, 0.72, noise(x / 170 + k * 2.3, k * 0.55))) * smooth(1250, 200, x) * (1 - 0.95 * shade)) } cutLine(g, p, w, 0.62) }
+  const heads = [[-92, -318, 88, -2.3, 0.66, 0.62], [122, -322, 92, -0.75, 0.68, 0.72], [14, -425, 98, -1.7, 0.84, 0.86], [-136, -186, 82, 2.75, 0.7, 0.95], [66, -206, 102, 0.5, 0.9, 1]] as const
+  for (const [n, [dx, dy, size, face, flat, lit]] of heads.entries()) {
+    const x = X + dx, y = foot - tall + dy + 60, x0 = X + dx * 0.1, y0 = foot - tall + 6, stem: number[] = [], at = (f: number): [number, number] => { const mx = X + dx * 0.32, my = y + (y0 - y) * 0.42, u = 1 - f; return [u * u * x0 + 2 * u * f * mx + f * f * x, u * u * y0 + 2 * u * f * my + f * f * y] }
+    for (const f of span(0, 1, 40)) stem.push(...at(f)); clear(g, [...stem.flatMap((v, i) => i % 2 ? [] : [v - 3, stem[i + 1]!]), ...stem.flatMap((_, i) => i % 2 ? [] : [stem[stem.length - 2 - i]! + 3, stem[stem.length - 1 - i]!])]); for (const o of [-2, 0, 2]) cutLine(g, stem.map((v, i) => i % 2 ? v : v + o), span(1.5, 1.1, 40), lit * (o < 0 ? 0.95 : 0.5))
+    if (n !== 2) { const [lx, ly] = at(0.42), s = dx > 0 ? 1 : -1; leaf(g, lx, ly, -PI / 2 + s * 1.15, 74, 21, lit * 0.85) } else { const [lx, ly] = at(0.5); leaf(g, lx, ly, -0.5, 66, 19, lit * 0.8); leaf(g, lx, ly + 22, -2.6, 62, 18, lit * 0.8) }
+    // The head, turned a little away from us
+    g.save(); g.translate(x, y); g.rotate(face); g.scale(flat, 1); const r = size * 0.4
+    for (const [row, count, long] of [[0, 19, 0.7], [1, 17, 0.6]] as const) for (let i = 0; i < count; i++) { const a = (i + row * 0.5 + 0.22 * (rand(i, n + row * 7) - 0.5)) / count * TAU, L = size * long * (0.86 + 0.26 * rand(i, n + 30 + row)); leaf(g, cos(a) * r * 0.86, sin(a) * r * 0.86, a + 0.24 * (rand(i, n + 50) - 0.5), L, L * 0.17, lit * (row ? 1 : 0.62)) }
+    hush(g, 0, 0, r); for (let i = 1; i < 330; i++) { const f = Math.sqrt(i / 330), a = i * GOLDEN; disc(g, cos(a) * r * f, sin(a) * r * f, 0.55 + 0.75 * f, lit * (0.25 + 0.6 * smooth(0.3, 1, f))) } ring(g, 0, 0, r, 0.8, lit * 0.6)
+    g.restore()
+  }
+  // The vase
+  const half = (f: number) => 17 + 7 * exp(-((f / 0.05) ** 2)) + 60 * smooth(0.13, 0.62, f) * (1 - 0.34 * smooth(0.66, 1, f) ** 1.5), rows = 86, body: number[] = []
+  for (let k = 0; k <= 40; k++) body.push(X + half(k / 40), foot - tall + tall * k / 40); for (let k = 40; k >= 0; k--) body.push(X - half(k / 40), foot - tall + tall * k / 40); clear(g, body)
+  for (let k = 0; k <= rows; k++) { const f = k / rows, r = half(f), y = foot - tall + tall * f, p: number[] = [], w: number[] = []; for (const a of span(0, PI, 60)) { const c = -cos(a), light = clamp(0.94 - 0.62 * (c + 0.42) ** 2 - 0.5 * smooth(-0.1, 0.9, c)), back = 0.28 * smooth(0.72, 1, c); p.push(X + c * r, y + sin(a) * r * 0.13); w.push(0.25 + 1.75 * (light + back) ** 1.3 * (1 - 0.3 * f)) } cutLine(g, p, w, 0.95) }
+  clear(g, span(0, PI, 20).flatMap((a) => [X + cos(a) * 20, foot - tall + 1 + sin(a) * 4])); line(g, span(0, PI, 24).flatMap((a) => [X + cos(a) * 23, foot - tall + sin(a) * 4.6]), 1.3, 0.9)
+}
+/** Rain reaching still water: the crown it throws up, and the rings that run out from it. */
+const rain: Plate = (g) => {
+  const drops = [[330, 1345, 420, 1], [905, 1150, 210, 0.6], [150, 1060, 150, 0.5], [620, 1000, 90, 0.42], [880, 1500, 180, 0.6], [1240, 1360, 170, 0.45]] as const, flatOf = (y: number) => 0.24 + 0.12 * (y - 950) / 600
+  for (let k = 0; k < 70; k++) { const f = (k / 69) ** 1.5, y = 940 + 660 * f, p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 7) { const near = min(...drops.map(([X, Y, R]) => hypot(x - X, (y - Y) / flatOf(Y)) / R)); p.push(x, y + 2 * sin(x / 70 + k)); w.push((0.4 + 0.9 * f) * smooth(0.5, 0.78, noise(x / (60 + 80 * f) + k * 5.1, k * 2.3)) * smooth(0.95, 1.25, near)) } cutLine(g, p, w, 0.5) }
+  for (const [n, [X, Y, R, a]] of drops.entries()) {
+    const flat = flatOf(Y), big = R / 420, r0 = 62 * big + 5
+    for (let k = 0, r = r0 * 1.25; r < R; k++, r += 5 + R * 0.022 + r * 0.05) { const fade = (1 - r / R) ** 0.8, p: number[] = [], w: number[] = []; for (let i = 0; i <= 180; i++) { const t = i / 180 * TAU; p.push(X + cos(t) * r, Y + sin(t) * r * flat); w.push((0.4 + 3.2 * smooth(-0.2, 1, cos(t - (k % 2 ? 0.7 : 3.9))) ** 1.4) * (0.35 + 0.65 * fade)) } cutLine(g, p, w, a * fade * 0.9) }
+    if (n > 1) { if (n < 4) { const h = 34 * big + 10, p = span(0, 1, 12).flatMap((f) => [X, Y - h * f]); cutLine(g, p, span(0, 1, 12).map((f) => (7 * (1 - f) ** 2 + 1.6) * (0.5 + big)), a); disc(g, X, Y - h - 7, 2.6 * (0.6 + big), a) } continue }
+    // The crown: a thin wall of water leaning outward, drawn from its far side to its near side
+    const points = n ? 9 : 17, H = 84 * big + 2, wall = (t: number) => { const q = (t / TAU * points + 0.35 * noise(t * 3, n)) % 1, tip = exp(-(((q - 0.5) / 0.17) ** 2)); return { h: H * (0.5 + 0.12 * noise(t * 2, n + 5) + 0.52 * tip * (0.65 + 0.5 * noise(t * 5, n + 9))), tip } }, point = (t: number, f: number): [number, number] => { const { h } = wall(t), r = r0 * (0.82 + 0.5 * f ** 1.8); return [X + cos(t) * r, Y - h * f + sin(t) * r * flat] }
+    const m = n ? 160 : 420, turn = [...span(PI, TAU, m), ...span(0, PI, m)]
+    for (const [i, t] of turn.entries()) { const far = i < m, p = span(0, 1, 9).flatMap((f) => point(t, f)), shine = 0.3 + 0.9 * smooth(0.35, 0.8, noise(t * 7 + n, 3)) + 0.5 * smooth(0.6, 1, abs(cos(t))); cutLine(g, p, span(0, 1, 9).map((f) => (0.25 + 0.75 * f ** 1.5) * (n ? 0.6 : 0.95)), clamp(a * shine * (far ? 0.42 : 0.62))) }
+    for (const half of [0, 1]) { const p: number[] = [], w: number[] = []; for (const t of span(half ? 0 : PI, half ? PI : TAU, 240)) { p.push(...point(t, 1)); w.push(0.5 + 1.5 * (n ? 0.4 : 1) * wall(t).tip) } cutLine(g, p, w, a * (half ? 1 : 0.6)) }
+    // Beads thrown from the points of the crown
+    for (let i = 0; i < points; i++) { const t = (i + 0.5) / points * TAU, [x, y] = point(t, 1); for (let k = 0; k < 3; k++) { if (rand(i * 3 + k, n) < 0.25 * k) continue; const f = 0.25 + k * 0.5 + 0.4 * rand(i * 3 + k, n + 4), size = (3.7 - k * 0.8) * (0.55 + 0.6 * rand(i, n + 8 + k)) * (0.35 + 0.65 * big), bx = x + cos(t) * 26 * f * (0.3 + big), by = y - H * 0.42 * f + H * 0.16 * f * f; hush(g, bx, by, size); ring(g, bx, by, size, 0.9, a * 0.9); disc(g, bx - size * 0.3, by - size * 0.32, size * 0.42, a) } }
+  }
+  for (let i = 0; i < 46; i++) { const x = 40 + 1250 * rand(i, 31), y = 660 + 560 * rand(i, 32), L = 40 + 80 * rand(i, 33); veil(g, x, y + L, x + L * 0.05, y, 0.14 + 0.24 * rand(i, 34), 1.1, 0.05) }
+}
+/** Lines of smoke in a wind tunnel, parting around a smooth round shape and curling behind it. */
+const airflow: Plate = (g) => {
+  const X = 270, Y = 1165, R = 92, curls = Array.from({ length: 9 }, (_, k) => ({ x: X + 190 + k * 128, y: Y + (k % 2 ? 1 : -1) * (34 + k * 2.5), turn: (k % 2 ? -1 : 1) * (60 + 9 * k) * smooth(9.5, 3, k), core: 34 + 5 * k }))
+  const flow = (x: number, y: number): [number, number] => { const dx = x - X, dy = y - Y, q = max(R * R, dx * dx + dy * dy); let u = 1 - R * R * (dx * dx - dy * dy) / (q * q), v = -2 * R * R * dx * dy / (q * q); for (const c of curls) { const ex = x - c.x, ey = y - c.y, s = ex * ex + ey * ey, k = c.turn * (1 - exp(-s / (c.core * c.core))) / (s + 1); u -= k * ey; v += k * ex } return [u, v] }
+  const run = (x: number, y: number, n: number, a: number) => { const p: number[] = [], w: number[] = [], h = 5; for (let i = 0; i < n && x < WIDE; i++) { p.push(x, y); const [u, v] = flow(x, y), [s, t] = flow(x + u * h / 2, y + v * h / 2), fast = hypot(s, t); w.push(i / n > 0.92 ? 0.2 : 0.42 + 1.25 * smooth(0.75, 1.75, fast)); const k = h / max(0.35, fast); x += s * k; y += t * k } cutLine(g, p, w, a) }
+  for (let i = 0; i < 118; i++) { const f = i / 117 * 2 - 1, y = Y + 455 * Math.sign(f) * abs(f) ** 1.35; run(-20, y, 330, (0.95 - 0.62 * abs(f)) * (0.7 + 0.3 * rand(i, 2))) }
+  for (const [k, c] of curls.entries()) for (let i = 1; i < 6; i++) { const t = rand(i, k) * TAU, r = c.core * 0.3 * i; run(c.x + cos(t) * r, c.y + sin(t) * r, 58, 0.6 * smooth(9, 2, k)) }
+  hush(g, X, Y, R - 1); ring(g, X, Y, R - 1, 1.2, 0.85); for (let k = 1; k < 26; k++) { const r = (R - 1) * (1 - (k / 26) ** 1.5 * 0.55), t = span(PI * 0.62, PI * 1.62, 60); cutLine(g, t.flatMap((b) => [X + cos(b) * r, Y + sin(b) * r]), t.map((_, i) => 1.1 * sin(PI * i / 59) ** 1.4), 0.62 * (1 - k / 26)) }
+}
+/** A Japanese rock garden: raked gravel running up to a low wall, and stones set as islands in it. */
+const raked: Plate = (g) => {
+  const wall = 1035, near = (y: number) => clamp((y - wall) / (TALL - wall)), flat = (y: number) => 0.2 + 0.16 * near(y)
+  // The wall and its tiled cap
+  for (let x = -20; x < WIDE; x += 2.4) veil(g, x, wall - 74, x, wall + 6, 0.2 * (0.55 + 0.45 * noise(x / 2.2, 4)) * (0.6 + 0.6 * noise(x / 90, 2)), 1.7, 0.05)
+  for (const [y, a] of [[wall - 92, 0.75], [wall - 76, 0.6], [wall, 0.5]] as const) line(g, [-20, y, WIDE, y], 1.2, a); for (let x = -14; x < WIDE; x += 13) { line(g, [x, wall - 92, x, wall - 77], 0.8, 0.42); ring(g, x + 6.5, wall - 74, 2.6, 0.8, 0.5) }
+  // The gravel, raked straight
+  for (let k = 0; k < 47; k++) { const y = wall + 8 + 560 * (k / 46) ** 1.65, p: number[] = [], w: number[] = []; for (let x = -20; x < WIDE; x += 6) { p.push(x, y); w.push((0.45 + 1.5 * near(y)) * (0.7 + 0.6 * noise(x / 34, k * 3))) } cutLine(g, p, w, 0.55) }
+  type Rock = readonly [x: number, y: number, wide: number, tall: number, lean: number]
+  const isle = (X: number, Y: number, wide: number, rings: number, rocks: readonly Rock[], id: number) => {
+    const q = flat(Y), gap = 9 + 9 * near(Y), shore = (r: number) => span(0, TAU, 170).flatMap((a) => { const w = 1 + 0.1 * sin(2 * a + id) + 0.05 * sin(3 * a + id * 2); return [X + cos(a) * (wide * w + r), Y + sin(a) * (wide * w + r) * q] }); clear(g, shore(gap * (rings + 0.5)))
+    for (let k = rings; k >= 1; k--) cutLine(g, shore(k * gap), span(0, TAU, 170).map((a) => (0.6 + 1.3 * near(Y)) * (0.55 + 0.75 * smooth(-0.6, 1, cos(a - 2.6)))), 0.8)
+    for (let i = 0; i < 1500; i++) { const a = TAU * rand(i, id), r = Math.sqrt(rand(i, id + 1)) * (1 + 0.1 * sin(2 * a + id)), x = X + cos(a) * r * wide, y = Y + sin(a) * r * wide * q; line(g, [x, y, x + 2.4 * (rand(i, id + 2) - 0.5), y - 2 - 4 * rand(i, id + 3)], 0.8, 0.2 + 0.4 * rand(i, id + 4)) }
+    for (const [n, [dx, dy, w, h, lean]] of rocks.entries()) {
+      const s = id * 10 + n, x0 = X + dx, y0 = Y + dy, top = (u: number) => { const e = (1 - abs(2 * u - 1) ** 2.6) ** 0.55, peak = 1 - 0.55 * abs(u - 0.42 - lean * 0.3); return h * e * peak * (0.82 + 0.3 * noise(u * 4 + s, s)) + 2 * noise(u * 26, s) }, foot = (u: number) => y0 + w * 0.13 * Math.sqrt(max(0, 1 - (2 * u - 1) ** 2)) + 2 * noise(u * 14, s), at = (u: number, f: number): [number, number] => [x0 + (u - 0.5) * w + lean * h * 0.35 * f, foot(u) - (top(u) + foot(u) - y0) * f]
+      const us = span(0, 1, 46), out = [...us.flatMap((u) => at(u, 1)), ...us.slice().reverse().flatMap((u) => at(u, 0))]; clear(g, out)
+      const many = Math.round(w / 1.25); for (let i = 0; i <= many; i++) { const u = i / many, p: number[] = [], ws: number[] = []; for (const f of span(0, 1, 26)) { const crack = 0.5 + 0.13 * sin(f * 7 + s) - 0.2 * f, side = u < crack ? 1 : 0.34, plane = smooth(0.42, 0.56, noise(u * 3.2 + s, f * 2.6 + s * 2)), grain = 0.75 + 0.5 * noise(u * 40, f * 5 + s); p.push(...at(u, f)); ws.push(1.55 * clamp(side * (0.32 + 0.5 * plane + 0.45 * smooth(0.55, 1, f)) * grain * smooth(-0.1, 0.35, f))) } cutLine(g, p, ws, 0.9) }
+      cutLine(g, us.flatMap((u) => at(u, 1)), us.map((u) => 0.5 + 1.1 * (1 - u)), 0.85)
+    }
+  }
+  isle(770, 1120, 52, 4, [[-8, 2, 62, 34, 0.1], [30, 8, 34, 17, 0]], 3)
+  isle(300, 1305, 132, 7, [[-22, -10, 88, 176, 0.12], [48, 2, 82, 92, -0.12], [-82, 12, 66, 48, 0.1]], 1)
+  isle(560, 1465, 40, 4, [[0, 0, 66, 30, 0]], 6)
+}
+/** A high range under snow. Each summit is a leaning pyramid with spurs running down from it, looked at from the valley. */
+const peaks: Plate = (g, ink) => {
+  const m = 480, n = 260, land = new Float32Array(m * n), ridge = (x: number, y: number) => { let s = 0, a = 0.5; for (let i = 0; i < 4; i++) { s += a * (1 - abs(2 * noise(x, y) - 1)); x = x * 2.07 + 13.7; y = y * 2.03 + 7.9; a *= 0.46 } return s }
+  const tops = [[0.25, 0.5, 0.96, 3], [0.09, 0.6, 0.66, 2.7], [0.385, 0.6, 0.66, 3], [0, 0.42, 0.46, 2.4], [0.52, 0.7, 0.52, 2.6], [0.165, 0.3, 0.4, 2.4], [0.67, 0.78, 0.45, 2.4], [0.82, 0.74, 0.35, 2.1], [0.97, 0.8, 0.39, 2.2], [0.46, 0.38, 0.27, 2], [0.33, 0.24, 0.24, 1.8]] as const, saw = (q: number) => abs((q % 1 + 1) % 1 * 2 - 1)
+  for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) {
+    const u = i / m, v = j / n, x = u + 0.036 * (fbm(u * 10, v * 9, 4) - 0.47), y = v + 0.09 * (fbm(u * 9 + 5, v * 8, 4) - 0.47); let top = 0
+    for (const [k, [a, b, high, steep]] of tops.entries()) { const dx = x - a, dy = (y - b) * 0.62, d = hypot(dx, dy), t = Math.atan2(dy, dx) / TAU + 0.5 * d * (k % 2 ? 1 : -1); top = max(top, high - steep * d * (0.66 + 0.56 * saw(t * (5 + k % 3) + k * 0.37) + 0.2 * smooth(0.02, 0.12, d) * saw(t * (13 + k % 4) + k * 0.61))) }
+    land[j * m + i] = smooth(0, 0.3, v) * (top + 0.2 * ridge(u * 10 + 2.3, v * 5.5 + 5.1) * (0.3 + 0.7 * smooth(0.95, 0.4, top)))
+  }
+  const h = (i: number, j: number) => land[min(n - 1, max(0, j)) * m + min(m - 1, max(0, i))]!
+  for (let x = 0; x < WIDE; x += 1.8) { let seen = 1520; const fine = 0.8 + 0.2 * noise(x / 2.2, 3), fi = x / WIDE * (m - 1), i = Math.floor(fi), f = fi - i; for (let k = 0; k < (n - 2) * 2; k++) {
+    const j = k >> 1, o = (k & 1) / 2, mix = (di: number, dj: number) => (h(i + di, j + dj) * (1 - f) + h(i + di + 1, j + dj) * f) * (1 - o) + (h(i + di, j + dj + 1) * (1 - f) + h(i + di + 1, j + dj + 1) * f) * o, v = (j + o) / n, at = mix(0, 0), y = 1520 - 80 * v - at * 530; if (y >= seen) continue
+    const lit = (0.5 + 0.5 * Math.tanh(52 * (mix(1, 0) - mix(-1, 0)) + 12 * (mix(0, 1) - mix(0, -1)) - 0.12)) ** 1.5, tone = ink(clamp(lit * (0.35 + 0.65 * smooth(0.05, 0.3, at)))); g.globalAlpha = clamp((0.04 + 0.96 * tone) * (1 - 0.3 * v) * smooth(1512, 1290, y) * fine); g.fillRect(x, y, 1.5, seen - y); seen = y } }
+}
 /** The same drawing, smaller, so that one big shape never crowds the page. */
 const quiet = (draw: Plate, size: number, x = 400, y = 1230): Plate => (g, ink) => { g.save(); g.translate(x * (1 - size), y * (1 - size)); g.scale(size, size); draw(g, ink); g.restore() }
-export const PLATES = { hole, eclipse: quiet(eclipse, 0.8, 390, 1180), dawn, galaxy, pulsar, aurora, lake, mist, meadow, still, tree, sea, dunes, rain, silk, veils, drift, sphere, circle, raked }
+export const PLATES = { hole, eclipse: quiet(eclipse, 0.8, 390, 1180), dawn, galaxy, pulsar, aurora, peaks, lake, mist, meadow, tree, sea, dunes, rain, still, silk, veils, drift, airflow, circle, raked }
 export type PlateName = keyof typeof PLATES
 /** Draws one onto a canvas of any size. `crop` is the part of the sheet to show, as left, top, and width. */
 export function print(c: HTMLCanvasElement, name: PlateName, light: boolean, crop: [number, number, number] = [0, 0, WIDE]) {

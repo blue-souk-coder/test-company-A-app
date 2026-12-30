@@ -106,9 +106,9 @@ export type Orbs = { look: (typeof GRAINS)[number]; form: (typeof FORMS)[number]
 /** The color of the whole app, and of the sand when work is committed. */
 export const GROUNDS = ['midnight', 'ocean', 'teal', 'forest', 'sage', 'indigo', 'violet', 'plum', 'rose', 'burgundy', 'black', 'charcoal', 'slate', 'silver'] as const, SANDS = ['gold', 'platinum', 'white', 'bronze'] as const
 /** The line drawings that can sit behind the app. The hills are the one it starts with. */
-export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'hole', 'eclipse', 'dawn', 'galaxy', 'pulsar', 'aurora', 'lake', 'mist', 'meadow', 'still', 'tree', 'sea', 'dunes', 'rain', 'silk', 'veils', 'drift', 'sphere', 'circle', 'raked', 'none'] as const
+export const BACKDROPS = ['hills', 'ridges', 'river', 'islands', 'hole', 'eclipse', 'dawn', 'galaxy', 'pulsar', 'aurora', 'peaks', 'lake', 'mist', 'meadow', 'still', 'tree', 'sea', 'dunes', 'rain', 'silk', 'veils', 'drift', 'airflow', 'circle', 'raked', 'none'] as const
 /** Drawings from before, and the one that took the place of each. */
-export const REDRAWN: Record<string, (typeof BACKDROPS)[number]> = { plate: 'rain', mandala: 'circle', ripples: 'rain', symbol: 'eclipse', strands: 'silk', sparks: 'galaxy', mountains: 'lake', ocean: 'sea', garden: 'still', sky: 'galaxy', zion: 'dunes', yosemite: 'lake', arches: 'dunes', canyon: 'dunes', cottage: 'tree', deer: 'tree', eagle: 'lake', cardinal: 'meadow' }
+export const REDRAWN: Record<string, (typeof BACKDROPS)[number]> = { plate: 'rain', mandala: 'circle', ripples: 'rain', symbol: 'eclipse', strands: 'silk', sparks: 'galaxy', mountains: 'peaks', ocean: 'sea', garden: 'still', sky: 'galaxy', zion: 'dunes', yosemite: 'peaks', arches: 'dunes', canyon: 'dunes', cottage: 'tree', deer: 'tree', eagle: 'peaks', cardinal: 'meadow' }
 export type Backdrop = (typeof BACKDROPS)[number]
 /** A setup that was set aside when setup was run again. */
 export type EarlierSetup = { id: string; at: string; company: string; repo: string; here: boolean; came: number; workspaces: (Pick<Workspace, 'id' | 'name' | 'purpose'> & Look)[]; chats: { id: string; title: string; updatedAt: string; workspace: string | null }[] }

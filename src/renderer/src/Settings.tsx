@@ -96,8 +96,8 @@ function ChatLook({ look, change }: { look: Bubbles; change: (b: Bubbles) => voi
 const SCENES: [string, [Backdrop, string][]][] = [
   ['Topography', [['hills', 'Hills'], ['ridges', 'Ridges'], ['river', 'River valley'], ['islands', 'Islands']]],
   ['Space', [['hole', 'Black hole'], ['eclipse', 'Eclipse'], ['dawn', 'Edge of the Earth'], ['galaxy', 'Galaxy'], ['pulsar', 'Pulsar']]],
-  ['Nature', [['aurora', 'Northern lights'], ['lake', 'Still lake'], ['mist', 'Misty hills'], ['meadow', 'Meadow'], ['tree', 'Winter tree'], ['sea', 'Moonlit sea'], ['dunes', 'Dunes'], ['rain', 'Rain on water'], ['still', 'Kitchen table']]],
-  ['Abstract and minimalist', [['silk', 'Silk'], ['veils', 'Smoke'], ['drift', 'Currents'], ['sphere', 'Sphere'], ['circle', 'Brush circle'], ['raked', 'Raked sand']]]
+  ['Nature', [['aurora', 'Northern lights'], ['peaks', 'Mountains'], ['lake', 'Still lake'], ['mist', 'Misty hills'], ['meadow', 'Meadow'], ['tree', 'Winter tree'], ['sea', 'Moonlit sea'], ['dunes', 'Dunes'], ['rain', 'Rain on water'], ['still', 'Kitchen table']]],
+  ['Abstract and minimalist', [['silk', 'Silk'], ['veils', 'Smoke'], ['drift', 'Currents'], ['airflow', 'Airflow'], ['circle', 'Brush circle'], ['raked', 'Rock garden']]]
 ]
 /** One drawing, small. They are drawn one after another, so opening Settings never waits for all of them. */
 function Scene({ name, turn }: { name: Backdrop; turn: number }) {
