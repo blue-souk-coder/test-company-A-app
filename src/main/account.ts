@@ -17,7 +17,8 @@ export class SignIn {
     const own = this.o.vault.get(NAME); if (own) return own
     if (!this.o.earlier()) return ''
     if (Date.now() - this.lent.at > FRESH) this.lent = { at: Date.now(), token: await run('gh', ['auth', 'token', '--hostname', 'github.com'], { plain: true, timeout: 20_000 }).then((t) => t.trim(), () => '') }
-    return this.lent.token
+    const { token } = this.lent; if (!token) this.lent.at = 0 // Nothing came back, so the next one asks again
+    return token
   }
 
   /** Signs in on GitHub's own page. `how` is only for the proof in tests, where nobody can press a button. */

@@ -1,5 +1,5 @@
 import { _electron, expect, test, type Page } from '@playwright/test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CHIEF } from '../src/shared/chief'
 import { ORG_FILE } from '../src/shared/org'
@@ -83,7 +83,8 @@ test('four people join by the ID, and nobody else gets in', async () => {
       try {
         // One letter wrong is caught as it is typed, before anybody is asked
         await member(sol); await q.getByLabel('Organization ID').fill(id.replace(/6$/, '7')); await sol.press('Continue'); await expect(q.getByText('That ID is not quite right')).toBeVisible()
-        await q.getByLabel('Organization ID').fill(id); await sol.press('Continue'); await head(q, 'Ask your administrator'); await expect(q.getByText('There is no invitation for sol\u2011reyes yet, or this ID is wrong.')).toBeVisible(); await expect(q.locator('body')).not.toContainText(/Fernhill Supply|Nadia/); await sol.shot('not-invited')
+        // The computer is too busy to answer the first time, and that is not the same as being signed out
+        writeFileSync(join(world.w.dir, 'busy-sol-reyes'), ''); await q.getByLabel('Organization ID').fill(id); await sol.press('Continue'); await head(q, 'Ask your administrator'); expect(existsSync(join(world.w.dir, 'busy-sol-reyes'))).toBe(false); await expect(q.getByText('There is no invitation for sol\u2011reyes yet, or this ID is wrong.')).toBeVisible(); await expect(q.locator('body')).not.toContainText(/Fernhill Supply|Nadia/); await sol.shot('not-invited')
         g.invite('sol-reyes', 'nadia-osei'); await head(q, 'Nadia Osei invited you'); expect(sol.errors.filter((e) => !/404/.test(e))).toEqual([])
       } finally { await sol.app.close() }
     })

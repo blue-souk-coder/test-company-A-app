@@ -27,7 +27,7 @@ const WHO = process.env.TCA_WHO || 'test-user', HUB = W + '/hub.json', MADE = W 
 if (hub) {
   const name = x === 'repo' ? a[2] : x === 'api' && y.startsWith('repos/') ? y.split('/').slice(1, 3).join('/') : '', mine = made.some((m) => m.name === name && m.by === WHO), level = mine ? 'admin' : (hub[(name || '').toLowerCase()] || {})[WHO]
   if (x === 'auth' && y === 'token') { console.log('token-' + WHO); process.exit(0) }
-  if (x === 'api' && y === 'user') { console.log(JSON.stringify({ login: WHO, id: 7 })); process.exit(0) }
+  if (x === 'api' && y === 'user') { if (fs.existsSync(W + '/busy-' + WHO)) { fs.rmSync(W + '/busy-' + WHO); process.exit(1) } console.log(JSON.stringify({ login: WHO, id: 7 })); process.exit(0) }
   if (x === 'repo' && y === 'create') { if (fs.existsSync(W + '/no-create')) { console.error('HTTP 403: You need admin access to the organization'); process.exit(1) } made.push({ name: a[2], by: WHO, open: a.includes('--public') }); fs.writeFileSync(MADE, JSON.stringify(made)); process.exit(0) }
   if (name && !level) { console.error('GraphQL: Could not resolve to a Repository (HTTP 404)'); process.exit(1) }
   if (x === 'repo' && y === 'view') { console.log(JSON.stringify({ nameWithOwner: name, viewerPermission: level === 'admin' ? 'ADMIN' : 'WRITE', isPrivate: !fs.existsSync(W + '/public'), isEmpty: !git('for-each-ref', 'refs/heads'), defaultBranchRef: { name: MAIN } })); process.exit(0) }

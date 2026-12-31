@@ -39,6 +39,8 @@ export function GitHubIn({ onDone }: { onDone: (login: string) => void }) {
 export function useLogin(): [string | null | undefined, (l: string | null) => void] {
   const { api } = useStore(), [login, setLogin] = useState<string | null | undefined>(undefined)
   useEffect(() => { let on = true; void api.github().then((g) => { if (on) setLogin(g.login) }, () => { if (on) setLogin(null) }); return () => { on = false } }, [api])
+  // A busy computer may not answer the first time, and that looks the same as being signed out. So it is asked again, quietly
+  useEffect(() => { if (login !== null) return; const t = setInterval(() => void api.github().then((g) => { if (g.login) setLogin((l) => l ?? g.login) }, () => {}), 6000); return () => clearInterval(t) }, [api, login])
   return [login, setLogin]
 }
 

@@ -31,7 +31,7 @@ export function Join({ id, first, onLeave }: { id: string; /** Puts an earlier s
   }, [api, id, first])
   useEffect(() => { if (login && !other) void look() }, [login, other, look])
   // Waiting for an invitation, or for the internet, needs nobody to press anything
-  useEffect(() => { if (at !== 'find' || other || !view || !['none', 'expired', 'offline'].includes(view.state)) return; const t = setInterval(() => void look(), view.state === 'offline' ? 4000 : 6000); return () => clearInterval(t) }, [at, other, view, look])
+  useEffect(() => { if (at !== 'find' || other || !view || !['none', 'expired', 'offline', 'signed-out'].includes(view.state)) return; const t = setInterval(() => void look(), view.state === 'offline' ? 4000 : 6000); return () => clearInterval(t) }, [at, other, view, look])
   useEffect(() => { if (at === 'find' && view?.state === 'ready' && !got && !failed && !other) void enter() }, [at, view, got, failed, other, enter])
   const accept = () => { setSaying(true); void act(async () => { await api.joinAccept({ id }); await enter() }).finally(() => setSaying(false)) }
   const org = got?.org ?? null, by = org?.by?.name ?? '', admin = by || 'Your administrator', apps = org?.connections.map((c) => c.kind) ?? []
