@@ -1,6 +1,6 @@
 import { holding, usedFirst } from './Care'
 import { createPortal } from 'react-dom'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CHIEF } from '../../shared/chief'
 import { about, requests, tools } from '../../shared/notes'
 import type { Offer, ChatItem, Made } from '../../shared/types'
@@ -12,7 +12,7 @@ import { useReveal, Working } from './Reveal'
 import { Mic } from './Told'
 import { busy, HistoryCard } from './History'
 import { lift, Plate } from './Pulse'
-import { useStore } from './store'
+import { useLive, useStore } from './store'
 import { settle, Text } from './Text'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
@@ -36,8 +36,9 @@ function Idea() {
   const { s, api, act, go } = useStore(), f = s.idea!, [busy, setBusy] = useState(false), feeds = f.connections.length > 0 && s.isPublic === false
   return <div className="brief idea"><Seal look={f.workspace} size={38} /><span className="grow"><strong>Worth its own workspace: {f.workspace.name}</strong><small>{f.why}</small></span><button className="quiet" onClick={() => void act(() => api.ideaLater())}>Not now</button><button className="secondary" disabled={busy} onClick={() => { setBusy(true); void act(async () => go((await api.grow({ ...f, pull: feeds, publicOk: false })).id)).finally(() => setBusy(false)) }}>Create it</button></div>
 }
-export function Chat() {
-  const { chat, live, workspace, s, phone, send, show, open } = useStore()
+/** Drawn again when the conversation changes, and not for every letter typed below it. */
+export const Chat = memo(function Chat() {
+  const live = useLive(), { chat, workspace, s, phone, send, show, open } = useStore()
   const box = useRef<HTMLDivElement>(null), stick = useRef(true), last = useRef({ top: 0, tall: 0 }), [far, setFar] = useState(false), slot = useRef<{ chat: string; at: number } | null>(null), [typing, setTyping] = useState(false)
   // Follows the words as they are written, until someone scrolls up to read. Reaching the end again, or the arrow, takes it up once more.
   const follow = useCallback(() => { const b = box.current; if (b && stick.current) b.scrollTop = b.scrollHeight }, [])
@@ -104,7 +105,7 @@ export function Chat() {
     </div>
     <div className="to-end">{far && <button aria-label="Go to the latest" title="Go to the latest" onClick={() => { const b = box.current!; stick.current = true; setFar(false); b.scrollTo({ top: b.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><Icon name="down" size={18} />{(chat.busy || typing) && <i aria-hidden="true" />}</button>}</div><Ask key={chat.id} asked={asked} resting={!chat.busy && !typing} /></>
   )
-}
+})
 
 function FromChief() { const { s } = useStore(); return <div className="from-chief"><Seal look={lookFor(s.settings.looks, null)} size={30} /><span>{CHIEF.name}</span></div> }
 

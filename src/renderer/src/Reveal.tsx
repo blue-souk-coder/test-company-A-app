@@ -13,7 +13,7 @@ export function useReveal(text: string, on: boolean): { shown: string; busy: boo
       const left = goal.current.length - at.current, dt = Math.min(now - last, 60) / 1000; last = now
       if (left <= 0) return
       at.current = Math.min(goal.current.length, at.current + Math.max(70, left * 2.2) * dt)
-      if (now - painted > 32 || at.current >= goal.current.length) { painted = now; let to = Math.floor(at.current); while (to < goal.current.length && /\S/.test(goal.current[to]!) && to - at.current < 14) to++; setN(to) }
+      if (now - painted > 15 || at.current >= goal.current.length) { painted = now; let to = Math.floor(at.current); while (to < goal.current.length && /\S/.test(goal.current[to]!) && to - at.current < 14) to++; setN(to) }
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)

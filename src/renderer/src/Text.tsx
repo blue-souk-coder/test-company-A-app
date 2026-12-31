@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { memo, useMemo, useRef, type ReactNode } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import gfm from 'remark-gfm'
 import { readChart } from '../../shared/chart'
@@ -29,6 +29,20 @@ type Node = { type: string; value?: string; align?: (string | null)[]; children?
 const says = (n?: Node): string => n?.value ?? n?.children?.map(says).join('') ?? ''
 const figures = () => (tree: Node) => { for (const t of tree.children ?? []) if (t.type === 'table') { const rows = t.children!.slice(1); t.align = (t.align ?? []).map((a, i) => a ?? (rows.length && rows.every((r) => /^[-+(]?[$€£]?\d[\d,.]*\s?(%|k|m|bn|percent)?\)?$/i.test(says(r.children?.[i]).trim())) ? 'right' : null)) } }
 const PLUGINS = [gfm, figures]
+/** Splits a long answer where a new paragraph, heading or table starts, so that only the part still being written is read again. Lists, code and quotes stay whole, and so does a text whose links are listed at its end. */
+export function pieces(t: string): string[] {
+  if (/^ {0,3}\[[^\]\n]+\]:/m.test(t)) return [t]
+  const out: string[] = []; let from = 0, fence = '', gap = false, at = 0
+  for (const line of t.split('\n')) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (gap && !fence && at > from && /^(?![-*+>]|\d+[.)])\S/.test(line)) { out.push(t.slice(from, at)); from = at }
+    if (mark) { if (!fence) fence = mark; else if (mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) fence = '' }
+    gap = !line.trim(); at += line.length + 1
+  }
+  return [...out, t.slice(from)]
+}
+/** One piece, read once and then kept for as long as its words stay the same. */
+const Piece = memo(function Piece({ parts, children }: { parts: Components; children: string }) { return <Markdown remarkPlugins={PLUGINS} components={parts}>{children}</Markdown> })
 export function Text({ children, from = '' }: { children: string; from?: string }) {
   const { show, api, act, phone } = useStore(), now = useRef({ show, api, act }); now.current = { show, api, act }
   // Made once, so a chart keeps what is open or pointed at in it while the screen around it updates
@@ -49,5 +63,5 @@ export function Text({ children, from = '' }: { children: string; from?: string 
         return phone ? <a href={href} target="_blank" rel="noreferrer noopener">{c}</a> : <Ref out title={href} go={() => void now.current.act(() => now.current.api.openExternal({ url: href }))}>{c}</Ref>
       }
   }), [from, phone])
-  return <div className="text"><Markdown remarkPlugins={PLUGINS} components={parts}>{children}</Markdown></div>
+  return <div className="text">{useMemo(() => pieces(children), [children]).map((t, i) => <Piece key={i} parts={parts}>{t}</Piece>)}</div>
 }

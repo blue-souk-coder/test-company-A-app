@@ -273,19 +273,43 @@ const raked: Plate = (g) => {
   isle(300, 1305, 132, 7, [[-22, -10, 88, 176, 0.12], [48, 2, 82, 92, -0.12], [-82, 12, 66, 48, 0.1]], 1)
   isle(560, 1465, 40, 4, [[0, 0, 66, 30, 0]], 6)
 }
-/** A high range under snow. Each summit is a leaning pyramid with spurs running down from it, looked at from the valley. */
+/**
+ * A high range. The land is raised first, and then rain is let run down it, which is what cuts real ridges and gullies.
+ * It is engraved a line at a time from the back to the front, thick where the light falls and thin in the shade.
+ */
 const peaks: Plate = (g, ink) => {
-  const m = 480, n = 260, land = new Float32Array(m * n), ridge = (x: number, y: number) => { let s = 0, a = 0.5; for (let i = 0; i < 4; i++) { s += a * (1 - abs(2 * noise(x, y) - 1)); x = x * 2.07 + 13.7; y = y * 2.03 + 7.9; a *= 0.46 } return s }
-  const tops = [[0.25, 0.5, 0.96, 3], [0.09, 0.6, 0.66, 2.7], [0.385, 0.6, 0.66, 3], [0, 0.42, 0.46, 2.4], [0.52, 0.7, 0.52, 2.6], [0.165, 0.3, 0.4, 2.4], [0.67, 0.78, 0.45, 2.4], [0.82, 0.74, 0.35, 2.1], [0.97, 0.8, 0.39, 2.2], [0.46, 0.38, 0.27, 2], [0.33, 0.24, 0.24, 1.8]] as const, saw = (q: number) => abs((q % 1 + 1) % 1 * 2 - 1)
+  const m = 420, n = 230, land = new Float32Array(m * n), at = (x: number, y: number) => y * m + x
+  const ridged = (x: number, y: number) => { let s = 0, a = 0.5, w = 1; for (let i = 0; i < 5; i++) { const r = (1 - abs(2 * noise(x, y) - 1)) ** 2 * w; s += a * r; w = clamp(r * 1.7); x = x * 2.06 + 13.7; y = y * 2.04 + 7.9; a *= 0.5 } return s }
+  const tops = [[0.265, 0.5, 1.12, 0.2], [0.085, 0.4, 0.5, 0.17], [0.43, 0.4, 0.62, 0.16], [0.6, 0.5, 0.5, 0.15], [0.78, 0.42, 0.42, 0.15], [0.95, 0.5, 0.36, 0.14], [0, 0.6, 0.4, 0.13]] as const
   for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) {
-    const u = i / m, v = j / n, x = u + 0.036 * (fbm(u * 10, v * 9, 4) - 0.47), y = v + 0.09 * (fbm(u * 9 + 5, v * 8, 4) - 0.47); let top = 0
-    for (const [k, [a, b, high, steep]] of tops.entries()) { const dx = x - a, dy = (y - b) * 0.62, d = hypot(dx, dy), t = Math.atan2(dy, dx) / TAU + 0.5 * d * (k % 2 ? 1 : -1); top = max(top, high - steep * d * (0.66 + 0.56 * saw(t * (5 + k % 3) + k * 0.37) + 0.2 * smooth(0.02, 0.12, d) * saw(t * (13 + k % 4) + k * 0.61))) }
-    land[j * m + i] = smooth(0, 0.3, v) * (top + 0.2 * ridge(u * 10 + 2.3, v * 5.5 + 5.1) * (0.3 + 0.7 * smooth(0.95, 0.4, top)))
+    const u = i / m, v = j / n, x = u + 0.05 * (fbm(u * 7, v * 5, 3) - 0.45), y = v + 0.1 * (fbm(u * 7 + 5, v * 5, 3) - 0.45); let high = 0
+    for (const [a, b, h, r] of tops) high = max(high, h * max(0, 1 - hypot(x - a, (y - b) * 0.62) / (r * 1.25)) ** 1.02)
+    land[at(i, j)] = high * (0.62 + 0.75 * ridged(u * 7.5 + 2.3, v * 4.6 + 5.1)) + 0.1 * ridged(u * 6 + 9, v * 3.4) * smooth(0.02, 0.3, v)
   }
-  const h = (i: number, j: number) => land[min(n - 1, max(0, j)) * m + min(m - 1, max(0, i))]!
-  for (let x = 0; x < WIDE; x += 1.8) { let seen = 1520; const fine = 0.8 + 0.2 * noise(x / 2.2, 3), fi = x / WIDE * (m - 1), i = Math.floor(fi), f = fi - i; for (let k = 0; k < (n - 2) * 2; k++) {
-    const j = k >> 1, o = (k & 1) / 2, mix = (di: number, dj: number) => (h(i + di, j + dj) * (1 - f) + h(i + di + 1, j + dj) * f) * (1 - o) + (h(i + di, j + dj + 1) * (1 - f) + h(i + di + 1, j + dj + 1) * f) * o, v = (j + o) / n, at = mix(0, 0), y = 1520 - 80 * v - at * 530; if (y >= seen) continue
-    const lit = (0.5 + 0.5 * Math.tanh(52 * (mix(1, 0) - mix(-1, 0)) + 12 * (mix(0, 1) - mix(0, -1)) - 0.12)) ** 1.5, tone = ink(clamp(lit * (0.35 + 0.65 * smooth(0.05, 0.3, at)))); g.globalAlpha = clamp((0.04 + 0.96 * tone) * (1 - 0.3 * v) * smooth(1512, 1290, y) * fine); g.fillRect(x, y, 1.5, seen - y); seen = y } }
+  // Rain
+  for (let d = 0; d < 26000; d++) {
+    let x = 1 + rand(d, 31) * (m - 3), y = 1 + rand(d, 32) * (n - 3), dx = 0, dy = 0, fast = 1, water = 1, mud = 0
+    for (let s = 0; s < 34; s++) {
+      const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = at(i, j), a = land[k]!, b = land[k + 1]!, c = land[k + m]!, e = land[k + m + 1]!, h = (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + e * u) * v
+      dx = dx * 0.1 - ((b - a) * (1 - v) + (e - c) * v) * 0.9; dy = dy * 0.1 - ((c - a) * (1 - u) + (e - b) * u) * 0.9; const len = hypot(dx, dy); if (len < 1e-7) break; dx /= len; dy /= len; x += dx; y += dy; if (x < 1 || y < 1 || x >= m - 2 || y >= n - 2) break
+      const i2 = Math.floor(x), j2 = Math.floor(y), u2 = x - i2, v2 = y - j2, q = at(i2, j2), h2 = (land[q]! * (1 - u2) + land[q + 1]! * u2) * (1 - v2) + (land[q + m]! * (1 - u2) + land[q + m + 1]! * u2) * v2, fall = h2 - h, room = max(-fall, 0.0004) * fast * water * 9
+      const put = (z: number) => { land[k] = a + z * (1 - u) * (1 - v); land[k + 1] = b + z * u * (1 - v); land[k + m] = c + z * (1 - u) * v; land[k + m + 1] = e + z * u * v }
+      if (mud > room || fall > 0) { const z = fall > 0 ? min(fall, mud) : (mud - room) * 0.3; mud -= z; put(z) } else { const z = min((room - mud) * 0.3, -fall); mud += z; put(-z) }
+      fast = Math.sqrt(max(0, fast * fast - fall * 4)); water *= 0.97
+    }
+  }
+  // The finest scratches are rubbed out, so a line runs clean
+  for (let r = 0; r < 2; r++) for (let j = 1; j < n - 1; j++) for (let i = 1; i < m - 1; i++) { const k = at(i, j); land[k] = land[k]! * 0.4 + (land[k - 1]! + land[k + 1]! + land[k - m]! + land[k + m]!) * 0.15 }
+  const h = (x: number, z: number) => { const fx = clamp(x / WIDE) * (m - 2), fy = clamp(z) * (n - 2), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = at(i, j); return (land[k]! * (1 - u) + land[k + 1]! * u) * (1 - v) + (land[k + m]! * (1 - u) + land[k + m + 1]! * u) * v }
+  const ROWS = 250, step = 2.4, w: number[] = []
+  for (let k = 0; k < ROWS; k++) {
+    const z = k / (ROWS - 1), base = 1300 + 280 * z, up = 480, p: number[] = []; w.length = 0
+    for (let x = -10; x < WIDE + 10; x += step) {
+      const y = h(x, z), sx = (h(x + 5, z) - h(x - 5, z)) * up / 10, sz = (h(x, z + 0.012) - h(x, z - 0.012)) * up / 14, side = Math.tanh(1.15 * sx + 0.1), face = Math.tanh(0.5 * sz), lit = clamp(0.5 + 0.44 * side + 0.16 * face), foot = smooth(0.02, 0.2, y)
+      p.push(x, base - up * y); w.push((0.34 + 1.75 * ink(lit) ** 1.35) * (0.5 + 0.5 * foot))
+    }
+    clear(g, [...p, WIDE + 60, TALL + 60, -60, TALL + 60]); cutLine(g, p, w, 0.94 * smooth(1, 0.55, z))
+  }
 }
 /** The same drawing, smaller, so that one big shape never crowds the page. */
 const quiet = (draw: Plate, size: number, x = 400, y = 1230): Plate => (g, ink) => { g.save(); g.translate(x * (1 - size), y * (1 - size)); g.scale(size, size); draw(g, ink); g.restore() }

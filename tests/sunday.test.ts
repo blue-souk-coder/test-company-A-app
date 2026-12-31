@@ -17,7 +17,7 @@ import { FIRST_LOOK } from '../src/renderer/src/Seal'
 import { fakeClaude, git, makeWorld } from './world'
 
 const store = vi.hoisted(() => ({ now: {} as Record<string, unknown> }))
-vi.mock('../src/renderer/src/store', () => ({ useStore: () => store.now, Provider: () => null }))
+vi.mock('../src/renderer/src/store', () => ({ useStore: () => store.now, useLive: () => '', Provider: () => null }))
 const SRC = join(import.meta.dirname, '../src'), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)])).filter((f) => /\.(tsx?|css|html|md)$/.test(f)).map((f) => f.split(sep).join('/'))
 const said = NOTHING().zone
 
