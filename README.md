@@ -4,7 +4,7 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
-**Version 1.00 Beta** (`1.0.0-beta.1`). [Known problems](docs/known-problems.md).
+**Version 1.00 Beta** (`1.0.0-beta.2`). [Known problems](docs/known-problems.md).
 
 | For | Read |
 | --- | --- |
