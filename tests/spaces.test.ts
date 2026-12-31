@@ -37,6 +37,12 @@ it('still gives a start when the reply is broken or there is no key', async () =
   b.stop(); claude.close(); w.done(); w = makeWorld(); await start(() => [], false)
   expect(await suggest('I plan the week.')).toMatchObject({ ai: false, note: expect.stringMatching(/not connected/) })
 })
+it('reads the finished answer when an unfinished one came first, and asks once more when it did not fit', async () => {
+  let n = 0; const good = reply(['Payroll']), odd = () => Object.assign([{ type: 'text' as const, text: '{"workspaces": [' }], { stop: 'schema_enforcement_failed' })
+  await start(() => (n++ ? [{ type: 'text', text: '{"workspaces": [{"na' }, { type: 'text', text: good }] : odd()))
+  const r = await suggest('I run payroll.'); expect(r).toMatchObject({ ai: true }); expect(r.drafts.map((d) => d.name)).toEqual(['Payroll']); expect(claude.seen).toHaveLength(2); const twice = (await state()).spent
+  b.stop(); claude.close(); w.done(); w = makeWorld(); await start(odd); expect(await suggest('I run payroll.')).toMatchObject({ ai: false }); expect(claude.seen, 'never a third time').toHaveLength(2); expect((await state()).spent, 'both are counted').toBeCloseTo(twice)
+})
 it('keeps own workspaces on this Mac, usable at once, and through a restart', async () => {
   const make = await start((x) => (x.output_config?.format ? [{ type: 'text', text: reply(['Payroll', 'Runway']) }] : [{ type: 'text', text: 'Hello.' }]))
   const { drafts } = await suggest('Payroll and runway.')

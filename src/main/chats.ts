@@ -23,7 +23,7 @@ import { EXTENSION, make, type Studio } from './make'
 import { HOW_TO_CHART } from '../shared/chart'
 import { manner, situation } from '../shared/path'
 
-export const MODEL = 'claude-sonnet-5-5'
+export const MODEL = 'claude-sonnet-5-6'
 /** Fixed here so nothing in the Mac's environment can send the key elsewhere. */
 const CLAUDE = 'https://api.anthropic.com'
 const PRICE = { input: 2, output: 10, write: 2.5, read: 0.1 }
@@ -384,11 +384,11 @@ export class Chats {
     if (this.spent() >= s.monthlyLimit) throw new Error('This month\'s spending limit has been reached. You can raise it in Settings, under Advanced.')
     const client = connect(key, this.d.space(), this.d.baseURL)
     try {
-      const m = await client.beta.messages.stream({
+      let cost = 0; const m = await fitted(async () => { const x = await client.beta.messages.stream({
         model: MODEL, max_tokens: b.max ?? 16_000, thinking: { type: 'adaptive' }, output_config: { effort: b.effort, ...(b.format ? { format: b.format } : {}) }, messages: b.messages, ...(b.tools ? { tools: b.tools } : {}), cache_control: { type: 'ephemeral' },
         system: b.system.map((text) => ({ type: 'text', text })), ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
-      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { signal, timeout: 10 * 60_000 }).finalMessage()
-      return { m, cost: this.charge(m.usage), text: m.content.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('') }
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { signal, timeout: 10 * 60_000 }).finalMessage(); cost += this.charge(x.usage); return x })
+      return { m, cost, text: b.format ? shaped(m) : m.content.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('') }
     } catch (e) { if (signal.aborted) throw e; throw e instanceof Anthropic.APIError ? new Error(explain(e)) : e }
   }
   /** A place to talk about work that was done behind the scenes. */
@@ -440,7 +440,7 @@ export class Chats {
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
       } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 12_000 }).finalMessage()
       this.charge(m.usage)
-      const said = (JSON.parse(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')) as { symbol?: SignName }).symbol
+      const said = (JSON.parse(shaped(m)) as { symbol?: SignName }).symbol
       return said && SIGNS.includes(said) ? said : 'hash'
     } catch { return 'hash' }
   }
@@ -452,13 +452,12 @@ export class Chats {
     if (this.spent() >= s.monthlyLimit) return plainPlan(a, 'This month\'s spending limit has been reached, so these are matched by name.')
     try {
       const client = connect(key, this.d.space(), this.d.baseURL)
-      const m = await client.beta.messages.stream({
+      const m = await fitted(async () => { const x = await client.beta.messages.stream({
         model: MODEL, max_tokens: 12_000, system: GUIDE, thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: PLAN }, messages: [{ role: 'user', content: guideRequest(a) }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
-      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage()
-      this.charge(m.usage)
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 90_000 }).finalMessage(); this.charge(x.usage); return x })
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish')
-      return toPlan(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), a)
+      return toPlan(shaped(m), a)
     } catch { return plainPlan(a, 'Claude could not answer just now, so these are matched by name.') }
   }
 
@@ -469,19 +468,24 @@ export class Chats {
     if (this.spent() >= s.monthlyLimit) return { drafts: plain(s.path), ai: false, note: 'This month\'s spending limit has been reached. You can raise it in Settings.' }
     try {
       const client = connect(key, this.d.space(), this.d.baseURL)
-      const m = await client.beta.messages.stream({
+      const m = await fitted(async () => { const x = await client.beta.messages.stream({
         model: MODEL, max_tokens: 16_000, system: designer(s.path, ask.adding), thinking: { type: 'adaptive' }, output_config: { effort: 'medium', format: FORMAT },
         messages: [{ role: 'user', content: `${situation(s.path) ? `<situation>${situation(s.path)}</situation>\n\n` : ''}${s.title ? `<title>${s.title}</title>\n\n` : ''}${this.d.connections.list().length ? `<connected_services>${this.d.connections.list().map((c) => c.name).join(', ')}</connected_services>\n\n` : ''}${ask.company ? `<company>\n${ask.company}\n</company>\n\n` : ''}<role>\n${ask.work}\n</role>` }],
         ...(s.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
-      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 150_000 }).finalMessage()
-      this.charge(m.usage)
+      } as unknown as Parameters<typeof client.beta.messages.stream>[0], { timeout: 150_000 }).finalMessage(); this.charge(x.usage); return x })
       if (m.stop_reason !== 'end_turn') throw new Error('Claude did not finish the drafts')
-      return { drafts: toDrafts(m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), `${ask.company}\n${ask.work}`, ask.work, s.path, ask.adding), ai: true }
+      return { drafts: toDrafts(shaped(m), `${ask.company}\n${ask.work}`, ask.work, s.path, ask.adding), ai: true }
     } catch (e) {
       return { drafts: plain(s.path), ai: false, note: `${e instanceof Anthropic.APIError ? explain(e) : 'Claude\'s drafts did not come through.'} What you wrote is saved.` }
     }
   }
 }
+
+type Answered = Anthropic.Beta.BetaMessage
+/** An answer in a fixed shape. Its last piece of text is the finished one, and an earlier one may have been given up halfway. */
+const shaped = (m: Answered) => m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
+/** Now and then an answer cannot be fitted to its shape. It is asked for once more, and never a third time. */
+async function fitted(ask: () => Promise<Answered>): Promise<Answered> { const m = await ask(); return (m.stop_reason as string) === 'schema_enforcement_failed' ? ask() : m }
 
 /** A key that covers a whole organization has to name one of its workspaces with every request. */
 const connect = (key: string, space: string | null, baseURL?: string, maxRetries = 2) => new Anthropic({ apiKey: key, authToken: null, maxRetries, baseURL: baseURL ?? CLAUDE, ...(space ? { defaultHeaders: { 'anthropic-workspace-id': space } } : {}) })

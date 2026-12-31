@@ -57,6 +57,8 @@ else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]
 else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: fs.existsSync(W + '/checks.json') ? JSON.parse(fs.readFileSync(W + '/checks.json')) : [] })) }
 `
 
+/** Written out here on purpose: a change of model is a decision, and it has rules of its own. */
+const MODEL = 'claude-sonnet-5-6'
 export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: unknown }
 export type Script = (body: { system: { text: string }[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config?: { format?: { schema?: any } } }) => Block[]
 
@@ -66,16 +68,19 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
   let n = 0
   const server = createServer((req, res) => {
     if (req.method === 'GET' && /organization/.test(String(req.headers.authorization)) && !req.headers['anthropic-workspace-id']) return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.' } }))
-    if (req.method === 'GET') { const ok = !/wrong|undefined/.test(String(req.headers.authorization)); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: 'claude-sonnet-5-5', type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
+    if (req.method === 'GET') { const ok = !/wrong|undefined/.test(String(req.headers.authorization)); res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { id: MODEL, type: 'model' } : { type: 'error', error: { type: 'authentication_error', message: 'bad key' } })); return }
     let raw = ''
     req.on('data', (d) => { raw += d })
     req.on('end', async () => {
       const body = JSON.parse(raw); seen.push(body)
+      // What Claude turns down whatever is asked. Every request the app makes in any test is held to it
+      const { model, thinking, output_config: o, tool_choice: t, messages } = body, no = [[model !== MODEL, 'model'], [thinking?.type !== 'adaptive', 'thinking'], [!o?.effort, 'effort'], [['temperature', 'top_p', 'top_k'].some((k) => k in body), 'sampling'], [t && !['auto', 'none'].includes(t.type), 'tool_choice'], [messages.at(-1).role === 'assistant', 'prefill'], [/"(nullable|minLength|maxLength|minItems|maxItems)":/.test(JSON.stringify(o?.format ?? '')), 'schema']].filter(([bad]) => bad).map(([, what]) => what)
+      if (no.length) { console.error('Claude would turn this down:', no.join(', ')); return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `not supported: ${no.join(', ')}` } })) }
       let blocks: Block[]
       try { blocks = await script(body) } catch (e) { return void res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: (e as Error).message } })) }
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (type: string, v: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...v })}\n\n`)
-      send('message_start', { message: { id: `msg_${++n}`, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 1 } } })
+      send('message_start', { message: { id: `msg_${++n}`, type: 'message', role: 'assistant', model: MODEL, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 1 } } })
       for (const [index, b] of blocks.entries()) {
         if (b.type === 'text') {
           send('content_block_start', { index, content_block: { type: 'text', text: '' } })
@@ -86,7 +91,7 @@ export async function fakeClaude(script: (body: Parameters<Script>[0]) => Block[
         }
         send('content_block_stop', { index })
       }
-      send('message_delta', { delta: { stop_reason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 50 } })
+      send('message_delta', { delta: { stop_reason: (blocks as { stop?: string }).stop ? (blocks as { stop?: string }).stop : blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 50 } })
       send('message_stop', {})
       res.end()
     })

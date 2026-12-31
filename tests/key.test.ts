@@ -34,7 +34,7 @@ async function organization(also?: string) {
     if (also) return no(400, 'invalid_request_error', also)
     if (!space) return no(400, 'invalid_request_error', 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace.')
     if (space !== SPACE) return no(404, 'not_found_error', 'Workspace `0000` not found.')
-    if (q.method === 'GET') return r.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"claude-sonnet-5-5","type":"model"}')
+    if (q.method === 'GET') return r.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"claude-sonnet-5-6","type":"model"}')
     no(400, 'invalid_request_error', 'Stop here.')
   })
   await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))

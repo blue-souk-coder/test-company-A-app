@@ -4,7 +4,7 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
-**Version 1.00 Beta** (`1.0.0-beta.3`). [Known problems](docs/known-problems.md).
+**Version 1.00 Beta** (`1.0.0-beta.4`). [Known problems](docs/known-problems.md).
 
 | For | Read |
 | --- | --- |
@@ -224,7 +224,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 
 ## Good to know
 
-- The app uses `claude-sonnet-5-5`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Claude.
+- The app uses `claude-sonnet-5-6`. If that model declines a request, another Claude model may answer. Turn this off in Settings, under Claude.
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain, or Windows' protected storage. Chats stay on the computer, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
