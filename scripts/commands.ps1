@@ -7,7 +7,8 @@ Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Uninstall. Windows PowerShell, because that is the one everybody has
 $decoys = "$HOME\kb\fernhill\README.md", "$env:APPDATA\Knowledge Base Beta\settings.json", "$HOME\Documents\chats\a.json"; foreach ($d in $decoys) { Put $d 'keep' }
-if (Test-Path $data) { Remove-Item $data -Recurse -Force }; Put "$data\chats\a.json" '{}'; Put "$data\team.json" '{"waiting":[{"id":"1"},{"id":"2"}]}'; Put "$data\chat-key.enc" 'x'
+# The app may still be letting go of its files
+for ($i = 0; (Test-Path $data) -and $i -lt 30; $i++) { Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path $data) { Start-Sleep 1 } }; Must (-not (Test-Path $data)) 'It starts clean'; Put "$data\chats\a.json" '{}'; Put "$data\team.json" '{"waiting":[{"id":"1"},{"id":"2"}]}'; Put "$data\chat-key.enc" 'x'
 # This runs in PowerShell 7, whose own folders would confuse the older one it starts
 $clean = 'set PSModulePath=&& powershell -NoProfile -ExecutionPolicy Bypass'
 function Leave($words) { $in = "$work-in.txt"; [IO.File]::WriteAllText($in, $words); (cmd /c "$clean -File ""$(Split-Path $app)\resources\uninstall.ps1"" < ""$in"" 2>&1") -join "`n" }
