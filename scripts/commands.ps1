@@ -3,7 +3,9 @@ $ErrorActionPreference = 'Stop'; if (-not $env:GITHUB_ACTIONS) { throw "This is 
 $app = "$env:LOCALAPPDATA\Programs\knowledge-base-app\Knowledge Base.exe"; $data = "$env:APPDATA\Knowledge Base"; $work = Join-Path $env:RUNNER_TEMP 'commands'
 function Must($ok, $what) { if ($ok) { "yes  $what" } else { throw "NO   $what" } }
 function Put($at, $text) { New-Item -ItemType Directory -Force (Split-Path $at) | Out-Null; [IO.File]::WriteAllText($at, $text) }
-Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+# After an update the app opens again by itself, and a slow computer takes its time. It counts as closed after twenty quiet seconds
+function Close-App { $quiet = 0; for ($i = 0; $quiet -lt 20 -and $i -lt 120; $i++) { $open = @(Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue); if ($open.Count) { $open | Stop-Process -Force -ErrorAction SilentlyContinue; $quiet = 0 } else { $quiet++ }; Start-Sleep 1 }; Must ($quiet -ge 20) 'The app is closed' }
+Close-App
 
 # Uninstall. Windows PowerShell, because that is the one everybody has
 $decoys = "$HOME\kb\fernhill\README.md", "$env:APPDATA\Knowledge Base Beta\settings.json", "$HOME\Documents\chats\a.json"; foreach ($d in $decoys) { Put $d 'keep' }
@@ -12,7 +14,7 @@ for ($i = 0; (Test-Path $data) -and $i -lt 30; $i++) { Get-Process 'Knowledge Ba
 # This runs in PowerShell 7, whose own folders would confuse the older one it starts
 $clean = 'set PSModulePath=&& powershell -NoProfile -ExecutionPolicy Bypass'
 function Leave($words) { $in = "$work-in.txt"; [IO.File]::WriteAllText($in, $words); (cmd /c "$clean -File ""$(Split-Path $app)\resources\uninstall.ps1"" < ""$in"" 2>&1") -join "`n" }
-$said = Leave "no`r`n"; $said; Must ((Test-Path $app) -and $said.Contains('Nothing was removed')) 'Anything but yes removes nothing'
+$said = Leave "no`r`n"; $said; Must ((Test-Path $app) -and $said.Contains('Nothing was removed') -and -not $said.Contains('is open')) 'Anything but yes removes nothing'
 Copy-Item (Split-Path $app) "$work-copy" -Recurse
 $said = Leave "yes`r`n`r`n"; $said; Must (-not (Test-Path $app)) 'The app is removed'; Must ($said.Contains('1 chats') -and $said.Contains('2 team messages not sent') -and $said.Contains('They were kept')) 'It says what it kept, and keeps it'; Must (Test-Path "$data\chats\a.json") 'The chats are still there'
 
@@ -29,6 +31,6 @@ try {
   $said = Come 'Somebody Else'; $said; Must ($said.Contains('was not signed by us') -and -not (Test-Path $app)) 'A copy with another signature is thrown away'
   $said = Come 'Knowledge Base Proof'; $said; Must ((Test-Path $app) -and $said.Contains('is installed')) 'Ours is installed'; Start-Sleep 5; Must (@(Get-Process 'Knowledge Base' -ErrorAction SilentlyContinue).Count -gt 0) 'It opens'; Must (Test-Path "$data\chats\a.json") 'The chats from before are still there'
 } finally { Stop-Process -Id $server.Id -Force }
-Get-Process 'Knowledge Base' | Stop-Process -Force; Start-Sleep 3
+Close-App
 $said = Leave "yes`r`nremove`r`n"; $said; Must (-not (Test-Path $data) -and $said.Contains('Recycle Bin')) 'The whole word puts what it kept in the Recycle Bin'
 foreach ($d in $decoys) { Must ([IO.File]::ReadAllText($d) -eq 'keep') "Untouched: $d" }
