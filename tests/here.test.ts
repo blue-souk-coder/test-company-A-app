@@ -64,6 +64,6 @@ describe('when somebody last committed', () => {
   })
   it('is said the way a person would', () => {
     const now = new Date(2026, 5, 17, 15, 0), at = (...d: [number, number, number, number?, number?]) => ago(new Date(...d).toISOString(), now)
-    expect([at(2026, 5, 17, 14, 59), at(2026, 5, 17, 14, 59 - 58), at(2026, 5, 17, 14, 0), at(2026, 5, 17, 1), at(2026, 5, 16, 23), at(2026, 5, 15, 9), at(2026, 5, 1, 9), at(2025, 5, 1, 9)]).toEqual(['a moment ago', '59 minutes ago', '1 hour ago', '14 hours ago', 'yesterday', 'on Monday', 'on June 1', 'on June 1, 2025']); expect(ago('nonsense')).toBe('some time ago')
+    expect([at(2026, 5, 17, 14, 59), at(2026, 5, 17, 14, 59 - 58), at(2026, 5, 17, 14, 0), at(2026, 5, 17, 1), at(2026, 5, 16, 23), at(2026, 5, 15, 9), at(2026, 5, 1, 9), at(2025, 5, 1, 9)]).toEqual(['a moment ago', '59 minutes ago', '1 hour ago', '14 hours ago', 'yesterday', 'on Monday', 'on June 1', 'on June 1, 2025']); const midnight = new Date(2026, 5, 17, 0, 58); expect([ago(new Date(2026, 5, 16, 23, 50).toISOString(), midnight), ago(new Date(2026, 5, 16, 17).toISOString(), midnight)]).toEqual(['1 hour ago', 'yesterday']); expect(ago('nonsense')).toBe('some time ago')
   })
 })

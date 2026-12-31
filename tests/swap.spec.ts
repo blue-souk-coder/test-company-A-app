@@ -13,7 +13,7 @@ async function approve(c: Seat) { const p = c.page; await expect(p.getByText('Re
 test('Theo takes over from Nadia, each on their own computer', async () => {
   const world = await made(structuredClone(FERNHILL.orgs)), { g } = world
   try {
-    const id = await ready(world); const past = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString(); g.repo('fernhill/fernhill-supply-knowledge-base')!.saves = [{ login: 'nadia-osei', at: past(2) }, { login: 'theo-lind', at: past(26) }]
+    const id = await ready(world); const past = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString(); g.repo('fernhill/fernhill-supply-knowledge-base')!.saves = [{ login: 'nadia-osei', at: past(2) }, { login: 'theo-lind', at: past(24.1) }]
     const [nadia, theo] = await Promise.all([computer(world, 'nadia-osei', 34, true, 'swap'), computer(world, 'theo-lind', 35, true, 'swap')]), p = nadia.page, q = theo.page, owners = g.orgs.fernhill!.people as Record<string, string>
     try {
       const t = asks(theo), n = asks(nadia); await t('joinAccept', { id }); await t('joinEnter', { id }); await t('joinDone', { name: 'Theo Lind', title: 'Operations manager', area: 'operations' }); await t('update', { setupDone: true, introSeen: true, tourSeen: true })
