@@ -109,6 +109,11 @@ export function Held({ id, problems, can }: { id: string; problems: string[]; ca
   return <div className="notice held" role="status"><strong>{on ? 'Putting it right' : 'Not ready yet'}</strong><ul>{said.slice(0, 12).map((x) => <li key={x}>{x}</li>)}</ul>{said.length > 12 && <p>And {said.length - 12} more.</p>}{tried && !on && <p>This is what is left. Press Edit and say how to fill it in, or try again.</p>}
     {can && !phone && <button type="button" className="secondary" disabled={on} onClick={() => { setOn(true); void act(() => api.mend({ id })).finally(() => { setOn(false); setTried(true) }) }}>{on ? 'One moment' : 'Put it right'}</button>}</div>
 }
+/** Something saved after this draft changed the same words. One press joins the two, and the person looks it over again. */
+function Behind({ id }: { id: string }) {
+  const { api, act, phone } = useStore(), [on, setOn] = useState(false)
+  return <div className="notice held" role="status"><strong>{on ? 'Bringing it up to date' : 'Something newer is saved'}</strong><p>{on ? 'Joining this with what was saved meanwhile. It takes a moment.' : `Another commit changed the same part of a file first. Your draft is safe. ${phone ? 'Open it on your computer to bring it up to date.' : 'Bring it up to date, then look it over again.'}`}</p>{!phone && <button type="button" className="secondary" disabled={on} onClick={() => { setOn(true); void act(() => api.freshen({ id })).finally(() => setOn(false)) }}>{on ? 'One moment' : 'Bring it up to date'}</button>}</div>
+}
 function Review({ id, back }: { id: string; back?: 'commit' }) {
   const { s, api, act, show, phone } = useStore()
   const p = s.proposals.find((x) => x.id === id)
@@ -124,15 +129,15 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
   return (
     <Sheet wide title={open_ ? 'Review this commit' : p.title} foot={open_ && edit === null ? <>
       <button className="quiet" onClick={() => void act(async () => { await api.discard({ id }); leave() })}>Reject</button>
-      {p.chatId && <button className="secondary" disabled={!!job} onClick={() => setEdit('')}>Edit</button>}
-      <button className="primary go" disabled={blocked} onClick={() => void approve()}>{phone && sure ? 'Yes, commit it' : 'Approve and commit'}</button></> : undefined}>
+      {p.chatId && !p.behind && <button className="secondary" disabled={!!job} onClick={() => setEdit('')}>Edit</button>}
+      {!p.behind && <button className="primary go" disabled={blocked} onClick={() => void approve()}>{phone && sure ? 'Yes, commit it' : 'Approve and commit'}</button>}</> : undefined}>
       {back && <button className="source" onClick={() => show({ kind: back })}>Back to your commits</button>}
       {edit !== null && <div className="told revise"><label>What should change?<textarea ref={words} autoFocus className="field" rows={3} maxLength={6000} value={edit} placeholder="Say who decided this, and shorten the first part." onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) revise() }} /></label><Mic field={words} small value={edit} onChange={setEdit} /><div className="actions"><button className="quiet" onClick={() => setEdit(null)}>Cancel</button><button className="primary" disabled={edit.trim().length < 2} onClick={revise}>Redraft it</button></div></div>}
       {job && <div className="notice" role="status"><strong>Redrafting</strong>{job.doing}<span className="job-fill" style={{ transform: `scaleX(${job.share})` }} /></div>}
       {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
-      {p.note && <div className="notice">{p.note}</div>}
+      {p.behind ? <Behind id={p.id} /> : p.note && <div className="notice">{p.note}</div>}
       {!!p.problems.length && <Held id={p.id} problems={p.problems} can={open_ && !job} />}
-      {open_ && !p.problems.length && <p className="ok">All checks passed. {solo ? 'It is saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
+      {open_ && !p.behind && !p.problems.length && <p className="ok">All checks passed. {solo ? 'It is saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
       {[...p.files].sort((a, b) => Number(a.path.startsWith('.')) - Number(b.path.startsWith('.'))).map((f) => { const lines = f.isNew ? [] : f.turns ?? changes(p.diff, f.path); return (
         <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'}{f.path.includes('/') && !f.turns ? ` in ${place(f.path)}` : ''}</p>
           {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}

@@ -14,5 +14,5 @@ export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => 
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={D[name]} /></svg>
 )
 export const IconButton = ({ name, label, onClick, count, on, tour }: { tour?: string; name: IconName; label: string; onClick: () => void; count?: number; on?: boolean }) => (
-  <button data-tour={tour} className={on ? 'icon on' : 'icon'} aria-label={count ? `${label}: ${count}` : label} title={label} onClick={onClick}><Icon name={name} />{!!count && <span className="count">{count}</span>}</button>
+  <button type="button" data-tour={tour} className={on ? 'icon on' : 'icon'} aria-label={count ? `${label}: ${count}` : label} title={label} onClick={onClick}><Icon name={name} />{!!count && <span className="count">{count}</span>}</button>
 )

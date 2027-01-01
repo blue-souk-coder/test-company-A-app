@@ -14,7 +14,7 @@ const WORLD = 1.3, HANDED = 6.8, GATHER = 12.4, SHELVES = 15.8, BRIEF = 19.8, CO
 /** Two scenes with the same headline share it: it stays where it is, and only the line under it changes. */
 const SAY: [number, string, string][] = [
   [0.3, 'Small, asynchronous teams lose days to the chaos around the\u00a0work.', 'Waiting on replies. Chasing updates. Meeting just to catch up.'],
-  [HANDED, 'Taking over a business takes more hours than there are in\u00a0a\u00a0week.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone\u2019s head.'],
+  [HANDED, 'Taking over a business takes more hours than there are in\u00a0a\u00a0week.', 'Client lists, payroll, taxes, permits. Some on paper, some only in someone else\u2019s head.'],
   [GATHER, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Every file, message and meeting begins to find its place.'],
   [SHELVES, 'The Knowledge Base organizes the chaos into an efficient, operational\u00a0business.', 'Checked, connected and kept up to date for you.'],
   [BRIEF, 'Every morning, a daily brief is waiting for\u00a0you.', 'Your schedule, your priority emails, and what\u2019s new in the Knowledge Base.'],

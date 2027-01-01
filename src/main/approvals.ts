@@ -1,8 +1,7 @@
 import type { Proposal } from '../shared/types'
-import { CHIEF } from '../shared/chief'
 import { ORG_FILE, readOrg } from '../shared/org'
 import { CommandError, locked, run } from './exec'
-import type { Proposals, Stored } from './kb/proposals'
+import { BEHIND, type Proposals, type Stored } from './kb/proposals'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { exclusive, trunk } from './kb/repo'
@@ -18,6 +17,7 @@ export class Approvals {
   async approve(input: { id: string; hash: string; rulesConfirmed: boolean }): Promise<Proposal> {
     const p = this.proposals.get(input.id)
     if (!['ready', 'stuck'].includes(p.status)) throw new Error('This has already been sent')
+    if (p.behind) throw new Error('Bring this up to date first, then look it over again')
     return exclusive(async () => {
       const now = await this.proposals.snapshot(p)
       if (now.hash !== input.hash || now.hash !== p.hash) {
@@ -27,10 +27,10 @@ export class Approvals {
       if (p.problems.length) throw new Error('This draft still has something to fix')
       if (now.rules && !input.rulesConfirmed) throw new Error('This changes the shared rules. Confirm that whoever signs off on rules has agreed first.')
       if (now.policy && !input.rulesConfirmed) throw new Error('This changes a rule for everyone in the organization. Confirm it first.')
-      this.proposals.update(p, { status: 'saving', note: undefined, approved: undefined })
+      this.proposals.update(p, { status: 'saving', note: undefined, approved: undefined, queued: undefined })
       try { await this.send(p) } catch (e) {
         const note = plain(e)
-        this.proposals.update(p, { status: 'stuck', note, approved: note === OFFLINE ? p.hash : undefined })
+        this.proposals.update(p, { status: 'stuck', note, behind: e instanceof Behind || undefined, queued: e instanceof Next || undefined, approved: note === OFFLINE || e instanceof Next ? p.hash : undefined })
       }
       return p
     })
@@ -43,6 +43,9 @@ export class Approvals {
     if (open === null) throw new Error(OFFLINE)
     if (open && !this.readers.chosen()) throw new Error(PUBLIC)
     if (p.files.some((f) => f.path === ORG_FILE)) await this.organization(p, open)
+    // Two commits that touch one file go one after the other, so the second is held against what the first one saved
+    const ahead = this.proposals.raw().find((x) => x !== p && x.status === 'checking' && !x.note && x.files.some((f) => p.files.some((g) => g.path === f.path)))
+    if (ahead) throw p.rules || p.policy ? new Error(`"${ahead.title}" changes the same file and is still on its way. Approve this again once it is in.`) : new Next(`Approved. It goes up by itself as soon as "${ahead.title}" is in, because both change the same file.`)
     const { name, email } = this.who(), main = await trunk(p.dir)
     const me = ['-c', `user.name=${name}`, '-c', `user.email=${email}`]
     if ((await git('status', '--porcelain')).trim() || (await git('rev-parse', 'HEAD')).trim() === p.base) {
@@ -51,11 +54,13 @@ export class Approvals {
     await git('fetch', '--quiet', 'origin')
     try { await git(...me, 'rebase', '--quiet', `origin/${main}`) } catch {
       await git('rebase', '--abort').catch(() => {})
-      throw new Error(`Someone else changed the same file. Have ${CHIEF.name} draft this again from the latest version.`)
+      throw p.files.some((f) => f.path === ORG_FILE) ? new Error('The organization was changed meanwhile. Reject this, and make your change again on the Organization page.') : new Behind(BEHIND)
     }
-    this.proposals.update(p, { base: (await git('rev-parse', `origin/${main}`)).trim() })
+    const top = (await git('rev-parse', `origin/${main}`)).trim(); if (!p.url && (await git('rev-parse', 'HEAD')).trim() === top) throw new Behind(BEHIND) // All of it was saved meanwhile, and bringing it up to date says so
+    this.proposals.update(p, { base: top })
     this.proposals.update(p, await this.proposals.snapshot(p))
     if (!p.url) {
+      if (p.old) { await this.close(p.old, p.dir); this.proposals.update(p, { old: undefined }) }
       await git('push', '--quiet', '-u', 'origin', p.branch)
       const url = (await run('gh', ['pr', 'create', '--base', main, '--head', p.branch, '--title', p.title, '--body',
         `## What changed and why\n\n${p.summary}\n\n## Checklist\n\n- [x] Approved by ${name} in the desktop app\n${p.rules && !p.first ? '- [ ] Rules change: sign-off goes here\n' : ''}`],
@@ -84,23 +89,36 @@ export class Approvals {
     for (const p of this.proposals.raw().filter((x) => x.status === 'stuck' && x.approved && x.approved === x.hash && !x.rules && !x.policy)) await this.approve({ id: p.id, hash: p.hash, rulesConfirmed: false }).catch(() => {})
   }
 
+  /** Takes back a form of a draft that waits on GitHub and can no longer go in. Its branch stays there. */
+  async close(url: string, cwd?: string) {
+    const state = (await run('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], { cwd })).trim()
+    if (state === 'OPEN') await run('gh', ['pr', 'close', url], { cwd })
+  }
+  /** A person's no, to a draft that may already have been sent once. */
+  async drop(id: string) { const p = this.proposals.get(id); for (const url of [p.behind ? p.url : undefined, p.old]) if (url) await this.close(url); await this.proposals.discard(id) }
+
   /** Follows sent changes until GitHub has merged them. It merges only the exact version a person approved, and only once every check has passed. */
   async follow() {
+    let went = false
     for (const p of this.proposals.raw().filter((x) => x.url && ['checking', 'needs-founders'].includes(x.status))) {
       const seen = await run('gh', ['pr', 'view', p.url!, '--json', 'state,statusCheckRollup,mergeStateStatus']).then((s) => JSON.parse(s) as { state: string; mergeStateStatus?: string; statusCheckRollup?: Check[] }, () => null), checks = seen?.statusCheckRollup ?? []
-      if (seen?.state === 'MERGED') { await this.proposals.finish(p); this.onSaved() }
+      if (seen?.state === 'MERGED') { await this.proposals.finish(p); went = true; this.onSaved() }
       else if (seen?.state === 'CLOSED') this.proposals.update(p, { status: 'stuck', note: 'This was closed on GitHub without being saved.' })
+      else if (seen?.state === 'OPEN' && seen.mergeStateStatus === 'DIRTY') this.proposals.update(p, { status: 'stuck', note: BEHIND, behind: true, waits: undefined })
       else if (checks.some(bad)) {
         const note = 'A check on GitHub did not pass. Open it on GitHub to see why.'
         if (p.note !== note) this.proposals.update(p, { note })
       } else if (seen?.state === 'OPEN' && p.waits && (!p.rules || p.first) && (checks.length ? checks.every(good) : unchecked(p, seen.mergeStateStatus))) {
         try { await run('gh', ['pr', 'merge', p.url!, '--squash', '--match-head-commit', p.waits]) } catch (e) { this.proposals.update(p, { status: 'stuck', note: plain(e) }); continue }
-        await this.proposals.finish(p); this.onSaved()
+        await this.proposals.finish(p); went = true; this.onSaved()
       }
     }
+    if (went) await this.retry()
   }
 }
 
+/** Something saved meanwhile changed the same words. */ class Behind extends Error {}
+/** Approved, and waiting for the commit ahead of it. */ class Next extends Error {}
 /** GitHub's own checks, and the ones other services report. */
 type Check = { status?: string; conclusion?: string; state?: string }
 const good = (c: Check) => c.state === 'SUCCESS' || (c.status === 'COMPLETED' && ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion ?? ''))

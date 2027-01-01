@@ -54,7 +54,8 @@ else if (x === 'repo' && y === 'clone') execFileSync('git', ['clone', '--quiet',
 else if (x === 'pr' && y === 'create') { prs.push({ head: at('--head'), title: at('--title'), state: 'OPEN' }); fs.writeFileSync(PRS, JSON.stringify(prs)); console.log('https://github.com/test/kb/pull/' + prs.length) }
 else if (x === 'pr' && y === 'merge' && a.includes('--auto') && fs.existsSync(W + '/checks.json')) { console.error('GraphQL: Auto merge is not allowed for this repository'); process.exit(1) }
 else if (x === 'pr' && y === 'merge') { const p = prs[a[2].split('/').pop() - 1]; if (a.includes('--match-head-commit') && at('--match-head-commit') !== git('rev-parse', p.head)) { console.error('Head branch was modified'); process.exit(1) } const tree = git('rev-parse', p.head + '^{tree}'); const c = git('-c', 'user.name=GitHub', '-c', 'user.email=g@example.invalid', 'commit-tree', tree, '-p', MAIN, '-m', p.title); git('update-ref', 'refs/heads/' + MAIN, c); p.state = 'MERGED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
-else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, statusCheckRollup: fs.existsSync(W + '/checks.json') ? JSON.parse(fs.readFileSync(W + '/checks.json')) : [] })) }
+else if (x === 'pr' && y === 'close') { prs[a[2].split('/').pop() - 1].state = 'CLOSED'; fs.writeFileSync(PRS, JSON.stringify(prs)) }
+else if (x === 'pr' && y === 'view') { const { state } = prs[a[2].split('/').pop() - 1]; console.log(a.includes('--jq') ? state : JSON.stringify({ state, mergeStateStatus: fs.existsSync(W + '/dirty') ? 'DIRTY' : undefined, statusCheckRollup: fs.existsSync(W + '/checks.json') ? JSON.parse(fs.readFileSync(W + '/checks.json')) : [] })) }
 `
 
 /** Written out here on purpose: a change of model is a decision, and it has rules of its own. */

@@ -91,7 +91,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   orgChange: z.object({ edit: z.object({ about: z.string().trim().max(6000), works: z.string().trim().max(2000), zones: z.array(z.string().max(60)).max(12), claude: z.enum(POLICIES), connections: z.array(z.object({ kind: z.enum(LISTED) })).max(60), people: z.array(PersonSchema).max(500), workspaces: z.array(SuggestionSchema).max(40), logo: LogoSchema }).partial().strict(), named: z.boolean().optional() }),
   joinLook: z.object({ id: z.string().max(40) }), joinAccept: z.object({ id: z.string().max(40) }), joinEnter: z.object({ id: z.string().max(40) }), joinDone: z.object({ name: z.string().trim().min(1, 'Your name goes here').max(60).regex(/^[^<>\n"]+$/), title: z.string().trim().max(60).regex(/^[^<>\n]*$/), area: z.enum(SEATS) }),
   createCompany: z.object({ company: z.string().trim().min(2).max(60), repoName: z.string().max(80), founder: z.string().trim().min(2).max(60), second: z.string().trim().max(60).optional(), isPublic: z.boolean(), repo: z.string().max(200).optional() }),
-  mend: z.object({ id }),
+  mend: z.object({ id }), freshen: z.object({ id }),
   setKey: z.object({ key: z.string().trim().min(20).max(300), space: z.string().trim().max(100).optional(), owner: z.enum(['company', 'own']).optional() }),
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
   openExternal: z.object({ url: z.string().max(2000) }),
@@ -231,6 +231,7 @@ export class Backend {
     if (this.proposals.raw().some((p) => p.status === 'saving')) return 'A commit is on its way to GitHub. Restart in a moment.'
     return this.orgs.running ? 'Your organization is still being set up. Restart when it is finished.' : null
   }
+  private unfinished() { return this.working()?.replace(/Restart (when it is finished|in a moment)\.$/, 'This can go ahead when it is finished.') ?? null }
   /** Names a crash report must not carry, whatever else happens. */
   private names() { const s = this.settings.value, { org } = this.orgs.view(); return [s.name, s.company, s.team, s.repo, s.folder, s.github.replace(/^\d+\+/, ''), ...this.mine.value.list.map((w) => w.name), ...(org ? [org.name, ...org.people.flatMap((p) => [p.name, p.login])] : [])].filter(Boolean) }
   private care(): CareView | null { const c = this.o.care; return c ? { version: c.version, update: c.updates.view(), ...c.reports.view(), reset: c.again.asked } : null }
@@ -646,7 +647,8 @@ export class Backend {
       search: (x) => searchPages(this.root(), x!.text, null),
       page: (x) => { const { raw: _, ...page } = readPage(this.root(), x!.path, null); return page },
       approve: async (x) => { await this.approvals.approve(x!); return this.proposals.list().find((q) => q.id === x!.id) },
-      discard: (x) => this.proposals.discard(x!.id),
+      discard: (x) => this.approvals.drop(x!.id),
+      freshen: async (x) => { await this.past.freshen(x!.id); return this.proposals.list().find((q) => q.id === x!.id) },
       mend: async (x) => { await this.past.mend(x!.id); return this.proposals.list().find((q) => q.id === x!.id) },
       equip: async () => { await this.equip(true) },
       revise: (x) => { const p = this.proposals.get(x!.id); if (!p.chatId || !['ready', 'stuck'].includes(p.status)) throw new Error('That draft can no longer be changed'); this.chats.revise(p.chatId, p.title, p.id, x!.text) },
@@ -699,10 +701,10 @@ export class Backend {
       updateLook: () => care().updates.look(), updateRestart: () => care().updates.restart(), updateAuto: (x) => { care().auto.set(x!.on); this.emit({ type: 'state' }) },
       tell: (x) => care().reports.tell(x!), tellPicture: async () => ({ picture: await care().picture() }), tellAsk: (x) => care().reports.ask(x!), crashAnswer: (x) => care().reports.answer(x!.yes), crashTold: () => care().reports.told(), crashed: (x) => care().reports.fault(x!, 'window'),
       kept: () => care().reports.list(), keptDrop: (x) => care().reports.drop(x!.id),
-      resetLook: () => resetLook(this.o.dataDir, kbHome(), this.working()), resetAsk: (x) => { care().again.asked = x!.on; this.emit({ type: 'state' }) },
+      resetLook: () => resetLook(this.o.dataDir, kbHome(), this.unfinished()), resetAsk: (x) => { care().again.asked = x!.on; this.emit({ type: 'state' }) },
       resetSave: async (x) => ({ name: care().again.save(await backup(this.o.dataDir, x!.words)) }),
       resetNow: async (x) => {
-        const v = await resetLook(this.o.dataDir, kbHome(), this.working()); if (v.busy) throw new Error(v.busy)
+        const v = await resetLook(this.o.dataDir, kbHome(), this.unfinished()); if (v.busy) throw new Error(v.busy)
         if (x!.word !== RESET_WORD) throw new Error(`Type ${RESET_WORD} first`)
         if (x!.copy) { if (!v.copy) throw new Error('There is no copy here to remove'); if (v.copy.why) throw new Error(`The Knowledge Base on this ${PC} has to stay. ${v.copy.why}`); await care().again.trash(v.copy.path) }
         agree(this.o.dataDir, x!.word); care().again.restart()

@@ -169,16 +169,50 @@ describe('the save gate', () => {
     await expect(b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: true }, 'mac')).rejects.toThrow(/fix/)
   })
 
-  it('stops on a conflict and leaves main alone', async () => {
-    await start(change('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Mine.')))
-    await ask('Change carriers')
-    const [p] = (await state()).proposals
-    const other = w.clone('other')
-    git(other, 'switch', '-q', '-c', 'x'); writeFileSync(join(other, 'operations/shipping-carriers.md'), PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.'))
-    git(other, '-c', 'user.name=o', '-c', 'user.email=o@example.invalid', 'commit', '--no-verify', '-qam', 'theirs'); git(other, 'push', '-q', 'origin', 'HEAD:main')
-    const before = mainNow()
-    expect(await b.handle('approve', { id: p!.id, hash: p!.hash, rulesConfirmed: false }, 'mac')).toMatchObject({ status: 'stuck', note: expect.stringMatching(/Someone else/) })
-    expect(mainNow()).toBe(before)
+  /** Two drafts from two chats, with what Claude answers when they meet. */
+  const settled = (text: string): Script => (body) => {
+    if (body.output_config?.format?.schema?.properties?.places) { const { places } = JSON.parse((body.messages[0] as { content: string }).content) as { places: { n: number }[] }; return [{ type: 'text', text: JSON.stringify({ places: places.map(({ n }) => ({ n, text })) }) }] }
+    const said = /Say (\w+)/.exec(last(body))?.[1]
+    return last(body).includes('tool_result') ? [{ type: 'text', text: 'Ready.' }] : [{ type: 'tool_use', name: 'propose_change', input: { title: `Carriers, ${said}`, summary: 'Source: Casey Lane.', files: [{ path: 'operations/shipping-carriers.md', content: PAGE('shipping-carriers', 'Shipping carriers', `${said}.`) }] } }]
+  }
+  const yes = (p: { id: string; hash: string }) => b.handle('approve', { id: p.id, hash: p.hash, rulesConfirmed: false }, 'mac') as Promise<AppState['proposals'][number]>
+  const find = async (id: string) => (await state()).proposals.find((p) => p.id === id)!
+  const carriers = () => git(w.origin, 'show', 'main:operations/shipping-carriers.md'), follow = () => (b as unknown as { approvals: { follow: () => Promise<void> } }).approvals.follow()
+
+  it('stops on a conflict, leaves main alone, and lets a person bring the draft up to date', async () => {
+    await start(settled('Mine and theirs.')); await ask('Say Mine'); const [p] = (await state()).proposals
+    w.colleague('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.')); const before = mainNow()
+    expect(await yes(p!)).toMatchObject({ status: 'stuck', behind: true, note: expect.stringMatching(/Another commit changed the same part/) }); expect(mainNow()).toBe(before)
+    await expect(yes(p!)).rejects.toThrow(/up to date first/)
+    const r = await b.handle('freshen', { id: p!.id }, 'mac') as typeof p; expect(r).toMatchObject({ status: 'ready', problems: [] }); expect(r!.behind).toBeUndefined(); expect(r!.hash).not.toBe(p!.hash)
+    expect(mainNow(), 'bringing it up to date saves nothing').toBe(before); expect(r!.diff).toContain('-Theirs.'); expect(r!.diff).toContain('+Mine and theirs.')
+    await expect(yes(p!), 'the yes given before does not count for the new words').rejects.toThrow(/changed after you opened it/); expect(mainNow()).toBe(before)
+    await yes(await find(p!.id)); await follow(); expect(carriers()).toContain('Mine and theirs.'); expect((await find(p!.id)).status).toBe('saved')
+  })
+  it('keeps the draft exactly as it was when Claude cannot finish, and the phone cannot start it', async () => {
+    await start(settled('')); await ask('Say Mine'); const [p] = (await state()).proposals; w.colleague('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.')); await yes(p!)
+    await expect(b.handle('freshen', { id: p!.id }, 'mac')).rejects.toThrow(/Your draft is as it was/); expect(await find(p!.id)).toMatchObject({ status: 'stuck', behind: true, hash: p!.hash }); await expect(b.handle('freshen', { id: p!.id }, 'phone')).rejects.toThrow()
+  })
+  it('says so when everything in a draft was saved meanwhile', async () => {
+    await start(settled('Theirs.')); await ask('Say Mine'); const [p] = (await state()).proposals; w.colleague('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.')); await yes(p!); await b.handle('freshen', { id: p!.id }, 'mac')
+    expect((await find(p!.id)).problems.join()).toMatch(/already in your Knowledge Base/); await expect(yes(await find(p!.id))).rejects.toThrow(/something to fix/); await b.handle('discard', { id: p!.id }, 'mac'); expect(await find(p!.id)).toBeUndefined()
+  })
+  it('never sends one that has nothing left in it', async () => {
+    await start(settled('')); await ask('Say Same'); await ask('Say Same'); const [two, one] = (await state()).proposals; await yes(one!); await follow(); expect(await yes(two!)).toMatchObject({ status: 'stuck', behind: true }); expect(JSON.parse(readFileSync(join(w.dir, 'prs.json'), 'utf8'))).toHaveLength(1)
+    await b.handle('freshen', { id: two!.id }, 'mac'); expect((await find(two!.id)).problems.join()).toMatch(/already in your Knowledge Base/)
+  })
+  it('sends two commits that touch one file one after the other', async () => {
+    await start(settled('One and two.')); await ask('Say One'); await ask('Say Two'); const [two, one] = (await state()).proposals
+    writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'IN_PROGRESS' }])); await yes(one!); const r = await yes(two!)
+    expect(r).toMatchObject({ status: 'checking', note: expect.stringMatching(/as soon as "Carriers, One" is in/) }); expect(JSON.parse(readFileSync(join(w.dir, 'prs.json'), 'utf8'))).toHaveLength(1)
+    writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'COMPLETED', conclusion: 'SUCCESS' }])); await follow(); expect(carriers()).toContain('One.'); expect(await find(two!.id)).toMatchObject({ status: 'stuck', behind: true })
+    await b.handle('freshen', { id: two!.id }, 'mac'); await yes(await find(two!.id)); await follow(); expect(carriers()).toContain('One and two.')
+  })
+  it('notices when GitHub can no longer take one it was sent, and closes that one when the new one goes', async () => {
+    await start(settled('Both.')); await ask('Say Mine'); const [p] = (await state()).proposals, prs = () => JSON.parse(readFileSync(join(w.dir, 'prs.json'), 'utf8')) as { state: string }[]
+    writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'IN_PROGRESS' }])); await yes(p!); w.colleague('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.')); writeFileSync(join(w.dir, 'dirty'), ''); await follow()
+    expect(await find(p!.id)).toMatchObject({ status: 'stuck', behind: true }); await b.handle('freshen', { id: p!.id }, 'mac'); expect(prs()[0]!.state, 'nothing on GitHub changes before the yes').toBe('OPEN')
+    rmSync(join(w.dir, 'dirty')); writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'COMPLETED', conclusion: 'SUCCESS' }])); await yes(await find(p!.id)); await follow(); expect(prs().map((x) => x.state)).toEqual(['CLOSED', 'MERGED']); expect(carriers()).toContain('Both.')
   })
 })
 

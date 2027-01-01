@@ -2,7 +2,7 @@ name: checks
 on: { workflow_call: {}, pull_request: {}, push: { branches: [main, 'build/**'] } }
 permissions: { contents: read }
 # Where feedback and crash reports go. Empty until somebody adds them, and the build works either way
-env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
+env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}', MAKER: '${{ vars.MAKER }}' }
 concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   # The release itself runs only for a version tag, so its workflow is read here first

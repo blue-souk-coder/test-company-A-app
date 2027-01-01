@@ -1,4 +1,4 @@
-- The first Beta, for organizations: set up once, and everyone joins with an ID
-- Works on Windows as well as on a Mac
-- Team chat, private messages, and connections an administrator can share
-- Start again on one computer, with a copy to keep, in Settings, This app
+- Two commits that change the same file both get in: the second can be brought up to date with one press
+- Start again closes with an X, and wakes up by itself when an answer is finished
+- A privacy policy and a Beta agreement, in Settings, This app
+- Claude Sonnet 5.6, and a faster, smoother app

@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 90
     environment: release # Its secrets arrive only after the person named there says yes
     outputs: { signed: '${{ steps.accounts.outputs.signed }}' }
-    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
+    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}', MAKER: '${{ vars.MAKER }}' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 60
     environment: release
     outputs: { signed: '${{ steps.accounts.outputs.signed }}' }
-    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}' }
+    env: { REPORTS_ADDRESS: '${{ vars.REPORTS_ADDRESS }}', FEEDBACK_EMAIL: '${{ vars.FEEDBACK_EMAIL }}', MAKER: '${{ vars.MAKER }}' }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4

@@ -5,7 +5,7 @@ import { tellUs } from './Care'
 import { Line, Rows, Toggle } from './Settings'
 import { useStore } from './store'
 import { startAgain } from './Reset'
-import { PAPERS } from '../../shared/care'
+import { read } from './Papers'
 import news from '../../../build/release-notes.md?raw'
 import troubles from '../../../docs/known-problems.md?raw'
 
@@ -22,7 +22,7 @@ export function AppCare() {
       {u.on && <Line title="Get updates by itself" note="It looks once a day and downloads quietly. It never restarts by itself."><Toggle label="Get updates by itself" on={u.auto} set={(on) => void act(() => api.updateAuto({ on }))} /></Line>}</Rows>
     <Rows title="About"><Line title="What is new" note={<details className="tech"><summary>In {versionName(care.version).replace('Version', 'version')}</summary><ul>{lines(news).map((l) => <li key={l}>{l}</li>)}</ul></details>} />
       <Line title="Known problems" note={<details className="tech"><summary>What does not work yet</summary><ul>{lines(troubles).map((l) => <li key={l}>{l}</li>)}</ul></details>} />
-      {([['Privacy policy', PAPERS.privacy], ['Beta agreement', PAPERS.agreement]] as const).map(([title, url]) => <Line key={title} title={title} note={url ? undefined : 'Its address will be added here before the first release.'}>{url && <button className="secondary" onClick={() => void act(() => api.openExternal({ url }))}>Read it</button>}</Line>)}</Rows>
+      {([['privacy', 'Privacy policy', 'What leaves this computer, where it goes, and why.'], ['agreement', 'Beta agreement', 'What to expect from an early version, and what stays yours.']] as const).map(([k, title, note]) => <Line key={k} title={title} note={note}><button className="secondary" aria-label={`Read the ${title}`} onClick={() => read(k)}>Read it</button></Line>)}</Rows>
     <Rows title="Telling us"><Line title="Feedback" note={care.way === 'here' ? 'Something broke, or you have an idea. Only the people who make the app can read it.' : 'Something broke, or you have an idea. It opens an email for you to send.'}><button className="secondary" onClick={() => tellUs()}>Tell us something</button></Line>
       <Line title="Ask what I think" note="A small question the first time you use something new. Once for each, and never while you work."><Toggle label="Ask what I think of new things" on={care.asks} set={(on) => void act(() => api.tellAsk({ on }))} /></Line>
       <Line title="Send crash reports" note={`What failed inside the app, and never what you wrote or opened.${care.way === 'mail' ? ` There is nowhere to send them yet, so they stay on this ${PC}.` : ''}`}><Toggle label="Send crash reports" on={care.crashes === 'yes'} set={(yes) => void act(() => api.crashAnswer({ yes }))} /></Line></Rows>

@@ -13,8 +13,9 @@ import { inScope, isRules, safePath, writablePath } from './paths'
 import { checkFolder } from './checks'
 import { exclusive, trunk } from './repo'
 import { style } from './style'
+import { weave, type Clash } from './weave'
 
-export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string; /** When it reached GitHub. */ sentAt?: string; }
+export type Stored = Proposal & { branch: string; dir: string; base: string; approved?: string; repo?: string; waits?: string; /** When it reached GitHub. */ sentAt?: string; /** Approved, and goes up when the commit ahead of it is in. */ queued?: true; /** Where an earlier form of it waits on GitHub, to be closed when this one is sent. */ old?: string }
 export const ProposeInput = z.object({
   title: z.string().trim().min(3).max(120), summary: z.string().trim().min(3).max(1200),
   files: z.array(z.object({ path: z.string().min(1).max(300), content: z.string().min(1).max(200_000) })).min(1).max(12),
@@ -29,12 +30,17 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 /** A file written on Windows may end its lines another way. It keeps them, so only what changed shows as changed. */
 const put = (full: string, text: string) => writeFileSync(full, existsSync(full) && /\r\n/.test(readFileSync(full, 'utf8')) ? text.replace(/\r?\n/g, '\r\n') : text)
 
+/** What a draft says when what it changes was changed again before it was sent. */
+export const BEHIND = 'Another commit changed the same part of a file first. Your draft is safe. Bring it up to date, and you see it again before anything is sent.'
+const SAID = 'Everything in this draft is already in your Knowledge Base, so there is nothing left to commit. You can reject it'
+
 /** Drafts live in their own folders, so the copy people read never leaves main. This class cannot commit. */
 export class Proposals {
   private file: JsonFile<Stored[]>
   constructor(private dataDir: string, private root: () => string, private initials: () => string, private changed: () => void, private repo: () => string = () => '') {
     this.file = new JsonFile<Stored[]>(join(dataDir, 'proposals.json'), [])
     for (const p of this.file.value) if (p.status === 'saving') { p.status = 'stuck'; p.note = 'The app closed while saving. Try again.' }
+    for (const p of this.file.value) if (p.status === 'stuck' && /^Someone else changed the same file/.test(p.note ?? '')) { p.behind = true; p.note = BEHIND } // From before a draft could be brought up to date
   }
 
   get(id: string): Stored {
@@ -43,7 +49,7 @@ export class Proposals {
     return p
   }
   list(): Proposal[] {
-    return this.raw().filter((p) => p.status !== 'discarded').slice(-60).map(({ branch: _b, dir: _d, base: _a, repo: _r, ...p }) => p).reverse()
+    return this.raw().filter((p) => p.status !== 'discarded').slice(-60).map(({ branch: _b, dir: _d, base: _a, repo: _r, queued, old: _o, ...p }) => (queued && p.status === 'stuck' && p.approved === p.hash ? { ...p, status: 'checking' as const } : p)).reverse()
   }
   /** Drafts for another company wait until that company is connected again. */
   raw() { return this.file.value.filter((p) => !p.repo || p.repo === this.repo()) }
@@ -112,6 +118,7 @@ export class Proposals {
 
   /** Holds a draft to the rules, with the app's own checks. The files are only read. */
   private async check(p: Stored, paths: string[], diff: string): Promise<string[]> {
+    if (!diff) return [SAID]
     const root = this.root(), out: string[] = [], pages = paths.filter((f) => f.endsWith('.md') && existsSync(join(p.dir, f))), about = (l: string) => paths.some((f) => l.includes(f))
     await Promise.all([
       (async () => {
@@ -134,6 +141,32 @@ export class Proposals {
   async recheck(id: string): Promise<Stored> {
     const p = this.get(id); if (!['ready', 'stuck'].includes(p.status) || p.url || !existsSync(p.dir)) return p
     return exclusive(async () => { const snap = await this.snapshot(p); this.update(p, { ...snap, problems: await this.check(p, snap.files.map((f) => f.path), snap.diff) }); return p })
+  }
+  /**
+   * Puts a draft on top of what was saved after it was written. Where both changed the same words, `settle` says what belongs there.
+   * It is built beside the old one, which goes only once the new one stands. Nothing is sent, and a person looks it over again.
+   */
+  async freshen(id: string, settle: (title: string, now: string, clashes: Clash[]) => Promise<string[]>): Promise<Stored> {
+    const p = this.get(id); if (p.status !== 'stuck' || !p.behind) throw new Error('This draft is up to date')
+    const root = this.root(), git = (...a: string[]) => run('git', a, { cwd: root }), show = (at: string, path: string) => git('show', `${at}:${path}`).catch(() => null)
+    await git('fetch', '--quiet', 'origin'); const at = (await git('rev-parse', `origin/${await trunk(root)}`)).trim(), from = p.hash, made: { path: string; content: string }[] = []
+    for (const f of p.files) {
+      const mine = readFileSync(join(p.dir, f.path), 'utf8'), now = await show(at, f.path)
+      if (now === null) { made.push({ path: f.path, content: mine }); continue }
+      const parts = await weave(await show(p.base, f.path) ?? '', now, mine), clashes = parts.filter((x): x is Clash => typeof x !== 'string'), said = clashes.length ? await settle(f.title, now, clashes) : []
+      let n = 0; made.push({ path: f.path, content: parts.map((x) => (typeof x === 'string' ? x : said[n++]!)).join('') })
+    }
+    return exclusive(async () => {
+      if (p.hash !== from || p.status !== 'stuck') throw new Error('This draft changed meanwhile. Try again.')
+      const mark = randomBytes(2).toString('hex'), dir = join(this.dataDir, 'drafts', `${p.id}-${mark}`), branch = `${p.branch.replace(/\+[0-9a-f]{4}$/, '')}+${mark}`, next: Stored = { ...p, dir, branch, base: at }, before = { ...p }
+      try {
+        await git('worktree', 'add', '--quiet', '-b', branch, dir, at)
+        for (const f of made) { const { full } = safePath(dir, f.path); mkdirSync(dirname(full), { recursive: true }); put(full, f.content) }
+        const snap = await this.snapshot(next), problems = snap.diff ? await this.check(next, snap.files.map((f) => f.path), snap.diff) : [SAID]
+        this.update(p, { ...snap, problems, dir, branch, base: at, status: 'ready', note: snap.diff ? 'Brought up to date with what was saved meanwhile. Look it over again, then approve.' : undefined, old: p.url ?? p.old, url: undefined, waits: undefined, sentAt: undefined, behind: undefined, queued: undefined, approved: undefined, first: undefined })
+      } catch (e) { await this.remove(next); throw e }
+      await this.remove(before); return p
+    })
   }
   /** The files of a draft as they stand, whole. */
   pages(id: string): { path: string; content: string }[] { const p = this.get(id); return p.files.flatMap((f) => { const at = join(p.dir, f.path); return existsSync(at) ? [{ path: f.path, content: readFileSync(at, 'utf8') }] : [] }) }

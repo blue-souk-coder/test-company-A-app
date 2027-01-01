@@ -36,4 +36,4 @@ Nothing, except feedback and crash reports people send. Inside an organization, 
 - Where the reports service keeps its data, and for how long
 - Who answers a question about privacy, and at which address
 
-The policy and the beta agreement are linked in Settings, This app. Their addresses go in `PAPERS`, in `src/shared/care.ts`. Until then the app says they are not ready.
+The policy is `docs/privacy-policy.md` and the agreement is `docs/beta-agreement.md`. Both are read inside the app, from Settings, This app, and from the first step of setup. The company's name comes from the `MAKER` variable when the app is built, and the address from `FEEDBACK_EMAIL`. Neither has been read by a lawyer yet.

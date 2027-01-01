@@ -39,6 +39,7 @@ export type Proposal = {
   /** The first files of a repository that had no rulebook, exactly as the app ships them. */
   first?: true
   id: string; title: string; summary: string; chatId: string | null; files: ProposalFile[]; diff: string; hash: string
+  /** Something saved meanwhile changed the same words, so it has to be brought up to date first. */ behind?: true
   rules: boolean; /** Changes something that binds everyone in the organization. */ policy?: boolean; problems: string[]; status: ProposalStatus; note?: string; url?: string; createdAt: string
 }
 
@@ -294,6 +295,8 @@ export type Api = {
   discard(p: { id: string }): Promise<void>
   /** Puts a held up draft right. Sends nothing: the person still looks it over and approves it. */
   mend(p: { id: string }): Promise<Proposal>
+  /** Puts a draft on top of what was saved after it was written. Sends nothing: the person looks it over again and approves it. */
+  freshen(p: { id: string }): Promise<Proposal>
   /** Drafts the first files and helpers this Knowledge Base does not have, for a person to approve. */
   equip(): Promise<void>
   saveWorkspace(p: { id: string | null; workspace: Omit<Workspace, 'id'> }): Promise<Proposal>

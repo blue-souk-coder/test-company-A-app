@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { fromId, tidy } from '../../shared/orgid'
 import { CREW, CREWS, SEAT, SEATS, type Path } from '../../shared/path'
 import { Icon, type IconName } from './Icon'
+import { Agree } from './Papers'
 import { Copy } from './People'
 
 /** Asked of a member. The ID is all they need, and someone without it gets the words to ask for it. */
@@ -31,7 +32,7 @@ export function Who({ path, joining, onDone, onMember, children }: { path: Path;
   return <form className="stack who-for" onSubmit={(e) => { e.preventDefault(); if (ready) done() }}>{children}
     {!joining && <div className="paths four" role="group" aria-label="How will you use it?">{KINDS.map(([k, icon, title, line]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => pick(k)}><Icon name={icon} size={24} /><strong>{title}</strong><small>{line}</small></button>)}</div>}
     {(kind === 'owner' || kind === 'team') && <div key={kind} className="who-part">{!joining && <p id="who-part">{kind === 'owner' ? 'Who will be using it?' : 'What do you look after?'}</p>}<div className="who-choices" role="group" {...(joining ? { 'aria-label': 'What do you look after?' } : { 'aria-labelledby': 'who-part' })}>{choices.map(([k, label]) => <button key={k} type="button" aria-pressed={part === k} onClick={() => setPart(k)}>{label}</button>)}</div></div>}
-    <button className="primary big full" disabled={!ready}>Continue</button></form>
+    <button className="primary big full" disabled={!ready}>Continue</button>{!joining && <Agree />}</form>
 }
 
 /** Asked of an owner, and answered with one tap: nobody is assumed to be new to the business. */
