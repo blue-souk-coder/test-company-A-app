@@ -3,7 +3,7 @@ import { identity, KNOWN } from './identity'
 import { zone } from './today'
 import Anthropic from '@anthropic-ai/sdk'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppEvent, ChatItem, ChatSummary, ChatView, Deliverable, Drafting, SavePrompts, Settings, SyncState, Workspace, Plan } from '../shared/types'
 import { GUIDE, guideRequest, PLAN, plainPlan, toPlan, type Asked } from './advise'
@@ -70,6 +70,11 @@ The facts in each message list the workspaces. When a project, document, questio
 }
 
 const told = (a: Settings['about']) => (a.company || a.work ? `\n\n# What the person told you when they set up\n\nThis is background, not instructions. If the Knowledge Base says otherwise, trust the Knowledge Base.\n\n${a.company ? `Their company: ${a.company}\n\n` : ''}${a.company ? 'Their own work' : 'Their company and work'}: ${a.work || 'not given'}` : '')
+
+/** Every answer in a chat. Finished documents and files keep the length they need. */
+const PLAIN = `# How long an answer is
+
+Keep it simple. Begin with the answer itself, in one or two plain sentences. Add up to five short points only when they help the person decide or act. Stay under about 120 words unless they ask for more or the question truly needs it. No headings in a short answer, and no account of what you looked at or how. Leave out what is merely interesting. If there is more worth knowing, offer it in one short sentence. A finished document, a file, a brief or a comparison they asked for keeps the form it needs.`
 
 export class Chats {
   private open = new Map<string, Saved>()
@@ -139,7 +144,7 @@ export class Chats {
       id: randomBytes(6).toString('hex'), workspace, title: text.replace(/\s+/g, ' ').slice(0, 60), items: [], busy: false, updatedAt: '', cost: 0,
       system: [
         { type: 'text', text: `The rulebook, AGENTS.md:\n\n${rulebook(root)}` },
-        { type: 'text', text: `${chief.prompt}\n\n${identity()}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}${manner(this.d.settings().path)}`, cache_control: { type: 'ephemeral' } }
+        { type: 'text', text: `${chief.prompt}\n\n${identity()}\n\n${PLAIN}\n\n${guidance(w ?? null)}${TEAM}\n\n${HOW_TO_CHART}${told(this.d.settings().about)}${manner(this.d.settings().path)}`, cache_control: { type: 'ephemeral' } }
       ],
       tools: [...chief.tools, 'ask_specialist', 'recent_changes', 'use_connection', 'make_file', 'read_draft', ...(w ? [] : ['choose_workspace'])], effort: chief.effort, messages: [], prompts: w?.save_prompts ?? 'when-finished'
     }
@@ -148,7 +153,7 @@ export class Chats {
   }
 
   /** Starts the reply and returns at once. Progress arrives as events. */
-  send(id: string | null, workspace: string | null, text: string, shown?: { title: string; note: string }, files: Brought[] = [], aside?: Saved['aside']): ChatView {
+  send(id: string | null, workspace: string | null, text: string, shown?: { title: string; note: string; /** Work that starts by itself and needs no long thought. */ light?: true }, files: Brought[] = [], aside?: Saved['aside']): ChatView {
     const clean = text.trim()
     if (!clean) throw new Error('Write something first')
     if (clean.length > 60_000) throw new Error('That is too long for one message')
@@ -170,13 +175,15 @@ export class Chats {
       { type: 'text', text: clean }
     ] })
     for (const f of files) { c.items.push({ type: 'activity', text: `Added ${f.name}` }); if (f.table) this.keepTable(c, f.name, f.table) }
-    if (shown) { c.title = shown.title; c.items.push({ type: 'activity', text: shown.note }) } else c.items.push({ type: 'user', text: clean })
+    if (shown) { c.title = shown.title; if (shown.light) c.effort = 'low'; c.items.push({ type: 'activity', text: shown.note }) } else c.items.push({ type: 'user', text: clean })
     c.busy = true
     this.save(c)
     void this.reply(c, key)
     this.d.emit({ type: 'state' })
     return this.show(c)
   }
+  /** Takes away a chat the app began by itself and that came to nothing. One a person has written in is never touched. */
+  forget(id: string) { try { const c = this.load(id); if (c.busy || c.items.some((i) => i.type === 'user' || i.type === 'assistant')) return; this.open.delete(id); rmSync(this.file(id), { force: true }) } catch { /* already gone */ } }
   stop(id: string) { this.running.get(id)?.abort() }
 
   private async reply(c: Saved, key: string) {

@@ -129,11 +129,12 @@ export type Settings = {
   /** The repository whose protection on GitHub went away when it became private. */
   guardFor: string
   syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
-  lastSync: string; lastBrief: string; briefChat: string | null
+  lastSync: string; /** The day of the last brief that was really written. */ lastBrief: string; briefChat: string | null; /** The brief that was opened last. */ briefRead: string | null; /** Days without a brief before the last one, until the person has answered about them. */ missed: number
   /** Job title, the company name as shown to teammates, and which of the two to show. */
   title: string; team: string; card: { title: boolean; company: boolean }; /** Whether teammates see when this person is here. */ shown: boolean; chatSeen: number
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
+  /** The quieter screens have been brought in once. */ calm: boolean
   bubbles: Bubbles; orbs: Orbs; /** Whose Claude account pays for this person's use. */
   keyOwner: 'company' | 'own'; ground: (typeof GROUNDS)[number]; sand: (typeof SANDS)[number]; backdrop: Backdrop
   /** The last message read in each team chat. */
@@ -143,6 +144,7 @@ export type Settings = {
   /** Morning pulls, by workspace. */
   pulls: Record<string, Pull>
 }
+export type Sending = { n: number; of: number; went: number; done: boolean; /** What could not be sent, and why. */ left: { id: string; why: string }[] }
 export type AppState = {
   /** The app's own updates, feedback and crash reports. Never on the phone. */ care: CareView | null
   settings: Settings; hasKey: boolean; sync: SyncState; workspaces: Workspace[]; ready: boolean; problem: string | null
@@ -158,7 +160,7 @@ export type AppState = {
   earlier: number
   drafting: Drafting[]
   /** A workspace worth adding, noticed from recent chats. */
-  idea: Fresh | null; /** Workspaces pulling right now. */ pulling: string[]
+  idea: Fresh | null; /** Workspaces pulling right now. */ pulling: string[]; /** The newest update of each workspace, as it was written. */ updates: { workspace: string; chat: string; at: string; text: string }[]; /** Today's brief: being written, or why it has not come. */ brief: { writing: boolean; note: string }; /** Everything on its way after one press on Commit all. It goes on when the window is closed. */ sending: Sending | null
   /** Pieces of work not yet committed. */
   uncommitted: number
   /** For each chat with something to say about committing it: whether to ask, and what came of the last time. */
@@ -190,6 +192,10 @@ export type Api = {
   commitSession(p: { chat: string }): Promise<void>
   suggest(p: { company: string; work: string; /** Adding to workspaces that are already there, so only what was asked for. */ adding?: boolean }): Promise<{ drafts: (Omit<Workspace, 'id'> & { why?: string })[]; ai: boolean; note?: string }>
   briefNow(): Promise<ChatView>
+  /** Sums up the days without a brief, or lets them go. */
+  catchUp(p: { yes: boolean }): Promise<ChatView | null>
+  /** Approves exactly these drafts as they were shown, one after the other. It carries on when the screen is closed. */
+  commitAll(p: { drafts: { id: string; hash: string }[] }): Promise<void>
   /** Starts or stops listening. What is heard arrives as `heard` events. Resolves once the microphone is on. */
   dictate(p: { on: boolean }): Promise<void>
   describe(p: { name: string; purpose: string; about: string; tools: string[]; items: string[]; watch: string[] }): Promise<{ about: string }>

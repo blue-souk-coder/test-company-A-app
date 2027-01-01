@@ -57,7 +57,7 @@ Below is what is new since I last did this: chats, finished documents and team m
 
 1. Pick out what the company should keep: decisions, facts, commitments with an owner and a date, finished documents, and changes to how we work. Leave out small talk, half-formed ideas, personal remarks, and anything that looks like a password, key or account number.
 2. For each, search the Knowledge Base and read the file it belongs on. Skip what is already there. If a file exists, change that file rather than adding another. If the work and a file disagree, do not choose silently: say so in the summary of the draft.
-3. Propose one draft for each topic, with a plain title a colleague would understand, and a summary that says what is new compared with today's file and where it came from.
+3. Propose as few drafts as you can, one for each topic and five at most, with a plain title a colleague would understand, and a summary of one or two short sentences: what is new, and where it came from.
 4. If a chat only wondered about something, do not write it down as decided.
 
 Finish with a few short lines: what you drafted, what the Knowledge Base already had, and what you left out and why. If there is nothing worth keeping, say so and propose nothing.

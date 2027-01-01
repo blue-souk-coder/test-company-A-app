@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CHIEF } from '../../shared/chief'
-import type { EarlierSetup, PageHit, PageView } from '../../shared/types'
+import type { EarlierSetup, ProposalFile, PageHit, PageView } from '../../shared/types'
 import { Draft } from './Chat'
 import { alone, others, signers } from '../../shared/path'
 import { TellIcon } from './Care'
@@ -92,8 +92,10 @@ function Page({ path }: { path: string }) {
 /** What a changed file gains and loses, without the settings block at the top. */
 function changes(diff: string, path: string) {
   const part = diff.split(/^diff --git /m).find((d) => d.includes(` b/${path}\n`)) ?? ''
-  return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim() }))
+  return part.split('\n').filter((l) => /^[+-](?![+-]{2} )/.test(l) && l.slice(1).trim() && !/^.\s*\|[\s|:-]+$/.test(l) && !/^.(last_updated|id|status|tags):/.test(l)).map((l) => ({ add: l[0] === '+', text: l.slice(1).replace(/^#+ /, '').trim().replace(/^([a-z]+(?:_[a-z]+)*): /, (_, k: string) => `${LABEL[k] ?? `${k.charAt(0).toUpperCase()}${k.slice(1).replace(/_/g, ' ')}`}: `) }))
 }
+/** The labels at the top of a file, as a person would say them. */
+const LABEL: Record<string, string> = { pii: 'Personal details', primary_domain: 'Part of the company', review_cadence: 'Looked over', next_review: 'Next look', legal_entity: 'Company' }
 /** What the checker said, in plain words, with files that lack the same thing told together. Anything it does not know stays as it was. */
 export function inWords(problems: string[]): string[] {
   const alike = new Map<string, string[]>(), rest: string[] = []
@@ -114,6 +116,18 @@ function Behind({ id }: { id: string }) {
   const { api, act, phone } = useStore(), [on, setOn] = useState(false)
   return <div className="notice held" role="status"><strong>{on ? 'Bringing it up to date' : 'Something newer is saved'}</strong><p>{on ? 'Joining this with what was saved meanwhile. It takes a moment.' : `Another commit changed the same part of a file first. Your draft is safe. ${phone ? 'Open it on your computer to bring it up to date.' : 'Bring it up to date, then look it over again.'}`}</p>{!phone && <button type="button" className="secondary" disabled={on} onClick={() => { setOn(true); void act(() => api.freshen({ id })).finally(() => setOn(false)) }}>{on ? 'One moment' : 'Bring it up to date'}</button>}</div>
 }
+/** The point of a draft in a sentence or two. The rest is there for whoever wants it. */
+function Gist({ text }: { text: string }) {
+  const [all, setAll] = useState(false), two = /^(?:[\s\S]*?[.!?](?=\s|$)){1,2}/.exec(text)?.[0] ?? text, short = two.length > 260 ? `${two.slice(0, 240).replace(/\s+\S*$/, '')}...` : two
+  return <p className="lead">{all ? text : short}{!all && short.trim() !== text.trim() && <> <button className="more" onClick={() => setAll(true)}>More</button></>}</p>
+}
+/** One file, closed until somebody wants to read it. What it says now comes first, and what was taken out only when asked for. */
+function Leaf({ f, lines }: { f: ProposalFile; lines: { add: boolean; text: string }[] }) {
+  const [old, setOld] = useState(false), now = lines.filter((l) => l.add), gone = lines.filter((l) => !l.add)
+  return <details className="leaf" open={f.turns ? true : undefined}><summary><span className="grow"><strong>{f.title}</strong><small>{f.isNew ? 'New file' : 'Updated'}{f.path.includes('/') && !f.turns ? ` in ${place(f.path)}` : ''}</small></span><span className="hint">Read</span></summary>
+    {f.isNew ? <Text from={f.path}>{f.body}</Text> : <div className="now">{now.length > 0 ? now.map((l, i) => <p key={i}>{l.text}</p>) : <p className="empty">{gone.length ? 'Something was taken out, and nothing was added.' : 'Only small details about the file change.'}</p>}
+      {gone.length > 0 && <button className="source" aria-expanded={old} onClick={() => setOld(!old)}>{old ? 'Hide the old wording' : `See the old wording (${gone.length} ${gone.length === 1 ? 'line' : 'lines'})`}</button>}{old && <div className="was">{gone.map((l, i) => <p key={i}>{l.text}</p>)}</div>}</div>}</details>
+}
 function Review({ id, back }: { id: string; back?: 'commit' }) {
   const { s, api, act, show, phone } = useStore()
   const p = s.proposals.find((x) => x.id === id)
@@ -127,24 +141,20 @@ function Review({ id, back }: { id: string; back?: 'commit' }) {
   const revise = () => { const text = edit!.trim(); if (text) void act(async () => { await api.revise({ id, text }); setEdit(null) }) }
   if (busy) return <Sheet wide title="Commit"><Sounding done={stage === 'sent'} title={p.rules && !p.first ? `${signers(s.settings.path).sign} on GitHub, then ${solo ? 'it is saved' : 'everyone has it'}.` : `${p.title}. ${solo ? 'It is saved' : 'Everyone has it'} once GitHub finishes its checks.`} /></Sheet>
   return (
-    <Sheet wide title={open_ ? 'Review this commit' : p.title} foot={open_ && edit === null ? <>
+    <Sheet wide title={open_ ? 'Look it over' : p.title} foot={open_ && edit === null ? <>
       <button className="quiet" onClick={() => void act(async () => { await api.discard({ id }); leave() })}>Reject</button>
       {p.chatId && !p.behind && <button className="secondary" disabled={!!job} onClick={() => setEdit('')}>Edit</button>}
       {!p.behind && <button className="primary go" disabled={blocked} onClick={() => void approve()}>{phone && sure ? 'Yes, commit it' : 'Approve and commit'}</button>}</> : undefined}>
-      {back && <button className="source" onClick={() => show({ kind: back })}>Back to your commits</button>}
+      {back && <button className="source" onClick={() => show({ kind: back })}>Back</button>}
       {edit !== null && <div className="told revise"><label>What should change?<textarea ref={words} autoFocus className="field" rows={3} maxLength={6000} value={edit} placeholder="Say who decided this, and shorten the first part." onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) revise() }} /></label><Mic field={words} small value={edit} onChange={setEdit} /><div className="actions"><button className="quiet" onClick={() => setEdit(null)}>Cancel</button><button className="primary" disabled={edit.trim().length < 2} onClick={revise}>Redraft it</button></div></div>}
       {job && <div className="notice" role="status"><strong>Redrafting</strong>{job.doing}<span className="job-fill" style={{ transform: `scaleX(${job.share})` }} /></div>}
-      {open_ ? <><h1 className="review-title">{p.title}</h1><p className="lead">{p.summary}</p></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
+      {open_ ? <><h1 className="review-title">{p.title}</h1><Gist text={p.summary} /></> : <div className="notice good">{STATUS_LONG[p.status] ?? ''}</div>}
       {p.behind ? <Behind id={p.id} /> : p.note && <div className="notice">{p.note}</div>}
       {!!p.problems.length && <Held id={p.id} problems={p.problems} can={open_ && !job} />}
-      {open_ && !p.behind && !p.problems.length && <p className="ok">All checks passed. {solo ? 'It is saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
-      {[...p.files].sort((a, b) => Number(a.path.startsWith('.')) - Number(b.path.startsWith('.'))).map((f) => { const lines = f.isNew ? [] : f.turns ?? changes(p.diff, f.path); return (
-        <article key={f.path} className="leaf"><p className="meta">{f.isNew ? 'New file' : 'Changed file'}{f.path.includes('/') && !f.turns ? ` in ${place(f.path)}` : ''}</p>
-          {f.isNew ? <Text from={f.path}>{f.body}</Text> : <><h3>{f.title}</h3>{lines.map((l, i) => <p key={i} className={l.add ? 'added' : 'removed'}><span className="sr">{l.add ? 'Added: ' : 'Removed: '}</span>{l.text}</p>)}{!lines.length && <p className="empty">Only small details about the file change.</p>}</>}
-        </article>) })}
+      <div className="leaves">{[...p.files].sort((a, b) => Number(a.path.startsWith('.')) - Number(b.path.startsWith('.'))).map((f) => <Leaf key={f.path} f={f} lines={f.isNew ? [] : f.turns ?? changes(p.diff, f.path)} />)}</div>
       {(p.rules || p.policy) && open_ && !p.problems.length && <label className="tick"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /><span>This changes how things work for everyone. {p.first ? 'I have looked these files over.' : p.rules ? signers(s.settings.path).agreed : 'I have looked it over.'}</span></label>}
-      <details className="tech"><summary>Show technical details</summary><pre>{p.diff.replace(/(data:image\/png;base64,)[A-Za-z0-9+/=]+/g, '$1 (a picture)')}</pre></details>
-      {p.url && (phone ? <a className="source" href={p.url} target="_blank" rel="noreferrer noopener">See it on GitHub</a> : <button className="source" onClick={() => void act(() => api.openExternal({ url: p.url! }))}>See it on GitHub</button>)}
+      {open_ && !p.behind && !p.problems.length && <p className="ok">{solo ? 'Saved once you approve.' : `${team.charAt(0).toUpperCase()}${team.slice(1)} sees this once you approve.`}</p>}
+      <details className="tech"><summary>Technical details</summary><pre>{p.diff.replace(/(data:image\/png;base64,)[A-Za-z0-9+/=]+/g, '$1 (a picture)')}</pre>{p.url && (phone ? <a className="source" href={p.url} target="_blank" rel="noreferrer noopener">See it on GitHub</a> : <button className="source" onClick={() => void act(() => api.openExternal({ url: p.url! }))}>See it on GitHub</button>)}</details>
     </Sheet>
   )
 }

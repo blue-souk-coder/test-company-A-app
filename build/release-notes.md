@@ -1,5 +1,5 @@
-- A launcher shows what is new and whether an update is waiting
-- Quiet music in the opening, and while you work if you like
-- Two commits that change the same file can both get in
-- Start again closes with an X
-- A privacy policy and a Beta agreement, in Settings, This app
+- Your daily brief writes itself every morning, and offers to sum up days you missed
+- Each workspace opens with a short update from its connected services
+- Commit is one short list, and keeps going when you close it
+- Calmer chats, workspaces and reviews, with the extras folded away
+- A deeper midnight sky in the opening and setup

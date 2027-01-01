@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Backend } from '../src/main/backend'
-import { briefDue, lastSlot } from '../src/main/rhythm'
-import type { ChatView, Settings } from '../src/shared/types'
+import { briefDue, daysMissed, lastSlot } from '../src/main/rhythm'
+import type { AppState, ChatView, Settings } from '../src/shared/types'
 import { fakeClaude, git, makeWorld } from './world'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m)
@@ -30,9 +30,27 @@ it('writes one brief a day, in order, and changes nothing', async () => {
   await b.rhythm(at(7, 30)); await b.rhythm(at(12)); expect(claude.seen.length).toBe(1)
   const asked = JSON.stringify(claude.seen[0]!.messages), order = ['## Urgent', '## New in the Knowledge Base', '## Your open items', '## On the horizon', '## What you may be missing', '## Ideas for today'].map((h) => asked.indexOf(h))
   expect(order.every((x, i) => x > (order[i - 1] ?? 0))).toBe(true); expect(claude.seen[0]!.system[1]!.text).toContain('Four people selling rugs')
-  const view = await b.handle('chatOpen', { id: b.settings.value.briefChat }, 'phone') as ChatView
+  await expect.poll(() => b.settings.value.briefChat).not.toBeNull(); const view = await b.handle('chatOpen', { id: b.settings.value.briefChat }, 'phone') as ChatView
   expect(view.title).toBe('Daily brief, Tuesday, December 22'); expect(view.items.some((i) => i.type === 'user')).toBe(false)
   expect(git(w.origin, 'rev-parse', 'main')).toBe(before); expect(git(w.origin, 'branch', '--list', 'kb/*')).toBe('')
+})
+it('counts a brief only once it is written, says why there is none, and tries again by itself', async () => {
+  claude.close(); await b.rhythm(at(7, 1)); await expect.poll(async () => ((await b.handle('state', undefined, 'mac')) as AppState).brief, { timeout: 20_000 }).toMatchObject({ writing: false, note: expect.stringMatching(/\w/) })
+  expect(b.settings.value.lastBrief).toBe(''); const list = async () => ((await b.handle('state', undefined, 'mac')) as AppState).chats.filter((c) => c.title.startsWith('Daily brief')).length
+  await expect.poll(list).toBe(0); claude = await fakeClaude(() => [{ type: 'text', text: 'Here it is.' }]); Object.assign((b as unknown as { o: { baseURL: string } }).o, { baseURL: claude.url }); (b as unknown as { chats: { d: { baseURL: string } } }).chats.d.baseURL = claude.url
+  await b.rhythm(at(7, 3)); expect(claude.seen.length, 'not at once').toBe(0); await b.rhythm(at(7, 7)); await expect.poll(() => b.settings.value.lastBrief).toBe('2026-12-22'); expect(((await b.handle('state', undefined, 'mac')) as AppState).brief.note).toBe('')
+}, 60_000)
+it('says so when the month is spent, and asks nothing of Claude', async () => {
+  b.settings.value.monthlyLimit = 0; await b.rhythm(at(7, 1)); expect(((await b.handle('state', undefined, 'mac')) as AppState).brief.note).toContain('spending limit'); expect(claude.seen.length).toBe(0)
+})
+it('writes today first after days away, and offers the missed ones, seven at most', async () => {
+  expect([daysMissed('2026-12-21', at(8)), daysMissed('2026-12-18', at(8)), daysMissed('2026-11-02', at(8)), daysMissed('', at(8)), daysMissed('2026-12-22', at(8))]).toEqual([0, 3, 7, 0, 0])
+  b.settings.value.lastBrief = '2026-12-18'; await b.rhythm(at(8)); await expect.poll(() => b.settings.value.lastBrief).toBe('2026-12-22'); expect(b.settings.value.missed).toBe(3); expect(claude.seen.length, 'only today by itself').toBe(1)
+  await b.handle('chatOpen', { id: b.settings.value.briefChat }, 'mac'); expect(b.settings.value.briefRead).toBe(b.settings.value.briefChat); expect(b.settings.value.missed).toBe(3)
+  const c = await b.handle('catchUp', { yes: true }, 'mac') as ChatView; expect(c.title).toBe('While you were away, 3 days'); await expect.poll(() => claude.seen.length).toBe(2); expect(JSON.stringify(claude.seen[1]!.messages)).toContain('I was away for 3 days'); expect(b.settings.value.missed).toBe(0)
+  expect(await b.handle('catchUp', { yes: true }, 'mac')).toBeNull(); b.settings.value.missed = 2; await b.handle('catchUp', { yes: false }, 'mac'); expect(b.settings.value.missed).toBe(0)
+  // Switched off on purpose is not missed
+  await b.handle('update', { brief: { on: false, at: '07:00' } }, 'mac'); b.settings.value.lastBrief = '2026-10-01'; await b.handle('update', { brief: { on: true, at: '07:00' } }, 'mac'); expect(daysMissed(b.settings.value.lastBrief, new Date())).toBe(0)
 })
 it('waits for a first brief until the day after setup', async () => {
   b.settings.value.setupDone = false; await b.handle('update', { setupDone: true }, 'mac')

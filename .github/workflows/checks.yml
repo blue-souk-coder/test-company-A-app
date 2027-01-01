@@ -135,6 +135,9 @@ jobs:
           Get-ChildItem dist/two; node scripts/updates.mjs $app dist/other refuse; if ($LASTEXITCODE) { throw 'The wrong one was not turned away' }
           node scripts/updates.mjs $app dist/two replace 1.0.0-beta.2; if ($LASTEXITCODE) { throw 'It did not update' }
       - { shell: pwsh, run: ./scripts/commands.ps1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-windows, path: shots, retention-days: 7, if-no-files-found: ignore }
 
   updates-mac:
     runs-on: macos-latest
@@ -146,3 +149,6 @@ jobs:
       - run: npm ci
       - run: npm run build && npm run listen && npm run parts
       - run: sh scripts/proof-mac.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-mac, path: shots, retention-days: 7, if-no-files-found: ignore }

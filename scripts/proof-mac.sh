@@ -16,12 +16,14 @@ make() { # version, signer, folder
   npx electron-builder --mac --publish never --config electron-builder.proof.yml "-c.extraMetadata.version=$1" "-c.directories.output=dist/$3"
   app=$(ls -d "dist/$3"/mac*/*.app); codesign --force --deep --sign "$2" --keychain "$K" "$app"; codesign --verify --deep "$app"
   ditto -c -k --keepParent "$app" "dist/$3/update.zip"; sum=$(/usr/bin/openssl dgst -sha512 -binary "dist/$3/update.zip" | base64 | tr -d '\n')
-  printf "version: %s\nfiles:\n  - url: update.zip\n    sha512: %s\n    size: %s\npath: update.zip\nsha512: %s\nreleaseDate: '2026-12-30T00:00:00.000Z'\n" "$1" "$sum" "$(stat -f %z "dist/$3/update.zip")" "$sum" > "dist/$3/latest-mac.yml"; cp "dist/$3/latest-mac.yml" "dist/$3/beta-mac.yml"
+  printf "version: %s\nfiles:\n  - url: update.zip\n    sha512: %s\n    size: %s\npath: update.zip\nsha512: %s\nreleaseDate: '2026-12-30T00:00:00.000Z'\nreleaseNotes: |\n" "$1" "$sum" "$(stat -f %z "dist/$3/update.zip")" "$sum" > "dist/$3/latest-mac.yml"; sed 's/^/  /' build/release-notes.md >> "dist/$3/latest-mac.yml"; cp "dist/$3/latest-mac.yml" "dist/$3/beta-mac.yml"
 }
-make 1.0.0-beta.1 'Knowledge Base Proof' one; make 1.0.0-beta.3 'Somebody Else' other; make 1.0.0-beta.2 'Knowledge Base Proof' two
+# The version in this folder, the one before it, and one that somebody else made
+NOW=$(node -p "require('./package.json').version"); N=${NOW##*.}; BASE=${NOW%.*}
+make "$BASE.$((N - 1))" 'Knowledge Base Proof' one; make "$BASE.$((N + 1))" 'Somebody Else' other; make "$NOW" 'Knowledge Base Proof' two
 mkdir -p "$W/home"; ditto "$(ls -d dist/one/mac*/*.app)" "$W/home/Knowledge Base.app"; P="$W/home/Knowledge Base.app/Contents/MacOS/Knowledge Base"
 node scripts/updates.mjs "$P" dist/other refuse
-node scripts/updates.mjs "$P" dist/two replace 1.0.0-beta.2
+node scripts/updates.mjs "$P" dist/two replace "$NOW"
 node scripts/again.mjs "$P"
 # The way out, from inside the finished app
 H="$W/leaving"; mkdir -p "$H/Applications" "$H/Library/Application Support/Knowledge Base/chats" "$H/kb/fernhill"; echo keep > "$H/kb/fernhill/README.md"; ditto "$W/home/Knowledge Base.app" "$H/Applications/Knowledge Base.app"

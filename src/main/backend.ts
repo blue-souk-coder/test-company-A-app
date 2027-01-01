@@ -5,7 +5,7 @@ import { stringify } from 'yaml'
 import nacl from 'tweetnacl'
 import { z } from 'zod'
 import { SIGNS, signFor } from '../shared/signs'
-import { BACKDROPS, REDRAWN, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type StepLine, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
+import { BACKDROPS, REDRAWN, BACKS, HUED, FACE, FINISHES, FORMS, GRAINS, GROUNDS, KINDS, SANDS, SHAPES, SYMBOLS, TINTS, type Api, type AppEvent, type AppState, type ChatView, type CommitView, type Drafting, type Sending, type StepLine, type EarlierSetup, type SymbolName, type Fresh, type Method, type Reach, type Settings, type SyncState, type Workspace } from '../shared/types'
 import { advance, commitRequest, gather, newWork, type Found, type Marks } from './commit'
 import { Approvals } from './approvals'
 import { Connections } from './connections'
@@ -34,8 +34,8 @@ import { readFileWords, type Brought } from './bring'
 import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
 import { about as aboutIn, tools as toolsIn } from '../shared/notes'
 import type { Asked } from './advise'
-import { newPull, pullDue, pullRequest } from './pulls'
-import { briefDue, briefRequest, dayKey, lastSlot } from './rhythm'
+import { LOOK, newPull, pullDue, pullRequest } from './pulls'
+import { briefDue, briefRequest, catchUpRequest, dayKey, daysMissed, lastSlot } from './rhythm'
 import { run } from './exec'
 import { isDue } from './schedule'
 import type { Secrets } from './secrets'
@@ -60,7 +60,7 @@ export type Care = { launcher: { view: () => LauncherView; show: (show: Launcher
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
 const PULLED = 'What is new'
-const FRESH: Settings = { music: { intro: true, app: false, volume: 0.6 }, setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, publicFor: '', guardFor: '', about: { company: '', work: '' }, path: UNASKED, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, title: '', team: '', card: { title: true, company: true }, shown: true, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'white', finish: 'solid', shape: 'round', float: true }, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'black', backdrop: 'hills', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
+const FRESH: Settings = { music: { intro: true, app: false, volume: 0.6 }, setupDone: false, introSeen: false, theme: 'dark', repo: '', folder: '', company: '', name: '', initials: '', github: '', looks: {}, monthlyLimit: 25, fallback: true, runHere: [], tourSeen: false, publicFor: '', guardFor: '', about: { company: '', work: '' }, path: UNASKED, syncAt: ['06:00', '18:00'], live: true, brief: { on: true, at: '07:00' }, lastSync: '', lastBrief: '', briefChat: null, briefRead: null, missed: 0, title: '', team: '', card: { title: true, company: true }, shown: true, chatSeen: 0, chatsRead: {}, before: null, bubbles: { tint: 'white', finish: 'solid', shape: 'round', float: false }, calm: false, orbs: { look: 'both', form: 'pebble', tint: 'own' }, ground: 'black', backdrop: 'hills', sand: 'gold', keyOwner: 'company', routines: { meetings: { on: false, last: '' }, sweep: { on: false, last: '' } }, pulls: {} }
 const id = z.string().min(1).max(80), text = z.string().max(60_000)
 const workspace = WorkspaceSchema.extend({ notes: z.string().max(20_000) }), about = z.object({ company: z.string().trim().max(6000), work: z.string().trim().max(6000) }), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const look = z.string().trim().max(1000)
@@ -73,6 +73,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   setAside: z.object({ bring: z.boolean() }), setupJoin: z.object({ id }), setupReturn: z.object({ id }), workspaceReturn: z.object({ id, workspace: id }),
   chatOpen: z.object({ id }), chatSend: z.object({ id: id.nullable(), workspace: id.nullable(), text, files: z.array(id).max(5).optional() }), attach: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), bookAdd: z.object({ name: z.string().min(1).max(300), data: z.string().max(14_000_000) }), bookPick: z.object({ id, offer: z.number().int().min(0).max(9).nullable() }), bookStart: z.object({ id, offer: z.number().int().min(0).max(9) }), bookRemove: z.object({ id }), routine: z.object({ id: z.enum(['meetings', 'sweep']), on: z.boolean(), now: z.boolean().optional() }), chatStop: z.object({ id }), madeOpen: z.object({ chat: id, id }), madeSave: z.object({ chat: id, id }),
   deliverable: z.object({ chat: id, id, keep: z.boolean() }), search: z.object({ text: z.string().max(200) }), page: z.object({ path: z.string().max(300) }),
+  catchUp: z.object({ yes: z.boolean() }), commitAll: z.object({ drafts: z.array(z.object({ id, hash: z.string().length(64) })).min(1).max(60) }),
   approve: z.object({ id, hash: z.string().length(64), rulesConfirmed: z.boolean() }), discard: z.object({ id }), revise: z.object({ id, text: z.string().trim().min(2).max(6000) }),
   saveWorkspace: z.object({ id: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), workspace }),
   place: z.object({ chat: id, id, workspace: id.nullable() }), fileSession: z.object({ chat: id, picks: z.array(z.object({ id, workspace: id.nullable() })).min(1).max(12) }),
@@ -137,6 +138,8 @@ export class Backend {
   constructor(private o: { care?: Care; licenses?: () => Promise<void> | void; dataDir: string; phoneDir: string; secrets: Pick<Secrets, 'has' | 'get' | 'set' | 'remove'>; emit: (e: AppEvent) => void; openExternal: (url: string) => void; dictate?: (on: boolean) => Promise<void> | void; studio?: Studio; starter?: string; openFile?: (path: string) => Promise<void>; saveFile?: (path: string, name: string) => Promise<string | null>; notify?: (from: string, text: string, channel: number) => void; /** Whether somebody is using this computer now. */ awake?: () => boolean; web?: typeof fetch; reach?: () => Promise<Reach>; baseURL?: string; every?: number }) {
     this.settings = new JsonFile(join(o.dataDir, 'settings.json'), FRESH)
     { const b: string = this.settings.value.backdrop; if (!(BACKDROPS as readonly string[]).includes(b)) this.settings.value.backdrop = REDRAWN[b] ?? 'hills' }
+    // The round chat icons repeat the button above them, so they rest once. Settings brings them back, and that is then kept.
+    if (!this.settings.value.calm) { this.settings.value.calm = true; if (this.settings.value.setupDone) this.settings.value.bubbles = { ...this.settings.value.bubbles, float: false }; this.settings.save() }
     // Someone updating from the first version sees the new opening once.
     if (this.settings.value.setupDone && !this.settings.value.lastSync) { this.settings.value.introSeen = false; this.settings.value.lastSync = 'updated'; this.settings.save() }
     this.devices = new JsonFile(join(o.dataDir, 'phones.json'), { on: false, list: [] as Device[] })
@@ -158,7 +161,7 @@ export class Backend {
     this.connections = new Connections(o.dataDir, o.secrets, this.google = new Google(o.secrets, o.openExternal, o.web), new McpSignIn(o.secrets, o.openExternal, o.web), token, changed, o.web, () => this.shared?.number() ?? 0)
     this.team = new Team({ repo: () => ((this.settings.value.setupDone || this.orgs.running) && this.settings.value.path.kind !== 'solo' ? this.settings.value.repo : ''), me: () => this.settings.value.github.replace(/^\d+\+/, ''), token, web: o.web, card: () => this.card(), key: chatKey, seen: (c) => { const r = talk.value.read[this.settings.value.repo]; return Math.max(r?.all ?? 0, r?.[c] ?? 0) }, setSeen: (c, n) => { (talk.value.read[this.settings.value.repo] ??= {})[c] = n; talk.save() }, org: () => this.orgs.view().org, admin: () => this.orgs.view().admin, outbox: talk, saved: { load: () => kept.value.it, save: (it) => { kept.value.it = it; kept.save() } }, ...(process.env.TCA_TEST_PATH ? { patience: 1500 } : {}), emit: () => this.o.emit({ type: 'team', team: this.team.view() }), notify: (from, text, channel) => o.notify?.(from, text, channel), awake: () => o.awake?.() ?? false, hide: () => !this.settings.value.shown, head: () => this.sync.head, looked: (open) => void this.shared.look(open) })
     this.shared = new Shared({ dir: o.dataDir, github: new GitHub(token, o.web), team: this.team, connections: this.connections, google: this.google, repo: () => this.settings.value.repo, me: () => this.settings.value.github.replace(/^\d+\+/, ''), org: () => this.orgs.view().org, key: chatKey, changed })
-    this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
+    this.chats = new Chats({ studio: o.studio, connections: this.connections, dir: o.dataDir, root: () => this.root(), settings: () => this.settings.value, sync: () => this.sync, key: () => o.secrets.get('claude-key'), space: () => { const id = o.secrets.get('claude-workspace'); return id && WORKSPACE_ID.test(id) ? id : null }, workspaces: () => this.workspaces(), proposals: this.proposals, emit: (e) => { if (e.type === 'chat') { this.built(e.chat); this.pulled(e.chat); this.briefed(e.chat) } this.emit(e); if (e.type === 'chat' && !e.chat.busy && this.queue.length) void this.next() }, baseURL: o.baseURL })
     this.past = new Past({ dir: o.dataDir, repo: () => this.settings.value.repo, root: () => this.root(), who: () => { const v = this.settings.value; return { name: v.name, company: v.team || v.company, about: [situation(v.path), v.about.company, v.about.work].filter(Boolean).join('\n') } }, changed, connections: this.connections, chats: this.chats, proposals: this.proposals })
     this.setup = new Setup((e) => this.emit(e), () => this.settings.value, (p) => this.set(p), o.starter, (onCode) => account.begin(onCode))
     this.orgs = new Organization({
@@ -228,7 +231,7 @@ export class Backend {
   /** What a restart would interrupt, in words for the person who asked for it. */
   working(): string | null {
     if (this.chats.list().some((c) => this.chats.view(c.id).busy)) return 'An answer is still being written. Restart when it is finished.'
-    if (this.proposals.raw().some((p) => p.status === 'saving')) return 'A commit is on its way to GitHub. Restart in a moment.'
+    if (this.proposals.raw().some((p) => p.status === 'saving') || (this.sending && !this.sending.done)) return 'A commit is on its way to GitHub. Restart in a moment.'
     return this.orgs.running ? 'Your organization is still being set up. Restart when it is finished.' : null
   }
   private unfinished() { return this.working()?.replace(/Restart (when it is finished|in a moment)\.$/, 'This can go ahead when it is finished.') ?? null }
@@ -302,12 +305,13 @@ export class Backend {
     if (this.pacing || !s.folder) return
     this.pacing = true
     try {
-      const slot = lastSlot(s.syncAt, now) ?? '', due = s.lastSync !== slot, brief = s.setupDone && this.o.secrets.has('claude-key') && briefDue(s.brief, s.lastBrief, now) && !this.holding(now)
+      const slot = lastSlot(s.syncAt, now) ?? '', due = s.lastSync !== slot, brief = s.setupDone && this.o.secrets.has('claude-key') && !this.briefing && now.getTime() >= this.briefAfter && briefDue(s.brief, s.lastBrief, now) && !this.holding(now)
       if (opening || ((due || brief) && now.getTime() - this.tried > 5 * 60_000)) {
         this.tried = now.getTime()
+        // The brief is written even when GitHub cannot be reached, and says so itself
         if ((await this.refresh()).ok) { await this.approvals.retry(); if (due) this.set({ lastSync: slot }) }
       } else return
-      if (brief) await this.brief(now).catch(() => {})
+      if (brief) await this.brief(now).catch((e: Error) => this.unwritten(now.getTime(), e.message))
     } finally { this.pacing = false }
   }
   private tried = 0
@@ -318,24 +322,40 @@ export class Backend {
   private pulls(now: Date): boolean {
     const s = this.settings.value
     if (!s.setupDone || !s.folder || !this.o.secrets.has('claude-key')) return false
-    let due: Workspace[] = []; try { due = this.workspaces().filter((w) => pullDue(s.pulls[w.id], s.brief.at, now) && this.connections.placed(w.id).length) } catch { return false }
-    for (const w of due.slice(0, Math.max(0, 3 - this.pulling.size))) try { this.pull(w, now) } catch { /* said in Settings, and tried again tomorrow */ }
-    return this.pulling.size > 0 || due.length > 3
+    if (this.chats.spent() >= s.monthlyLimit) return false // Said once, where the brief would be
+    this.feed()
+    const busy = new Set([...this.pulling.values()].map((x) => x.workspace)), room = Math.max(0, 3 - this.pulling.size)
+    let due: Workspace[] = []; try { due = this.workspaces().filter((w) => !busy.has(w.id) && (this.again_.get(w.id)?.after ?? 0) <= now.getTime() && pullDue(this.settings.value.pulls[w.id], s.brief.at, now) && this.connections.placed(w.id).length) } catch { return false }
+    for (const w of due.slice(0, room)) try { this.pull(w, now) } catch { this.unpulled(w.id, now) }
+    return this.pulling.size > 0 || due.length > room
+  }
+  /** A service put into a workspace by hand brings its news there each morning, unless the person said no. Only where the Knowledge Base is known to be private. */
+  private feed() {
+    if (this.isPublic !== false) return
+    const have = this.settings.value.pulls, fresh = this.workspaces().filter((w) => !have[w.id] && this.connections.list().some((c) => c.workspaces?.includes(w.id)))
+    if (fresh.length) this.set({ pulls: { ...have, ...Object.fromEntries(fresh.map((w) => [w.id, newPull(LOOK)])) } })
+  }
+  /** One that failed is tried again a little later, three times in a day. */
+  private again_ = new Map<string, { n: number; after: number }>()
+  private unpulled(id: string, now: Date) {
+    const n = (this.again_.get(id)?.n ?? 0) + 1, p = this.settings.value.pulls[id]; if (n < 3) { this.again_.set(id, { n, after: now.getTime() + n * 10 * 60_000 }); return }
+    this.again_.delete(id); if (p) this.set({ pulls: { ...this.settings.value.pulls, [id]: { ...p, day: dayKey(now) } } })
   }
   private pull(w: Workspace, now: Date): ChatView {
     const p = this.settings.value.pulls[w.id] ?? newPull(''), services = this.connections.placed(w.id)
     if (!services.length) throw new Error('Connect a service to this workspace first')
     if ([...this.pulling.values()].some((x) => x.workspace === w.id)) throw new Error('This workspace is already being brought up to date')
-    this.set({ pulls: { ...this.settings.value.pulls, [w.id]: { ...p, day: dayKey(now) } } })
-    const c = this.chats.send(null, w.id, pullRequest(w, p, services, now), { title: `${PULLED}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: `Reading what is new in ${services.map((x) => x.name).join(', ')}` })
-    this.pulling.set(c.id, { workspace: w.id, from: now.toISOString() }); this.set({ pulls: { ...this.settings.value.pulls, [w.id]: { ...this.settings.value.pulls[w.id]!, chat: c.id } } })
+    const c = this.chats.send(null, w.id, pullRequest(w, p, services, now), { title: `${PULLED}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: `Reading what is new in ${services.map((x) => x.name).join(', ')}`, light: true })
+    this.pulling.set(c.id, { workspace: w.id, from: now.toISOString() }); this.emit({ type: 'state' })
     return c
   }
-  /** What a pull covered counts only once it has finished. */
+  /** A pull counts only once it has finished. Until then the last one stays on the workspace's screen. */
   private pulled(c: ChatView) {
     const at = this.pulling.get(c.id); if (!at || c.busy) return
     this.pulling.delete(c.id); const p = this.settings.value.pulls[at.workspace]
-    if (p && c.items.at(-1)?.type === 'assistant') this.set({ pulls: { ...this.settings.value.pulls, [at.workspace]: { ...p, since: at.from } } })
+    if (!p) return
+    if (c.items.at(-1)?.type === 'assistant') { this.again_.delete(at.workspace); this.set({ pulls: { ...this.settings.value.pulls, [at.workspace]: { ...p, day: dayKey(new Date(at.from)), since: at.from, chat: c.id } } }) }
+    else { this.unpulled(at.workspace, new Date(at.from)); setImmediate(() => this.chats.forget(c.id)) }
   }
   /** The brief waits for the pulls it draws on, though never more than 25 minutes. */
   private holding(now: Date): boolean {
@@ -344,6 +364,10 @@ export class Backend {
   }
   private updates(now: Date) {
     return Object.entries(this.settings.value.pulls).flatMap(([id, p]) => { const w = this.workspaces().find((x) => x.id === id); if (!w || !p.chat || p.day !== dayKey(now)) return []; try { const said = this.chats.view(p.chat).items.flatMap((i) => (i.type === 'assistant' ? [i.text] : [])).at(-1); return said ? [{ name: w.name, text: said }] : [] } catch { return [] } })
+  }
+  /** The newest update of every workspace, for its own screen. */
+  private news(): AppState['updates'] {
+    return Object.entries(this.settings.value.pulls).flatMap(([workspace, p]) => { if (!p.chat) return []; try { const text = this.chats.view(p.chat).items.flatMap((i) => (i.type === 'assistant' ? [i.text] : [])).at(-1); return text ? [{ workspace, chat: p.chat, at: p.since, text }] : [] } catch { return [] } })
   }
   private asked(only?: string): Asked {
     const s = this.settings.value, chats = this.chats.list(this.earlier.resting()).filter((c) => !c.workspace && !/^(Daily brief|Commit|Weekly check|Meeting notes)\b/.test(c.title) && Date.now() - Date.parse(c.updatedAt) < 30 * 86_400_000).slice(0, 30).map((c) => c.title)
@@ -359,7 +383,31 @@ export class Backend {
     const fresh = (await this.chats.advise(a)).fresh[0]; if (fresh) { v.fresh = fresh; this.idea.save(); this.emit({ type: 'state' }) }
   }
   private mayPublish(ok: boolean) { if (this.isPublic !== false && !ok) throw new Error(this.isPublic ? 'Anyone on the internet can read this Knowledge Base. Confirm before connected information is drafted for it.' : 'I could not confirm this Knowledge Base is private. Confirm before connected information is drafted for it.') }
+  /** Today's brief while it is being written. It counts as done only when the words are there. */
+  private briefing: { chat: string | null; at: number } | null = null; private briefAfter = 0; private briefTries = 0; private briefNote = ''
   private async brief(now: Date) {
+    if (this.briefing) { if (this.briefing.chat) return this.chats.view(this.briefing.chat); throw new Error('Your brief is being written now') }
+    this.briefing = { chat: null, at: now.getTime() }; this.briefNote = ''; this.emit({ type: 'state' })
+    try { const c = await this.compose(now); this.briefing = { chat: c.id, at: now.getTime() }; return c } catch (e) { this.briefing = null; this.emit({ type: 'state' }); throw e }
+  }
+  private briefed(c: ChatView) {
+    const b = this.briefing; if (!b || b.chat !== c.id || c.busy) return
+    this.briefing = null; const end = c.items.at(-1), s = this.settings.value, now = new Date(b.at), stopped = this.stopped.delete(c.id)
+    if (end?.type !== 'assistant' && !stopped) { this.unwritten(b.at, end?.type === 'notice' ? end.text : ''); setImmediate(() => this.chats.forget(c.id)); return }
+    const gone = daysMissed(s.lastBrief, now); this.briefTries = 0; this.briefAfter = 0; this.briefNote = ''
+    this.set({ lastBrief: dayKey(now), briefChat: c.id, ...(gone ? { missed: Math.min(7, gone) } : {}) })
+  }
+  /** Says why there is no brief yet, and waits longer each time before trying again by itself. */
+  private unwritten(at: number, why: string) { this.briefNote = why.slice(0, 300) || 'It was not finished.'; this.briefAfter = at + Math.min(60, 5 * 2 ** this.briefTries++) * 60_000; this.emit({ type: 'state' }) }
+  private async catchUp(now: Date) {
+    const days = this.settings.value.missed; if (!days) return null
+    const to = new Date(now), from = new Date(now); to.setDate(now.getDate() - 1); from.setDate(now.getDate() - days); from.setHours(0, 0, 0, 0); const end = new Date(now); end.setHours(0, 0, 0, 0)
+    const changes = await run('git', ['log', `--since=${from.toISOString()}`, `--until=${end.toISOString()}`, '--date=short', '--name-only', '--format=%n%ad, %an: %s', '-n', '120'], { cwd: this.root() }).catch(() => '')
+    const c = this.chats.send(null, null, catchUpRequest({ from, to, days, changes, workspaces: this.workspaces().map((w) => w.name) }), { title: `While you were away, ${days === 1 ? '1 day' : `${days} days`}`, note: 'Looking back over the days you missed', light: true })
+    this.set({ missed: 0 }); return c
+  }
+  private async compose(now: Date) {
+    if (this.chats.spent() >= this.settings.value.monthlyLimit) throw new Error(`This month's spending limit of $${this.settings.value.monthlyLimit} has been reached. You can change it in Settings, under Advanced.`)
     const root = this.root(), from = new Date(now); from.setDate(now.getDate() - 1); from.setHours(0, 0, 0, 0)
     const changes = await run('git', ['log', `--since=${from.toISOString()}`, '--name-only', '--format=%n%an: %s', '-n', '60'], { cwd: root }).catch(() => '')
     const chats = this.chats.list(this.earlier.resting()).filter((c) => new Date(c.updatedAt) >= from && !c.title.startsWith('Daily brief') && !c.title.startsWith(PULLED)).slice(0, 30).map((c) => c.title)
@@ -368,8 +416,22 @@ export class Backend {
     const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
     const today = await readToday(this.connections.list(), async (connection, path) => (await this.connections.read(null, { connection, path })).text, now)
     const c = this.chats.send(null, null, briefRequest({ now, changes, chats, waiting, workspaces: this.workspaces(), syncOk: this.sync.ok, open: openItems(root, this.settings.value.name), rules, updates: this.updates(now), path: this.settings.value.path, today }), { title: `Daily brief, ${day}`, note: `Preparing your brief for ${day}` })
-    this.set({ lastBrief: dayKey(now), briefChat: c.id })
     return c
+  }
+
+  /** One press on Commit all: exactly the drafts that were on the screen, each in the form it was shown. Anything that changed since, or that changes a rule, is left for its own look. */
+  private sending: Sending | null = null
+  private commitAll(drafts: { id: string; hash: string }[]) {
+    if (this.sending && !this.sending.done) throw new Error('Your commits are already on their way')
+    const go: Sending = { n: 0, of: drafts.length, went: 0, done: false, left: [] }, said = () => this.emit({ type: 'state' }); this.sending = go
+    void (async () => {
+      for (const d of drafts) {
+        go.n++; said()
+        try { await this.approvals.approve({ ...d, rulesConfirmed: false }); const p = this.proposals.get(d.id); if (p.status === 'stuck' && !p.queued) go.left.push({ id: d.id, why: p.note ?? '' }); else go.went++ }
+        catch (e) { go.left.push({ id: d.id, why: (e as Error).message }) }
+      }
+      go.done = true; said(); setTimeout(() => { if (this.sending === go && !go.left.length) { this.sending = null; said() } }, 4000).unref()
+    })()
   }
 
   private addOwn(w: Omit<Workspace, 'id'>): string {
@@ -497,7 +559,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    void this.orgId(); return { care: where === 'mac' ? this.care() : null, org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    void this.orgId(); return { care: where === 'mac' ? this.care() : null, org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), updates: this.news(), brief: { writing: !!this.briefing, note: this.briefNote }, sending: this.sending, spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */
@@ -535,12 +597,13 @@ export class Backend {
     const parsed = schema ? schema.safeParse(params) : null
     if (parsed && !parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'That does not look right')
     const p = parsed?.data as never, care = () => { if (!this.o.care) throw new Error('Not available here'); return this.o.care }
+    const s_ = () => this.settings.value
     const api: { [M in Method]: (p: Parameters<Api[M]>[0]) => unknown } = {
       state: () => this.state(where),
-      // Someone who has just finished setup gets a first brief tomorrow, not one about an empty day.
+      // Someone who has just finished setup and has connected nothing gets a first brief tomorrow, not one about an empty day. Anyone else gets it the same day.
       update: (x) => {
         const s = this.settings.value, again = x!.setupDone === false && s.setupDone && !!s.repo
-        this.set({ ...x!, ...(x!.setupDone && !s.lastBrief ? { lastBrief: dayKey(new Date()) } : {}), ...(x!.setupDone && x!.introSeen && !s.lastSync ? { lastSync: 'updated' } : {}), ...(again ? { before: { repo: s.repo, company: s.company, team: s.team } } : x!.setupDone ? { before: null } : {}) })
+        this.set({ ...x!, ...(x!.setupDone && !s.lastBrief && !this.connections.list().length ? { lastBrief: dayKey(new Date()) } : {}), ...(x!.brief?.on && !s.brief.on && s.lastBrief ? { lastBrief: daysMissed(s.lastBrief, new Date()) ? dayKey(new Date(Date.now() - 86_400_000)) : s.lastBrief, missed: 0 } : {}), ...(x!.setupDone && x!.introSeen && !s.lastSync ? { lastSync: 'updated' } : {}), ...(again ? { before: { repo: s.repo, company: s.company, team: s.team } } : x!.setupDone ? { before: null } : {}) })
       },
       setAside: (x) => { const was = this.settings.value.before; if (was) this.setAside(was, x!.bring ? null : new Set(this.current())) },
       setups: () => this.earlier.list().map((k): EarlierSetup => ({ id: k.id, at: k.at, company: k.team || k.company, repo: k.repo, here: k.repo === this.settings.value.repo, came: k.all.length - k.chats.length, workspaces: k.workspaces.map(({ id, name, purpose, symbol, stone }) => ({ id, name, purpose, symbol, stone, ...k.looks[id] })), chats: this.summaries(k.chats) })),
@@ -563,6 +626,8 @@ export class Backend {
         this.join(k, k.chats.filter((c) => its.includes(c))); this.set({ looks: { ...this.settings.value.looks, ...(k.looks[w.id] ? { [id]: k.looks[w.id]! } : {}) } })
       },
       briefNow: () => this.brief(new Date()),
+      catchUp: (x) => { if (x!.yes) return this.catchUp(new Date()); this.set({ missed: 0, briefRead: s_().briefChat }); return null },
+      commitAll: (x) => this.commitAll(x!.drafts),
       dictate: (x) => (WINDOWS ? undefined : this.o.dictate?.(x!.on)),
       setLook: (x) => this.set({ looks: { ...this.settings.value.looks, [x!.workspace]: x!.look } }),
       suggest: (x) => this.chats.suggest(x!),
@@ -586,6 +651,8 @@ export class Backend {
         if (x!.pulls.length) { if (this.isPublic === null) await this.open_(); this.mayPublish(x!.publicOk) }
         const here = new Set(this.workspaces().map((w) => w.id)); for (const p of x!.places) this.connections.assign(p.connection, p.workspaces.filter((w) => here.has(w)))
         const now = { ...this.settings.value.pulls }; for (const p of x!.pulls) if (here.has(p.workspace)) now[p.workspace] = { ...(now[p.workspace] ?? newPull(p.look)), look: p.look, on: true }
+        // Placed without the morning update: that is a no, and it is kept as one
+        for (const w of new Set(x!.places.flatMap((p) => p.workspaces))) if (here.has(w)) now[w] ??= { ...newPull(LOOK), on: false }
         this.set({ pulls: now }); this.tick(new Date())
       },
       grow: async (x) => {
@@ -603,7 +670,7 @@ export class Backend {
       pullNow: (x) => { const w = this.workspaces().find((k) => k.id === x!.workspace); if (!w) throw new Error('That workspace is no longer here'); if (!this.settings.value.pulls[w.id]?.on) throw new Error('Switch on the morning update first'); return this.pull(w, new Date()) },
       sync: () => this.refresh(),
       commitCheck: (x) => this.commitCheck(x!.chat), commitSession: (x) => this.commitSession(x!.chat), commitBuild: (x) => this.commitBuild(x!.chat, x!.sources, x!.publicOk),
-      chatOpen: (x) => { const k = this.earlier.holding(x!.id); return { ...this.chats.view(x!.id), ...(k ? { earlier: k.team || k.company } : {}) } },
+      chatOpen: (x) => { if (x!.id === s_().briefChat && s_().briefRead !== x!.id) this.set({ briefRead: x!.id }); const k = this.earlier.holding(x!.id); return { ...this.chats.view(x!.id), ...(k ? { earlier: k.team || k.company } : {}) } },
       chatSend: (x) => {
         const files = (where === 'mac' ? x!.files ?? [] : []).map((f) => { const b = this.brought.get(f); if (!b) throw new Error('Add that file again'); return b })
         if (x!.id) {
@@ -619,7 +686,7 @@ export class Backend {
       bookAdd: (x) => this.books.add(x!.name, x!.data), bookPick: (x) => this.books.pick(x!.id, x!.offer), bookRemove: (x) => this.books.remove(x!.id),
       bookStart: (x) => { const { ask, file } = this.books.open(x!.id, x!.offer), c = this.chats.send(null, null, ask, undefined, [file]); this.books.remove(x!.id); return c },
       routine: (x) => { const all = this.settings.value.routines; this.set({ routines: { ...all, [x!.id]: { ...all[x!.id], on: x!.on } } }); return x!.now ? this.runRoutine(x!.id, new Date()) : null },
-      chatStop: (x) => { if (this.building?.chat === x!.id) this.stopped.add(x!.id); this.chats.stop(x!.id) },
+      chatStop: (x) => { if (this.building?.chat === x!.id || this.briefing?.chat === x!.id) this.stopped.add(x!.id); this.chats.stop(x!.id) },
       licenses: () => this.o.licenses?.(),
       madeOpen: (x) => this.o.openFile?.(this.chats.made(x!.chat, x!.id).path),
       madeSave: (x) => { const f = this.chats.made(x!.chat, x!.id); return this.o.saveFile?.(f.path, f.name) ?? null },

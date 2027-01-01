@@ -59,11 +59,23 @@ it('places each service, pulls into the workspaces, and gives the brief the high
   await expect.poll(async () => (await state()).pulling.length, { timeout: 10_000 }).toBe(0);
   const pull = b.settings.value.pulls[ids[1]!]!, chat = await call<ChatView>('chatOpen', { id: pull.chat }); expect(pull).toMatchObject({ day: '2026-12-22' }); expect(pull.since).toContain('2026-12-22'); expect(chat).toMatchObject({ workspace: ids[1], title: 'What is new, December 22' }); expect(text(chat.items)).toContain('$1,200')
   expect(text(claude.seen[before]!.messages)).toContain('Balances and large payments.'); expect(text(claude.seen[before]!.messages)).toContain('Mercury')
-  await b.rhythm(at(7, 6)); expect(b.settings.value.lastBrief).toBe('2026-12-22'); await expect.poll(() => claude.seen.some((x) => /Write my daily brief.*update from each workspace.*Cash & Investors.*\$1,200/.test(text(x.messages)))).toBe(true)
+  await b.rhythm(at(7, 6)); await expect.poll(() => b.settings.value.lastBrief).toBe('2026-12-22'); expect((await state()).updates).toMatchObject([{ workspace: ids[1], chat: pull.chat, text: expect.stringContaining('$1,200') }]); await expect.poll(() => claude.seen.some((x) => /Write my daily brief.*update from each workspace.*Cash & Investors.*\$1,200/.test(text(x.messages)))).toBe(true)
   // Once a day, never saved by itself, and not counted as the person's own unsaved work
   const seen = claude.seen.length; await b.rhythm(at(7, 30)); expect(claude.seen.length).toBe(seen); expect(git(w.origin, 'rev-parse', 'main')).toBe(saved); expect((await state()).uncommitted).toBe(0)
   await call('removeMine', { id: ids[1] }); expect(b.settings.value.pulls[ids[1]!]).toBeUndefined()
 })
+
+it('tries a failed update again, keeps the last one on show, and gives up for the day after three', async () => {
+  let broken = false; await start(() => { if (broken) throw new Error('down'); return [{ type: 'text', text: 'All quiet.' }] }); b.settings.value.setupDone = true; b.settings.value.brief.on = false
+  await call('addMine', { workspaces: [space('Cash')] }); const id = 'my-cash', m = await call<Connection>('connectionAdd', { kind: 'mercury', name: 'Mercury', workspaces: null, key: 'read-only-token-stand-in' })
+  // Placed without the morning update is a no, and stays one
+  await call('arrange', { places: [{ connection: m.id, workspaces: [id] }], pulls: [], publicOk: false }); expect(b.settings.value.pulls[id]).toMatchObject({ on: false })
+  const tick = (d: Date) => (b as unknown as { pulls(d: Date): boolean }).pulls(d), rest = () => expect.poll(async () => (await state()).pulling.length, { timeout: 20_000 }).toBe(0), now = () => b.settings.value.pulls[id]!
+  tick(at(7)); expect((await state()).pulling).toEqual([])
+  await call('pullSet', { workspace: id, on: true, days: 'day', look: 'Balances.', publicOk: true }); tick(at(7)); await rest(); expect(now().day).toBe('2026-12-22'); const good = now().chat
+  broken = true; for (const [h, m_] of [[7, 0], [7, 11], [7, 40]] as const) { expect(now().day).toBe('2026-12-22'); tick(at(h, m_, 23)); expect((await state()).pulling, `${h}:${m_}`).toEqual([id]); await rest(); expect((await state()).updates[0]!.text).toBe('All quiet.') }
+  expect(now()).toMatchObject({ day: '2026-12-23', chat: good }); expect((await state()).chats.filter((c) => c.title.startsWith('What is new'))).toHaveLength(1)
+}, 60_000)
 
 it('lets the Chief of Staff read everything, and a workspace only its own', async () => {
   await start(() => [{ type: 'text', text: 'Yes.' }]); b.settings.value.setupDone = true

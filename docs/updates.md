@@ -29,4 +29,4 @@ If a version is bad for everyone, do not delete it and hope: publish a new versi
 
 ## How it is checked
 
-GitHub builds two versions with throwaway signatures, installs the first, and lets it update itself to the second, on Windows and on a Mac. A third version signed by somebody else has to be turned away. See `scripts/updates.mjs`. Updating from the real Releases page has not been tried, because it needs the signing accounts.
+GitHub builds two versions with throwaway signatures, installs the first, opens it a second time so its launcher comes up, and presses **Update now** there. The second version has to open afterwards with everything the person had set up. This happens on Windows and on a Mac, and the run keeps pictures of both launchers. A third version signed by somebody else has to be turned away. See `scripts/updates.mjs`. Updating from the real Releases page has not been tried, because it needs the signing accounts.

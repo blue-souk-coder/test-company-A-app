@@ -4,7 +4,7 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
-**Version 1.00 Beta** (`1.0.0-beta.7`). [Known problems](docs/known-problems.md).
+**Version 1.00 Beta** (`1.0.0-beta.8`). [Known problems](docs/known-problems.md).
 
 | For | Read |
 | --- | --- |
@@ -148,7 +148,7 @@ You see what was found, open any file, untick what you do not want, and keep the
 
 ## Commit: give and get
 
-**Commit**, beside the chat icon, works both ways. **Get the latest** asks GitHub right then and brings in what your team has saved. **Build commits** looks at what is new in this session, your Chief of Staff chats, your workspaces and team chat, compares it with the Knowledge Base, and drafts what is missing. You read each draft and approve the ones you want. The app cannot approve anything by itself.
+**Commit**, beside the chat icon, works both ways. **Get the latest** asks GitHub right then and brings in what your team has saved. **Draft my work** looks at what is new in this session, your Chief of Staff chats, your workspaces and team chat, compares it with the Knowledge Base, and drafts what is missing. You read each draft and approve the ones you want, or press **Commit all** for everything on the list. Closing the window does not stop it. The app cannot approve anything by itself.
 
 It looks back two weeks, or to your last commit. If a commit does not finish, everything in it stays on the list. Private one-to-one chats are left out unless you choose them, and if the Knowledge Base is public you are asked before team messages are used.
 
@@ -228,7 +228,7 @@ Changes to the rulebook, policies or workspaces need a second confirmation and w
 - The monthly spending limit starts at $25. The running total is an estimate; the Claude Console has the real figure.
 - Your Claude key is encrypted with the Mac's Keychain, or Windows' protected storage. Chats stay on the computer, unencrypted, in your user folder.
 - The Knowledge Base stays in sync while the app is open. Every 30 seconds the app asks GitHub whether anything is new, and downloads only when there is. It also checks when the Mac wakes and when you return to the app. Approved work goes out right away, or once you are back online. Drafts you have not approved are never sent. Turn this off in Settings to sync at 6 a.m. and 6 p.m. instead.
-- The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a missed brief or sync is caught up once.
+- The daily brief is written at 7 a.m. and costs a little each day. If Google Calendar and Gmail are connected, the app reads today's schedule and the last three days of the inbox first, and the brief opens with them. Without them it leaves those parts out. The Mac has to be awake with the app open; a brief that could not be written is tried again by itself. After days away, today's brief comes first, and a small card offers to sum up the days that were missed, seven at most.
 - Dictation shows words as you speak on macOS 26 or later. Speech becomes text on the Mac, with Apple's own transcriber, and nothing is recorded. macOS asks once for the microphone, and may ask again after an update until the app is signed with an Apple Developer ID. Older Macs use the Mac's own dictation, which has to be turned on in System Settings, Keyboard.
 - Workspace folders keep answers focused. They are not a privacy barrier: everyone with the Knowledge Base has all of it.
 

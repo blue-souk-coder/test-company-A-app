@@ -208,6 +208,17 @@ describe('the save gate', () => {
     writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'COMPLETED', conclusion: 'SUCCESS' }])); await follow(); expect(carriers()).toContain('One.'); expect(await find(two!.id)).toMatchObject({ status: 'stuck', behind: true })
     await b.handle('freshen', { id: two!.id }, 'mac'); await yes(await find(two!.id)); await follow(); expect(carriers()).toContain('One and two.')
   })
+  it('commits all of what was shown from one press, goes on by itself, and leaves out whatever changed since', async () => {
+    await start((body) => { if (last(body).includes('tool_result')) return [{ type: 'text', text: 'Ready.' }]; const n = /Write (\w+)/.exec(last(body))![1]!; return [{ type: 'tool_use', name: 'propose_change', input: { title: n, summary: 'Source: Casey Lane.', files: n === 'Rules' ? [{ path: 'AGENTS.md', content: `${readFileSync(join(root, 'AGENTS.md'), 'utf8')}\nOne more line.\n` }] : [{ path: `operations/${n.toLowerCase()}.md`, content: PAGE(n.toLowerCase(), n, `${n} is written down.`) }] } }] })
+    for (const n of ['First', 'Second', 'Third', 'Rules']) await ask(`Write ${n}`)
+    const all = (await state()).proposals, of = (t: string) => all.find((p) => p.title === t)!, before = mainNow(), drafts = all.map(({ id, hash }) => ({ id, hash })).reverse(), stale = { id: of('Second').id, hash: 'a'.repeat(64) }
+    expect(PHONE_METHODS.filter((m) => /commitAll|catchUp/.test(m))).toEqual([]); expect(mainNow()).toBe(before)
+    // It answers at once, so nothing on the screen has to stay open for it
+    await b.handle('commitAll', { drafts: drafts.map((d) => (d.id === stale.id ? stale : d)) }, 'mac'); expect((await state()).sending).toMatchObject({ of: 4, done: false }); await expect(b.handle('commitAll', { drafts }, 'mac')).rejects.toThrow('already on their way')
+    await expect.poll(async () => (await state()).sending?.done, { timeout: 30_000 }).toBe(true); const end = (await state()).sending!; expect(end.went).toBe(2); expect(end.left.map((x) => x.id).sort()).toEqual([stale.id, of('Rules').id].sort()); expect(end.left.every((x) => x.why.length > 10)).toBe(true)
+    await follow(); const files = git(w.origin, 'ls-tree', '-r', '--name-only', 'main'); expect(files).toContain('operations/first.md'); expect(files).toContain('operations/third.md'); expect(files).not.toContain('operations/second.md'); expect(git(w.origin, 'show', 'main:AGENTS.md')).not.toContain('One more line')
+    for (const f of readdirSync('src/main').filter((x) => x.endsWith('.ts'))) expect(readFileSync(join('src/main', f), 'utf8').match(/this\.commitAll\(/g)?.length ?? 0, f).toBe(f === 'backend.ts' ? 1 : 0)
+  }, 60_000)
   it('notices when GitHub can no longer take one it was sent, and closes that one when the new one goes', async () => {
     await start(settled('Both.')); await ask('Say Mine'); const [p] = (await state()).proposals, prs = () => JSON.parse(readFileSync(join(w.dir, 'prs.json'), 'utf8')) as { state: string }[]
     writeFileSync(join(w.dir, 'checks.json'), JSON.stringify([{ status: 'IN_PROGRESS' }])); await yes(p!); w.colleague('operations/shipping-carriers.md', PAGE('shipping-carriers', 'Shipping carriers', 'Theirs.')); writeFileSync(join(w.dir, 'dirty'), ''); await follow()
