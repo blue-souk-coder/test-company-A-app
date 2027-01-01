@@ -1,5 +1,5 @@
-- Your daily brief writes itself every morning, and offers to sum up days you missed
-- Each workspace opens with a short update from its connected services
-- Commit is one short list, and keeps going when you close it
-- Calmer chats, workspaces and reviews, with the extras folded away
-- A deeper midnight sky in the opening and setup
+- Morning updates read each service once for all your workspaces, which uses less of your Claude budget
+- Each piece of news appears in the one workspace it fits best
+- Asking a question about an update no longer replaces it
+- The launcher opens clean, with what is new behind its own button
+- The night sky is one even, near-black blue, with no lighter band across it

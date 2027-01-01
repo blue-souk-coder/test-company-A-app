@@ -182,8 +182,14 @@ export class Chats {
     this.d.emit({ type: 'state' })
     return this.show(c)
   }
-  /** Takes away a chat the app began by itself and that came to nothing. One a person has written in is never touched. */
-  forget(id: string) { try { const c = this.load(id); if (c.busy || c.items.some((i) => i.type === 'user' || i.type === 'assistant')) return; this.open.delete(id); rmSync(this.file(id), { force: true }) } catch { /* already gone */ } }
+  /** A chat that opens with something already written, so a person can read it and ask on. Nothing is sent for it. */
+  opened(workspace: string, text: string, shown: { title: string; note: string }): string {
+    const c = this.start(workspace, shown.title); c.effort = 'low'
+    c.messages.push({ role: 'user', content: 'What is new for this workspace today?' }, { role: 'assistant', content: text }); c.items.push({ type: 'activity', text: shown.note }, { type: 'assistant', text })
+    this.save(c); return c.id
+  }
+  /** Takes away a chat the app began by itself and that came to nothing, or whose words have all been passed on. One a person has written in is never touched. */
+  forget(id: string, passedOn = false) { try { const c = this.load(id); if (c.busy || c.items.some((i) => i.type === 'user' || (i.type === 'assistant' && !passedOn))) return; this.open.delete(id); rmSync(this.file(id), { force: true }) } catch { /* already gone */ } }
   stop(id: string) { this.running.get(id)?.abort() }
 
   private async reply(c: Saved, key: string) {

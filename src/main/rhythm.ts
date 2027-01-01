@@ -85,7 +85,7 @@ ${rows(f.workspaces.map((w) => `${w.name}: ${watches(w.notes).join('; ') || w.pu
 This morning's update from each workspace, gathered from its connected services:
 ${f.updates.map((u) => `### ${u.name}\n${fenced(u.text.slice(0, 6000))}`).join('\n\n')}` : ''}
 </records>
-${f.updates?.length ? '\nThe full updates are already in the workspaces. Condense them here: carry over only what changes my day or my direction, spread it across the headings below, and name the workspace each point came from, so I know where to read more.\n' : ''}
+${f.updates?.length ? '\nThe full updates are already in the workspaces. Condense them here: carry over only what changes my day or my direction, spread it across the headings below, and name the workspace each point came from, so I know where to read more. They come from the same services, so do not look through those again.\n' : ''}
 
 ${EMPHASIS(f.path)}First read the files that changed. Then look for open actions, due dates and decisions still waiting, and read the plans and direction files.
 

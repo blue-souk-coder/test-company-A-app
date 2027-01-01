@@ -4,7 +4,7 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
-**Version 1.00 Beta** (`1.0.0-beta.8`). [Known problems](docs/known-problems.md).
+**Version 1.00 Beta** (`1.0.0-beta.9`). [Known problems](docs/known-problems.md).
 
 | For | Read |
 | --- | --- |
@@ -181,7 +181,7 @@ Settings, Knowledge Base, Run setup again replaces the setup in use. The old one
 
 The Chief of Staff can read every connected service. A workspace reads only the ones placed in it. When something is connected, in setup or later, a guide recommends which workspaces it belongs to, what each should look for, and at most one new workspace when no existing one fits. It sees the names of your workspaces and services, what you wrote about your work, and the titles of recent chats, never the contents of a service. You choose. Without Claude, services are matched by name.
 
-Each placed workspace then brings in what is new once a day, starting 45 minutes before the daily brief. The detail and any drafts wait in the workspace, and the brief waits up to 25 minutes to carry the highlights. Nothing is saved until someone approves it. A workspace's settings, under Recurring tasks, say how often, what to look for, or switch it off. This runs while the app is open, and catches up when the Mac wakes. Once a week the guide also looks at whether your recent chats have outgrown the workspaces you have.
+Each placed workspace then brings in what is new once a day, starting 45 minutes before the daily brief. All the workspaces that are due go in one round: each service is read once, and each piece of news goes to the one workspace it fits best, so nothing is told or paid for twice. The detail waits in the workspace, any draft waits for approval as usual, and the brief waits up to 25 minutes to carry the highlights. Nothing is saved until someone approves it. A workspace's settings, under Recurring tasks, say how often, what to look for, or switch it off. This runs while the app is open, and catches up when the Mac wakes. Once a week the guide also looks at whether your recent chats have outgrown the workspaces you have.
 
 ## Team chat
 

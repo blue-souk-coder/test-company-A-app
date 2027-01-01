@@ -34,7 +34,7 @@ import { readFileWords, type Brought } from './bring'
 import { openItems, ROUTINES, routineDue, routineRequest, type Routine } from './routines'
 import { about as aboutIn, tools as toolsIn } from '../shared/notes'
 import type { Asked } from './advise'
-import { LOOK, newPull, pullDue, pullRequest } from './pulls'
+import { LOOK, newPull, pullDue, pullRequest, roundRequest, shareOut } from './pulls'
 import { briefDue, briefRequest, catchUpRequest, dayKey, daysMissed, lastSlot } from './rhythm'
 import { run } from './exec'
 import { isDue } from './schedule'
@@ -317,17 +317,18 @@ export class Backend {
   private tried = 0
 
   /** Workspaces pulling now, by the chat it happens in, with the moment each began. */
-  private pulling = new Map<string, { workspace: string; from: string }>(); private heldSince = 0
-  /** Starts the pulls that are due, three at a time. True while any are still to finish. Each ends in a report and a draft, never a save. */
+  private pulling = new Map<string, { workspaces: string[]; from: string; round?: true }>(); private heldSince = 0
+  /** Starts the pulls that are due. Several go in one round, so each service is read once and nothing is told twice. True while any are still to finish. Each ends in a report and a draft, never a save. */
   private pulls(now: Date): boolean {
     const s = this.settings.value
     if (!s.setupDone || !s.folder || !this.o.secrets.has('claude-key')) return false
     if (this.chats.spent() >= s.monthlyLimit) return false // Said once, where the brief would be
     this.feed()
-    const busy = new Set([...this.pulling.values()].map((x) => x.workspace)), room = Math.max(0, 3 - this.pulling.size)
+    const busy = new Set([...this.pulling.values()].flatMap((x) => x.workspaces))
     let due: Workspace[] = []; try { due = this.workspaces().filter((w) => !busy.has(w.id) && (this.again_.get(w.id)?.after ?? 0) <= now.getTime() && pullDue(this.settings.value.pulls[w.id], s.brief.at, now) && this.connections.placed(w.id).length) } catch { return false }
-    for (const w of due.slice(0, room)) try { this.pull(w, now) } catch { this.unpulled(w.id, now) }
-    return this.pulling.size > 0 || due.length > room
+    // One after the other, so the next one knows what has been said
+    if (due.length && !this.pulling.size) { const now_ = due.slice(0, 8); try { if (now_.length > 1) this.round(now_, now); else this.pull(now_[0]!, now) } catch { for (const w of now_) this.unpulled(w.id, now) } }
+    return this.pulling.size > 0 || due.length > 8
   }
   /** A service put into a workspace by hand brings its news there each morning, unless the person said no. Only where the Knowledge Base is known to be private. */
   private feed() {
@@ -344,30 +345,42 @@ export class Backend {
   private pull(w: Workspace, now: Date): ChatView {
     const p = this.settings.value.pulls[w.id] ?? newPull(''), services = this.connections.placed(w.id)
     if (!services.length) throw new Error('Connect a service to this workspace first')
-    if ([...this.pulling.values()].some((x) => x.workspace === w.id)) throw new Error('This workspace is already being brought up to date')
-    const c = this.chats.send(null, w.id, pullRequest(w, p, services, now), { title: `${PULLED}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: `Reading what is new in ${services.map((x) => x.name).join(', ')}`, light: true })
-    this.pulling.set(c.id, { workspace: w.id, from: now.toISOString() }); this.emit({ type: 'state' })
+    if ([...this.pulling.values()].some((x) => x.workspaces.includes(w.id))) throw new Error('This workspace is already being brought up to date')
+    const c = this.chats.send(null, w.id, pullRequest(w, p, services, now, this.updates(now, [w.id])), { title: `${PULLED}, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: `Reading what is new in ${services.map((x) => x.name).join(', ')}`, light: true })
+    this.pulling.set(c.id, { workspaces: [w.id], from: now.toISOString() }); this.emit({ type: 'state' })
     return c
+  }
+  private round(due: Workspace[], now: Date) {
+    const stops = due.map((workspace) => ({ workspace, pull: this.settings.value.pulls[workspace.id]!, services: this.connections.placed(workspace.id) })), names = [...new Set(stops.flatMap((x) => x.services.map((y) => y.name)))]
+    const c = this.chats.send(null, null, roundRequest(stops, this.updates(now, due.map((w) => w.id)), now), { title: `${PULLED} everywhere, ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`, note: `Reading what is new in ${names.join(', ')}`, light: true })
+    this.pulling.set(c.id, { workspaces: due.map((w) => w.id), from: now.toISOString(), round: true }); this.emit({ type: 'state' })
   }
   /** A pull counts only once it has finished. Until then the last one stays on the workspace's screen. */
   private pulled(c: ChatView) {
     const at = this.pulling.get(c.id); if (!at || c.busy) return
-    this.pulling.delete(c.id); const p = this.settings.value.pulls[at.workspace]
-    if (!p) return
-    if (c.items.at(-1)?.type === 'assistant') { this.again_.delete(at.workspace); this.set({ pulls: { ...this.settings.value.pulls, [at.workspace]: { ...p, day: dayKey(new Date(at.from)), since: at.from, chat: c.id } } }) }
-    else { this.unpulled(at.workspace, new Date(at.from)); setImmediate(() => this.chats.forget(c.id)) }
+    this.pulling.delete(c.id); const end = c.items.at(-1), from = new Date(at.from), have = this.settings.value.pulls, here = this.workspaces().filter((w) => at.workspaces.includes(w.id) && have[w.id]), got = new Map<string, string>()
+    if (end?.type === 'assistant') {
+      if (!at.round) { if (here[0]) got.set(here[0].id, c.id) }
+      else for (const [id, text] of shareOut(end.text, here, this.updates(from, at.workspaces).map((u) => u.text))) got.set(id, this.chats.opened(id, text, { title: c.title.replace(' everywhere', ''), note: `From ${this.connections.placed(id).map((x) => x.name).join(', ')}` }))
+    }
+    for (const w of here) if (got.has(w.id)) this.again_.delete(w.id); else this.unpulled(w.id, from)
+    if (got.size) this.set({ pulls: { ...this.settings.value.pulls, ...Object.fromEntries([...got].map(([id, chat]) => [id, { ...this.settings.value.pulls[id]!, day: dayKey(from), since: at.from, chat }])) } })
+    // The round has been passed on in full. It stays only where a draft came out of it, which needs the chat it was written in
+    if (!got.size || (at.round && !this.proposals.raw().some((p) => p.chatId === c.id))) setImmediate(() => this.chats.forget(c.id, at.round && got.size > 0))
   }
   /** The brief waits for the pulls it draws on, though never more than 25 minutes. */
   private holding(now: Date): boolean {
     if (!this.pulls(now)) { this.heldSince = 0; return false }
     this.heldSince ||= now.getTime(); return now.getTime() - this.heldSince < 25 * 60_000
   }
-  private updates(now: Date) {
-    return Object.entries(this.settings.value.pulls).flatMap(([id, p]) => { const w = this.workspaces().find((x) => x.id === id); if (!w || !p.chat || p.day !== dayKey(now)) return []; try { const said = this.chats.view(p.chat).items.flatMap((i) => (i.type === 'assistant' ? [i.text] : [])).at(-1); return said ? [{ name: w.name, text: said }] : [] } catch { return [] } })
+  /** What an update said, before anybody asked about it. A later answer in the same chat does not take its place. */
+  private firstWord(chat: string): string | undefined { const { items } = this.chats.view(chat), asked = items.findIndex((i) => i.type === 'user'), said = (x: typeof items) => x.flatMap((i) => (i.type === 'assistant' ? [i.text] : [])).at(-1); return (asked < 0 ? undefined : said(items.slice(0, asked))) ?? said(items) }
+  private updates(now: Date, not: string[] = []) {
+    return Object.entries(this.settings.value.pulls).flatMap(([id, p]) => { if (not.includes(id)) return []; const w = this.workspaces().find((x) => x.id === id); if (!w || !p.chat || p.day !== dayKey(now)) return []; try { const said = this.firstWord(p.chat); return said ? [{ name: w.name, text: said }] : [] } catch { return [] } })
   }
   /** The newest update of every workspace, for its own screen. */
   private news(): AppState['updates'] {
-    return Object.entries(this.settings.value.pulls).flatMap(([workspace, p]) => { if (!p.chat) return []; try { const text = this.chats.view(p.chat).items.flatMap((i) => (i.type === 'assistant' ? [i.text] : [])).at(-1); return text ? [{ workspace, chat: p.chat, at: p.since, text }] : [] } catch { return [] } })
+    return Object.entries(this.settings.value.pulls).flatMap(([workspace, p]) => { if (!p.chat) return []; try { const text = this.firstWord(p.chat); return text ? [{ workspace, chat: p.chat, at: p.since, text }] : [] } catch { return [] } })
   }
   private asked(only?: string): Asked {
     const s = this.settings.value, chats = this.chats.list(this.earlier.resting()).filter((c) => !c.workspace && !/^(Daily brief|Commit|Weekly check|Meeting notes)\b/.test(c.title) && Date.now() - Date.parse(c.updatedAt) < 30 * 86_400_000).slice(0, 30).map((c) => c.title)
@@ -559,7 +572,7 @@ export class Backend {
     const s = this.settings.value
     let problem: string | null = null, workspaces: AppState['workspaces'] = []
     if (s.folder) try { loadChief(this.root()); workspaces = this.workspaces() } catch (e) { problem = (e as Error).message }
-    void this.orgId(); return { care: where === 'mac' ? this.care() : null, org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].map((x) => x.workspace), updates: this.news(), brief: { writing: !!this.briefing, note: this.briefNote }, sending: this.sending, spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
+    void this.orgId(); return { care: where === 'mac' ? this.care() : null, org: where === 'mac' ? this.orgs.view() : { org: null, trouble: null, draft: null, admin: null, owned: null, left: [] }, orgId: this.org.repo === s.repo && !alone(s.path) ? this.chosenId(this.org.id) : '', settings: where === 'phone' ? { ...s, folder: '', github: '' } : s, hasKey: this.o.secrets.has('claude-key'), sync: this.sync, workspaces, ready: s.setupDone && !!s.folder && !problem, problem, proposals: this.proposals.list(), past: this.past.view(), googleReady: this.google.ready(), chats: this.chats.list(new Set([...this.earlier.resting(), ...this.commits.value.runs.flatMap((r) => (r.quiet ? [r.chat] : []))])), earlier: where === 'mac' ? this.earlier.list().length : 0, drafting: [...this.chats.drafting(this.building?.chat), ...this.lining()], sessions: this.sessions(), idea: this.idea.value.fresh, pulling: [...this.pulling.values()].flatMap((x) => x.workspaces), updates: this.news(), brief: { writing: !!this.briefing, note: this.briefNote }, sending: this.sending, spent: this.chats.spent(), where, connections: where === 'mac' ? this.connections.list() : [], shared: where === 'mac' ? this.shared.view() : NOTHING, books: where === 'mac' ? this.books.list() : [], crew: s.folder ? crewHere(s.folder) : [], library: this.library, lacks: s.folder && !problem ? short(s.folder) : 0, isPublic: this.isPublic, uncommitted: where === 'mac' && s.setupDone && !problem ? this.counted() : 0 }
   }
 
   /** The chats of the setup in use. */

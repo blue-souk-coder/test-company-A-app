@@ -8,7 +8,7 @@ import { coast } from './terrain'
 
 /** The first thing on screen each time the app is opened: what is new, whether an update is waiting, and the way in. Nobody ever has to wait for it. */
 export function Launcher() {
-  const { s, api, act } = useStore(), care = s.care!, u = care.update, land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null), [leaving, setLeaving] = useState(false), [busy, setBusy] = useState(false), /** The outline waits for somebody who moves by keyboard. */ [keys, setKeys] = useState(false), [news, setNews] = useState(care.launcher.fresh), box = useRef<HTMLDivElement>(null)
+  const { s, api, act } = useStore(), care = s.care!, u = care.update, land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null), [leaving, setLeaving] = useState(false), [busy, setBusy] = useState(false), /** The outline waits for somebody who moves by keyboard. */ [keys, setKeys] = useState(false), [news, setNews] = useState(false), box = useRef<HTMLDivElement>(null)
   const gone = useRef(false); gone.current = leaving // While the window grows, the picture only fades
   // The last picture of the opening, drawn once. It stands still, so it costs nothing while it waits
   useEffect(() => { const paint = coast(land.current!, sky.current!, over.current!) ?? flat(sky.current!), draw = () => { if (!gone.current) paint(14) }; draw(); addEventListener('resize', draw); return () => removeEventListener('resize', draw) }, [])
