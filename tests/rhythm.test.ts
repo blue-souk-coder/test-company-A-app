@@ -21,7 +21,7 @@ beforeEach(async () => {
   b = new Backend({ dataDir: w.data, phoneDir: w.dir, baseURL: claude.url, emit: () => {}, openExternal: () => {}, secrets: { has: () => true, get: () => 'a-stand-in-key', set: () => {}, remove: () => {} } })
   Object.assign(b.settings.value, { folder: w.clone(), repo: 'test/kb', name: 'Casey Lane', initials: 'cl', github: '1+test-user', setupDone: true, about: { company: 'Four people selling rugs', work: 'Operations' } } satisfies Partial<Settings>); b.settings.save()
 })
-afterEach(() => { b.stop(); claude.close(); w.done() })
+afterEach(async () => { await expect.poll(() => b.working(), { timeout: 8000 }).toBeNull() /* An answer still being written would be saved into a folder that is gone */; b.stop(); claude.close(); w.done() })
 
 it('writes one brief a day, in order, and changes nothing', async () => {
   const before = git(w.origin, 'rev-parse', 'main')
