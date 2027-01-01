@@ -1,3 +1,4 @@
+import { hush } from './music'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { useStore } from './store'
@@ -42,6 +43,7 @@ export function Mic({ field, small, value, onChange }: { field: React.RefObject<
   }, [live, api])
   // Typing, sending or leaving takes over from the microphone. A box that is suddenly empty was sent, even when it was empty as the listening began, so nothing heard before may come back into it.
   useLayoutEffect(() => { if (open.current && (!wrote.current.has(value) || (!value && last.current))) drop() }, [value])
+  useEffect(() => { if (!live) return; hush('mic', true); return () => hush('mic', false) }, [live])
   const was = useRef(live); was.current = live
   useEffect(() => () => { if (was.current) { open.current = false; letGo = null; void api.dictate({ on: false }).catch(() => {}) } }, [api])
   if (phone || (WINDOWS && small)) return null

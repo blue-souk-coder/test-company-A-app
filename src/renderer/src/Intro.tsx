@@ -2,6 +2,8 @@ import { steady } from './clock'
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from '../../shared/types'
 import { home, sky as night } from './night'
+import { loop, ready as prepare, stop } from './music'
+import { Icon } from './Icon'
 import { Story } from './Story'
 import { coast } from './terrain'
 
@@ -53,8 +55,11 @@ function Cover({ onOpen }: { onOpen: () => void }) {
   return <div className={gone ? 'cover gone' : 'cover'}><canvas ref={back} aria-hidden="true" /><div className="cover-in"><canvas ref={mark} aria-hidden="true" /><h1>Knowledge Base</h1><button className="primary big" autoFocus disabled={gone} onClick={() => { setGone(true); setTimeout(onOpen, 900) }}>Open</button></div></div>
 }
 
+/** In the corner of the opening, from its first screen on. */
+const SoundButton = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <button className="sound-button" aria-label="Music" aria-pressed={on} title={on ? 'Turn the music off' : 'Turn the music on'} onClick={() => set(!on)}><Icon name={on ? 'sound' : 'mute'} /></button>
+
 /** The first thing anyone sees: a contour map that rises into mountains, an ocean and a night sky. */
-export function Intro({ onDone, look, setup, again }: { onDone: () => void; look: Look; setup?: boolean; /** Watched once more, from Settings. It plays by itself, and can be left at any moment. */ again?: boolean }) {
+export function Intro({ onDone, look, setup, again, music }: { /** Left out on the iPhone, which stays silent. */ music?: { on: boolean; set: (on: boolean) => void }; onDone: () => void; look: Look; setup?: boolean; /** Watched once more, from Settings. It plays by itself, and can be left at any moment. */ again?: boolean }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const [line, setLine] = useState(still ? 3 : -1), [story, setStory] = useState(false), [leaving, setLeaving] = useState(false), land = useRef<HTMLCanvasElement>(null), sky = useRef<HTMLCanvasElement>(null), rest = useRef(0), [ready, setReady] = useState(still), over = useRef<HTMLCanvasElement>(null), [cover, setCover] = useState(!!setup), wait = useRef(!!setup)
   useEffect(() => {
@@ -82,11 +87,13 @@ export function Intro({ onDone, look, setup, again }: { onDone: () => void; look
   }, [still])
   useEffect(() => { if (!again || still || line !== 3 || story) return; const t = setTimeout(tell, 2600); return () => clearTimeout(t) }, [again, still, line, story])
   useEffect(() => { if (!again) return; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
+  // It begins when the opening does. The story takes it from there, and hands it back at the end
+  const plays = !!music?.on; useEffect(() => { if (!plays) return stop(0.6); prepare(); if (!cover && !story) loop('bed') }, [plays, cover, story]); useEffect(() => { if (leaving && plays) stop(2) }, [leaving, plays])
   const tell = () => { rest.current = 1; setStory(true) } // The scene holds still underneath
   const leave = () => { if (leaving) return; if (setup) return onDone(); setLeaving(true); setTimeout(onDone, still ? 0 : 650) } // Setup carries on from the very same picture
   return (
-    <div className={`intro${ready ? '' : ' unseen'}${story ? ' telling' : ''}${leaving ? ' leaving' : ''}`}>{cover && <Cover onOpen={() => { wait.current = false; setCover(false) }} />}<div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
-      {story ? <Story look={look} setup={setup} again={again} onDone={leave} /> : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={Math.min(line, 2)}><h1>{LINES[Math.min(line, 2)]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
+    <div className={`intro${ready ? '' : ' unseen'}${story ? ' telling' : ''}${leaving ? ' leaving' : ''}`}>{music && <SoundButton {...music} />}{cover && <Cover onOpen={() => { wait.current = false; setCover(false) }} />}<div className="intro-drag" /><canvas ref={sky} aria-hidden="true" /><canvas ref={land} aria-hidden="true" /><canvas ref={over} aria-hidden="true" />
+      {story ? <Story music={plays} look={look} setup={setup} again={again} onDone={leave} /> : <><div className="intro-words" aria-live="polite">{line >= 0 && <div key={Math.min(line, 2)}><h1>{LINES[Math.min(line, 2)]!.slice(0, -1)}<span className="stop">.</span></h1></div>}</div>
           <div className="intro-foot">{again ? <><button className="exit" onClick={leave}>Exit</button>{still && <button className="primary big" onClick={tell}>Continue</button>}</> : line === 3 && <button className="primary big" onClick={tell}>Continue</button>}</div></>}
     </div>
   )

@@ -66,7 +66,7 @@ export function Shell() {
   const unmet = !set.looks.chief
   useEffect(() => { if (unmet) void act(() => api.setLook({ workspace: 'chief', look: { ...FIRST_LOOK, ...(set.setupDone || set.before ? { face: FORMER } : {}) } })) }, [unmet])
   const whose = s.org.org?.name; useEffect(() => { document.title = whose ? `${own(whose)} Knowledge Base` : 'Knowledge Base' }, [whose])
-  if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
+  if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} music={{ on: set.music.intro, set: (intro) => void act(() => api.update({ music: { ...set.music, intro } })) }} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <><Setup /><CareCorner screen="Setup" /></>
   if (panel?.kind === 'org') return <><OrgSetup upgrade onLeave={() => show(null)} /><CareCorner screen="Organization setup" /></>
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }

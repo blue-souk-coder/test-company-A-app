@@ -1,3 +1,4 @@
+- Quiet, original music in the opening, with a button to turn it off. You can also have it while you work: Settings, Appearance
 - Two commits that change the same file both get in: the second can be brought up to date with one press
 - Start again closes with an X, and wakes up by itself when an answer is finished
 - A privacy policy and a Beta agreement, in Settings, This app

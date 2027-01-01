@@ -47,6 +47,7 @@ function open() {
     backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
+  if (testing) win.webContents.setAudioMuted(true) // Nobody at this computer should hear a test
   if (alone) win.setIgnoreMouseEvents(true) // A click from the person at this Mac must not reach a test
   win.once('ready-to-show', () => (alone ? win?.showInactive() : win?.show()))
   win.on('focus', () => void backend.check())

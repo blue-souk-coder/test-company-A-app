@@ -6,6 +6,7 @@ import { contours, land, world, type Lines } from './atlas'
 import { DESKLAND, joins, MERGE, VALLEY, FIGURE, FOLDERS, LOGO, BESIDE, GILT, KNOTS, PLACES, TIES, WIDE, pulse, sound, RANGE, swarm, warm, type Move } from './field'
 import { home, sky } from './night'
 import { Icon } from './Icon'
+import { follow, loop } from './music'
 import { Seal } from './Seal'
 
 /** After the welcome: the trouble with far-apart teams and with businesses handed down, what happens when it all comes home, and who looks after it. All of it on one map. */
@@ -250,7 +251,7 @@ export function Halo({ seat, done }: { seat: React.RefObject<HTMLElement | null>
 }
 
 /** `setup` adds the line that leads into setting up. */
-export function Story({ onDone, look, setup, again }: { onDone: () => void; look: Look; setup?: boolean; again?: boolean }) {
+export function Story({ onDone, look, setup, again, music }: { music?: boolean; onDone: () => void; look: Look; setup?: boolean; again?: boolean }) {
   const FIN = again ? TUNED + 1.5 : MEET
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, el = useRef<HTMLCanvasElement>(null), seat = useRef<HTMLDivElement>(null), first = still ? HOMECOMING : 0, [at, setAt] = useState(first), [meet, setMeet] = useState(false), [next, setNext] = useState(false), [penned, setPenned] = useState(0), [parting, setParting] = useState(false)
   useEffect(() => warm(), [])
@@ -270,6 +271,7 @@ export function Story({ onDone, look, setup, again }: { onDone: () => void; look
     step(0)
     return () => cancelAnimationFrame(frame)
   }, [still])
+  useEffect(() => { if (!music) return; const keep = () => { if (still || clock.current >= FIN) loop('bed'); else follow(() => clock.current) }; keep(); const t = setInterval(keep, 250); return () => clearInterval(t) }, [music, still])
   const parted = useRef(false), [closing, setClosing] = useState(false), freed = useRef(Infinity), start = () => { if (next) return; if (!setup) return onDone(); if (parted.current) return; parted.current = true; setClosing(true); setTimeout(() => { setClosing(false); setNext(true); freed.current = clock.current }, still ? 0 : 600); setTimeout(() => setClosing(true), still ? 1300 : 2700); setTimeout(onDone, still ? 1400 : 3250) }
   const [, title, more] = SAY[at]!
   const along = () => jump(at + 1 >= ONE ? again ? TUNED : MEET : SAY[at + 1]![0])

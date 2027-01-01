@@ -1,3 +1,4 @@
+import { MusicLook } from './SoundPart'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CHIEF, named } from '../../shared/chief'
 import { FINISHES, FORMS, GRAINS, GROUNDS, HUED, SANDS, SHAPES, STONES, TINTS, type Backdrop, type Bubbles, type EarlierSetup, type Look, type Orbs, type PhoneInfo, type Settings as Kept } from '../../shared/types'
@@ -161,6 +162,7 @@ export function Settings({ at }: { at?: SettingsPart }) {
         <ChatLook look={set.bubbles} change={(bubbles) => change({ bubbles })} />
         <OrbLook look={set.orbs} float={set.bubbles.float} change={(orbs) => change({ orbs })} onFloat={(float) => change({ bubbles: { ...set.bubbles, float } })} />
         <Rows title="Sand"><div className="sand-look"><Plate size={116} grains={1700} /></div><Line title="Metal" note={`${SAND[set.sand]}. It carries your work into Commit, and edges the chat icons.`}><div className="hues metals">{SANDS.map((x) => <button key={x} data-grain={x} aria-label={SAND[x]} title={SAND[x]} aria-pressed={set.sand === x} onClick={() => change({ sand: x })} />)}</div></Line></Rows>
+        <MusicLook music={set.music} change={(music) => change({ music })} />
         <section className="rows"><h4>Faces and symbols</h4><div className="dress"><div className="who">{[null, ...s.workspaces].map((x) => <button key={x?.id ?? 'chief'} aria-pressed={pick === (x?.id ?? 'chief')} aria-label={x?.name ?? CHIEF.name} title={x?.name ?? named()} onClick={() => setPick(x?.id ?? 'chief')}><Seal look={lookFor(set.looks, x)} size={pick === (x?.id ?? 'chief') ? 64 : 44} /></button>)}</div><p className={w ? 'center soft' : 'center called'}>{w?.name ?? CHIEF.name}</p>{pick === 'chief' ? <PersonPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} /> : <LookPicker look={look} onPick={(l) => void act(() => api.setLook({ workspace: pick, look: l }))} />}</div></section></>}
       {part === 'spaces' && <><div className="list">{s.workspaces.map((x) => <button key={x.id} className="row" onClick={() => show({ kind: 'space', id: x.id })}><Seal look={lookFor(set.looks, x)} size={36} /><span className="grow"><strong>{x.name}</strong><small>{x.purpose}</small></span><span className="hint">{x.mine ? 'Yours' : 'Shared'}</span></button>)}</div><button className="secondary left" onClick={() => show({ kind: 'builder' })}>Add a workspace</button>{!!s.earlier && <EarlierSetups />}</>}
       {part === 'connections' && <Connections />}{part === 'app' && <AppCare />}

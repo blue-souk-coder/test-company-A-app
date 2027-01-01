@@ -8,7 +8,7 @@ declare const __FEEDBACK__: string
 declare const __MAKER__: string
 const maker = typeof __MAKER__ === 'undefined' ? '' : __MAKER__, contact = typeof __FEEDBACK__ === 'undefined' ? '' : __FEEDBACK__
 /** Who makes the app and where to write are settings of the build, so neither is written into the code. */
-const whole = (t: string) => (maker ? t.replaceAll('{maker}', maker) : t.replace('Knowledge Base, made by {maker}. "We" means that company.', 'Knowledge Base. "We" means the company that makes it.').replace('{maker}', 'the company that makes the app')).replaceAll('{contact}', contact || 'us with the feedback button in the app').replace('[privacy policy](privacy-policy.md)', 'privacy policy')
+const whole = (t: string) => (maker ? t.replaceAll('{maker}', maker).replaceAll(`${maker}.`, maker.endsWith('.') ? maker : `${maker}.`) /* A name such as Inc. brings its own full stop */ : t.replace('Knowledge Base, made by {maker}. "We" means that company.', 'Knowledge Base. "We" means the company that makes it.').replace('{maker}', 'the company that makes the app')).replaceAll('{contact}', contact || 'us with the feedback button in the app').replace('[privacy policy](privacy-policy.md)', 'privacy policy')
 const PAPERS = { privacy: { title: 'Privacy policy', text: whole(privacy) }, agreement: { title: 'Beta agreement', text: whole(agreement) } }
 export type Paper = keyof typeof PAPERS
 export const read = (paper: Paper) => void dispatchEvent(new CustomEvent('read-paper', { detail: paper }))
