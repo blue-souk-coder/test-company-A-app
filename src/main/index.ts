@@ -37,13 +37,21 @@ const ours = (url: string) => (dev ? url.startsWith(dev) : url.split(/[?#]/)[0] 
 /** Windows draws its own three buttons over the top of the window, in colors that fit ours. */
 const buttons = () => ({ color: '#00000000', symbolColor: backend.settings.value.theme === 'dark' ? '#C2CCDF' : '#3C485B', height: 36 })
 /** A small screen, or a large one with everything drawn bigger, may have less room than the app likes. */
+/** The launcher is a small window of its own size. It grows around its middle when the app is opened from it. */
+const SMALL = { width: 920, height: 580, resizable: false, maximizable: false, fullscreenable: false }
+const grow = () => {
+  if (!win) return
+  const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea, width = Math.min(1320, a.width), height = Math.min(860, a.height), within = (at: number, from: number, size: number, all: number) => Math.round(Math.max(from, Math.min(from + all - size, at)))
+  win.setResizable(true); win.setMaximizable(true); win.setFullScreenable(true); win.setMinimumSize(Math.min(860, a.width), Math.min(620, a.height))
+  win.setBounds({ x: within(b.x + (b.width - width) / 2, a.x, width, a.width), y: within(b.y + (b.height - height) / 2, a.y, height, a.height), width, height }, process.platform === 'darwin' && !testing)
+}
 const room = () => { const { width: w, height: h } = screen.getPrimaryDisplay().workAreaSize; return { width: Math.min(1320, w), height: Math.min(860, h), minWidth: Math.min(860, w), minHeight: Math.min(620, h) } }
 
 function open() {
   const dark = backend.settings.value.theme === 'dark'
   nativeTheme.themeSource = dark ? 'dark' : 'light'
   win = new BrowserWindow({
-    ...aside(), ...(alone ? { width: 1320, height: 860, minWidth: 860, minHeight: 620 } : room()), show: false, ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: buttons(), autoHideMenuBar: true } : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } }),
+    ...aside(), ...(care?.launcher.view().on ? SMALL : alone ? { width: 1320, height: 860, minWidth: 860, minHeight: 620 } : room()), show: false, ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: buttons(), autoHideMenuBar: true } : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 20, y: 20 } }),
     backgroundColor: dark ? '#040915' : '#E3E8F0',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
   })
@@ -71,7 +79,7 @@ app.whenReady().then(async () => {
   const tell = (e: AppEvent) => { if (win && !win.isDestroyed()) win.webContents.send('event', e) }
   const listener = new Listener({ path: testing ? join(dataDir, 'listen') : app.isPackaged ? join(process.resourcesPath, 'listen') : join(import.meta.dirname, '../../native/bin', process.arch, 'listen'), emit: (heard) => tell({ type: 'heard', heard }), instead: () => { if (process.platform === 'darwin' && !testing) Menu.sendActionToFirstResponder('startDictation:') } })
   app.on('before-quit', () => listener.quit())
-  care = await caring({ reset: process.argv.includes('--reset'), dir: dataDir, testing, window: () => win, changed: () => tell({ type: 'state' }), working: () => backend.working() })
+  care = await caring({ reset: process.argv.includes('--reset'), dir: dataDir, testing, window: () => win, changed: () => tell({ type: 'state' }), working: () => backend.working(), grow })
   backend = new Backend({
     care,
     // This Mac's own firewall would decide the outcome of a test, so a test says for itself.
@@ -86,7 +94,7 @@ app.whenReady().then(async () => {
     },
     starter: app.isPackaged ? join(process.resourcesPath, 'starter.tar.gz') : join(import.meta.dirname, '../../resources/starter.tar.gz'),
     awake: () => testing || powerMonitor.getSystemIdleTime() < 600,
-    emit: tell, notify: (from, text, channel) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { win?.show(); win?.focus(); tell({ type: 'talk', channel }) }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
+    emit: tell, notify: (from, text, channel) => { if (!testing && !win?.isFocused() && Notification.isSupported()) { const n = new Notification({ title: from, body: text.slice(0, 200) }); n.on('click', () => { care.launcher.leave(); tell({ type: 'state' }); win?.show(); win?.focus(); tell({ type: 'talk', channel }) }); n.show() } }, dictate: (on) => (on ? listener.start() : listener.stop()), openExternal: (url) => { if (!testing) void shell.openExternal(url) }
   })
   ipcMain.handle('call', async (e, method: Method, params: unknown) => {
     if (e.senderFrame !== win?.webContents.mainFrame || !ours(e.senderFrame?.url ?? '')) return { error: 'Not allowed' }
@@ -97,11 +105,12 @@ app.whenReady().then(async () => {
     } catch (err) { return { error: say(err) } }
   })
   Menu.setApplicationMenu(Menu.buildFromTemplate([process.platform === 'darwin' ? { role: 'appMenu' } : { role: 'fileMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }])] }, { role: 'windowMenu' }]))
+  if (!backend.settings.value.setupDone || !backend.settings.value.introSeen) care.launcher.leave() // The opening comes first, and it has its own way in
   open()
   await backend.start()
   powerMonitor.on('resume', () => { backend.woke(); setTimeout(() => backend.woke(), 8000) }) // The second time for a computer whose internet comes back a moment later
   app.on('activate', () => { if (!win) open() })
-  app.on('second-instance', (_e, argv) => { if (argv.includes('--reset')) { care.again.asked = true; tell({ type: 'state' }) } if (win) { win.show(); win.focus() } else open() })
+  app.on('second-instance', (_e, argv) => { if (argv.includes('--reset')) { care.again.asked = true; care.launcher.leave(); tell({ type: 'state' }) } if (win) { win.show(); win.focus() } else open() })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('before-quit', () => backend?.stop())

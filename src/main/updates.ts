@@ -2,7 +2,7 @@ import type { UpdateView } from '../shared/care'
 
 export type Offer = { version: string; notes: unknown }
 /** The part that talks to GitHub and to the system. Tests bring their own. */
-export type Engine = { look: () => Promise<Offer | null>; fetch: () => Promise<void>; restart: () => void | Promise<void> }
+export type Engine = { look: () => Promise<Offer | null>; fetch: (done: (percent: number) => void) => Promise<void>; restart: () => void | Promise<void> }
 const DAY = 86_400_000
 
 /** Release notes as a few plain lines, however they were written. */
@@ -14,7 +14,7 @@ export function lines(notes: unknown): string[] {
 /** Looks quietly, downloads quietly, and waits. Only a person's click restarts the app, and never while something is unfinished. */
 export class Updates {
   private v: UpdateView; private timer?: NodeJS.Timeout; private job: Promise<void> | null = null; private tried = 0
-  constructor(private d: { engine: Engine | null; auto: () => boolean; /** What must finish first, in words for the person. */ working: () => string | null; changed: () => void; now?: () => number; before?: () => void | Promise<void> }) { this.v = { on: !!d.engine, state: 'idle', version: '', notes: [], looked: '', wrong: '', auto: true } }
+  constructor(private d: { engine: Engine | null; auto: () => boolean; /** What must finish first, in words for the person. */ working: () => string | null; changed: () => void; now?: () => number; before?: () => void | Promise<void> }) { this.v = { on: !!d.engine, state: 'idle', version: '', done: 0, notes: [], looked: '', wrong: '', missed: false, auto: true } }
   view(): UpdateView { return { ...this.v, auto: this.d.auto() } }
   private now() { return this.d.now?.() ?? Date.now() }
   private set(p: Partial<UpdateView>) { Object.assign(this.v, p); this.d.changed() }
@@ -26,11 +26,11 @@ export class Updates {
     const { engine } = this.d; if (!engine) throw new Error('This is a test copy, so it does not update itself.')
     if (this.v.state === 'ready') return Promise.resolve()
     return (this.job ??= (async () => {
-      this.tried = this.now(); this.set({ state: 'looking', wrong: '' })
+      this.tried = this.now(); this.set({ state: 'looking', wrong: '', missed: false })
       try {
         const found = await engine.look(); if (!found) return this.set({ state: 'idle', looked: new Date(this.now()).toISOString() })
-        this.set({ state: 'getting', version: found.version, notes: lines(found.notes) }); await engine.fetch(); this.set({ state: 'ready', looked: new Date(this.now()).toISOString() })
-      } catch (e) { this.set({ state: 'idle', version: '', notes: [], wrong: quiet && !/sign/i.test((e as Error).message) ? '' : why(e as Error) }) }
+        this.set({ state: 'getting', version: found.version, done: 0, notes: lines(found.notes) }); await engine.fetch((p) => { const done = Math.min(100, Math.floor(p)); if (done > this.v.done && this.v.state === 'getting') this.set({ done }) }); this.set({ state: 'ready', looked: new Date(this.now()).toISOString() })
+      } catch (e) { this.set({ state: 'idle', version: '', notes: [], missed: true, wrong: quiet && !/sign/i.test((e as Error).message) ? '' : why(e as Error) }) }
     })().finally(() => { this.job = null }))
   }
   async restart() {

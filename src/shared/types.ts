@@ -1,5 +1,5 @@
 import type { ResetView } from './reset'
-import type { CareView, KeptReport, PartAsked, Rating, Told } from './care'
+import type { CareView, KeptReport, LauncherView, PartAsked, Rating, Told } from './care'
 import type { Home, Joined, JoinView, Org, OrgDraft, OrgView, PersonState, Suggestion } from './org'
 import type { Path } from './path'
 import type { Handover, SharedView, Swap } from './shared'
@@ -348,6 +348,8 @@ export type Api = {
   /** Looks for a new version now, and restarts into one that is ready. Only ever from a click. */
   updateLook(): Promise<void>
   updateAuto(p: { on: boolean }): Promise<void>
+  launcherLeave(): Promise<void>
+  launcherShow(p: { show: LauncherView['show'] }): Promise<void>
   updateRestart(): Promise<void>
   /** Shows exactly what would be sent, or sends it. */
   tell(p: { kind: Told; text: string; rating?: Rating; screen: string; about?: PartAsked; name?: string; email?: string; picture?: string; send: boolean; id?: string; at?: string }): Promise<{ id: string; at: string; text: string; done?: 'sent' | 'kept' | 'mail' | 'copied'; picture?: string }>

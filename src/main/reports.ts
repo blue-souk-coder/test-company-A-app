@@ -74,7 +74,7 @@ export class Reports {
   /** The person closed the app, or the computer is shutting down. */
   end() { this.timers.forEach(clearInterval); rmSync(join(this.d.dir, MARK), { force: true }) }
 
-  view(): Omit<CareView, 'version' | 'update' | 'reset'> { const v = this.file.value; return { way: this.to ? 'here' : 'mail', crash: v.news && { last: v.news.last, ask: v.crashes === 'unasked' }, crashes: v.crashes, asks: v.asks, asked: v.asked, kept: v.list.length, careful: this.careful } }
+  view(): Omit<CareView, 'version' | 'update' | 'reset' | 'launcher'> { const v = this.file.value; return { way: this.to ? 'here' : 'mail', crash: v.news && { last: v.news.last, ask: v.crashes === 'unasked' }, crashes: v.crashes, asks: v.asks, asked: v.asked, kept: v.list.length, careful: this.careful } }
   list(): KeptReport[] { return this.file.value.list.map((r) => ({ id: r.id, title: r.told ? TOLD[r.told.kind].title : 'The app stopped', at: r.at, text: plainly(r), story: !!r.told })) }
   private save() { this.file.save(); this.d.changed() }
 

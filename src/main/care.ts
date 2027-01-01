@@ -15,12 +15,14 @@ const system = () => `${process.platform === 'darwin' ? 'macOS' : process.platfo
 export function gently(dir: string) { if (lastTime(dir).early >= 2) app.disableHardwareAcceleration() }
 
 /** An update for the walkthroughs: a file says what is offered, and restarting only leaves a note. */
-const pretend = (dir: string): Engine => { const at = join(dir, 'update.json'); return { look: async () => (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : null), fetch: async () => {}, restart: () => writeFileSync(join(dir, 'restarted'), '') } }
+const pretend = (dir: string): Engine => { const at = join(dir, 'update.json'); return { look: async () => (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : null), fetch: async (done) => { const { slow = 0 } = JSON.parse(readFileSync(at, 'utf8')) as { slow?: number }; for (let p = 0; slow && p <= 100; p += 4) { done(p); await new Promise((r) => setTimeout(r, slow / 25)) } }, restart: () => writeFileSync(join(dir, 'restarted'), '') } }
 
 /** The parts of the app that look after it: updates, feedback and crash reports. */
-export async function caring(o: { reset: boolean; dir: string; testing: boolean; window: () => BrowserWindow | null; changed: () => void; working: () => string | null }): Promise<Care & { watch: (w: BrowserWindow) => void }> {
+export async function caring(o: { reset: boolean; dir: string; testing: boolean; window: () => BrowserWindow | null; changed: () => void; working: () => string | null; /** From the launcher's small window to the size people work in. */ grow: () => void }): Promise<Care & { watch: (w: BrowserWindow) => void }> {
   if (!app.isPackaged && !o.testing) rmSync(join(o.dir, 'running.json'), { force: true }) // While it is being built it is stopped all day long
-  const file = new JsonFile(join(o.dir, 'updates.json'), { auto: true })
+  const file = new JsonFile(join(o.dir, 'updates.json'), { auto: true, show: 'always' as 'always' | 'news', seen: '' })
+  const fresh = file.value.seen !== app.getVersion()
+  let front = !o.reset && (!o.testing || !!process.env.TCA_TEST_LAUNCHER) && (file.value.show === 'always' || file.value.seen !== app.getVersion()) // A test that is not about it starts behind it
   const root = join(import.meta.dirname, '../..'), reports = new Reports({
     code: (f) => { try { return readFileSync(join(root, f), 'utf8') } catch { return '' } },
     dir: o.dir, version: app.getVersion(), system: system(), changed: o.changed, address: o.testing ? process.env.TCA_TEST_REPORTS : __REPORTS__, email: o.testing ? '' : __FEEDBACK__,
@@ -28,7 +30,7 @@ export async function caring(o: { reset: boolean; dir: string; testing: boolean;
     savePicture: (png) => { const name = `Knowledge Base picture ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`; writeFileSync(join(o.testing ? o.dir : app.getPath('downloads'), name), png); return name }
   })
   const updates: Updates = new Updates({ engine: o.testing ? pretend(o.dir) : await engine((e) => updates.refused(e)).catch(() => null), auto: () => file.value.auto, working: o.working, changed: o.changed, before: () => session.defaultSession.flushStorageData() })
-  updates.start(o.testing ? 1500 : undefined)
+  updates.start(o.testing || front ? 1500 : undefined)
   // The app itself failed somewhere. It says so and carries on, because closing it would cut off whatever is being done
   process.on('uncaughtException', (e) => { console.error(e); session.defaultSession.flushStorageData(); reports.fault({ name: e?.name ?? 'Error', message: String(e?.message ?? ''), stack: e?.stack }, 'app') })
   app.on('before-quit', () => { updates.stop(); reports.end() })
@@ -37,6 +39,7 @@ export async function caring(o: { reset: boolean; dir: string; testing: boolean;
   const falls: number[] = []
   return {
     version: app.getVersion(), reports, updates, auto: { get: () => file.value.auto, set: (on) => { file.value.auto = on; file.save(); if (on) void updates.tick() } },
+    launcher: { view: () => ({ on: front, fresh, show: file.value.show }), show: (show) => { file.value.show = show; file.save() }, leave: () => { if (front) { front = false; o.grow() } if (file.value.seen !== app.getVersion()) { file.value.seen = app.getVersion(); file.save() } } },
     again: {
       asked: o.reset,
       save: (d) => { const name = `Knowledge Base backup ${new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '-')}.zip`; writeFileSync(join(o.testing ? o.dir : app.getPath('downloads'), name), d, { mode: 0o600 }); return name },

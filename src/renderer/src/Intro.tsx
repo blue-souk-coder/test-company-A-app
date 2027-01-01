@@ -26,7 +26,7 @@ function trace(c: CanvasRenderingContext2D, w: number, h: number, i: number, t: 
   c.stroke()
 }
 
-function flat(el: HTMLCanvasElement): (t: number) => void {
+export function flat(el: HTMLCanvasElement): (t: number) => void {
   const c = el.getContext('2d')!
   return (t) => {
     const w = el.clientWidth, h = el.clientHeight, dpr = Math.min(devicePixelRatio, 2)

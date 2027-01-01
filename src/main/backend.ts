@@ -50,12 +50,12 @@ import { Organization } from './org'
 import { forAreas } from './suggest'
 import { DraftPatch, LogoSchema, forArea, LISTED, LOGIN, PersonSchema, SuggestionSchema, POLICIES } from '../shared/org'
 import { JsonFile } from './store'
-import { KINDS_TOLD, PARTS_ASKED, RATINGS, type CareView, type PartAsked } from '../shared/care'
+import { KINDS_TOLD, PARTS_ASKED, RATINGS, type CareView, type LauncherView, type PartAsked } from '../shared/care'
 import type { Reports } from './reports'
 import type { Updates } from './updates'
 
 /** The app looking after itself. Left out in tests that are about something else. */
-export type Care = { version: string; reports: Reports; updates: Updates; auto: { get: () => boolean; set: (on: boolean) => void }; picture: () => Promise<string>; again: { asked: boolean; /** Puts the copy where the person finds it, and says its name. */ save: (d: Uint8Array) => string; trash: (folder: string) => Promise<void>; restart: () => void } }
+export type Care = { launcher: { view: () => LauncherView; show: (show: LauncherView['show']) => void; leave: () => void }; version: string; reports: Reports; updates: Updates; auto: { get: () => boolean; set: (on: boolean) => void }; picture: () => Promise<string>; again: { asked: boolean; /** Puts the copy where the person finds it, and says its name. */ save: (d: Uint8Array) => string; trash: (folder: string) => Promise<void>; restart: () => void } }
 
 const NEAR: [SymbolName, SymbolName[]][] = [['card', ['money', 'invoice', 'bank', 'cart', 'bag', 'tag', 'gift']], ['chart', ['growth', 'database']], ['people', ['deal', 'hire', 'support', 'chat', 'phone', 'mail', 'coffee', 'crown']], ['calendar', ['clock', 'tasks']], ['book', ['file', 'school', 'folder', 'scales', 'pen']], ['box', ['truck', 'factory', 'wrench', 'gear', 'layers', 'briefcase', 'puzzle']], ['bulb', ['sparkles', 'science', 'palette', 'rocket', 'star']], ['heart', ['health']]]
 const NOTES = ['meet', 'granola', 'fireflies', 'google', 'drive'] as const
@@ -96,7 +96,7 @@ const inputs: Partial<Record<Method, z.ZodType>> = {
   phone: z.object({ action: z.enum(['status', 'on', 'off', 'pair', 'remove', 'check', 'firewall']), id: id.optional(), useAddress: z.boolean().optional() }),
   openExternal: z.object({ url: z.string().max(2000) }),
   tell: z.object({ kind: z.enum(KINDS_TOLD), text: z.string().max(4000), rating: z.enum(RATINGS).optional(), screen: z.string().max(60), about: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional(), name: z.string().max(80).optional(), email: z.string().trim().max(120).regex(/^$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/, 'That email address does not look right').optional(), picture: z.string().max(8_000_000).startsWith('data:image/png;base64,').optional(), send: z.boolean(), id: z.string().regex(/^[0-9a-f]{32}$/).optional(), at: z.iso.datetime().optional() }),
-  tellAsk: z.object({ on: z.boolean().optional(), seen: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional() }), crashAnswer: z.object({ yes: z.boolean() }), updateAuto: z.object({ on: z.boolean() }),
+  tellAsk: z.object({ on: z.boolean().optional(), seen: z.enum(Object.keys(PARTS_ASKED) as [PartAsked, ...PartAsked[]]).optional() }), crashAnswer: z.object({ yes: z.boolean() }), updateAuto: z.object({ on: z.boolean() }), launcherShow: z.object({ show: z.enum(['always', 'news']) }),
   crashed: z.object({ name: z.string().max(80), message: z.string().max(4000), stack: z.string().max(20_000) }), keptDrop: z.object({ id: z.string().regex(/^[0-9a-f]{32}$/) }),
   resetSave: z.object({ words: z.array(z.object({ where: z.string().max(200), text: z.string().max(200_000) })).max(200) }), resetNow: z.object({ word: z.string().max(20), copy: z.boolean() }), resetAsk: z.object({ on: z.boolean() })
 }
@@ -234,7 +234,7 @@ export class Backend {
   private unfinished() { return this.working()?.replace(/Restart (when it is finished|in a moment)\.$/, 'This can go ahead when it is finished.') ?? null }
   /** Names a crash report must not carry, whatever else happens. */
   private names() { const s = this.settings.value, { org } = this.orgs.view(); return [s.name, s.company, s.team, s.repo, s.folder, s.github.replace(/^\d+\+/, ''), ...this.mine.value.list.map((w) => w.name), ...(org ? [org.name, ...org.people.flatMap((p) => [p.name, p.login])] : [])].filter(Boolean) }
-  private care(): CareView | null { const c = this.o.care; return c ? { version: c.version, update: c.updates.view(), ...c.reports.view(), reset: c.again.asked } : null }
+  private care(): CareView | null { const c = this.o.care; return c ? { launcher: c.launcher.view(), version: c.version, update: c.updates.view(), ...c.reports.view(), reset: c.again.asked } : null }
   stop() { this.team.stop(); this.timers.forEach(clearInterval); this.phone.off() }
 
   async refresh(): Promise<SyncState> {
@@ -698,7 +698,7 @@ export class Backend {
         return this.phone.status()
       },
       openExternal: (x) => { if (!/^https:\/\//.test(x!.url)) throw new Error('Only secure web links can be opened'); this.o.openExternal(x!.url) },
-      updateLook: () => care().updates.look(), updateRestart: () => care().updates.restart(), updateAuto: (x) => { care().auto.set(x!.on); this.emit({ type: 'state' }) },
+      updateLook: () => care().updates.look(), updateRestart: () => care().updates.restart(), launcherLeave: () => { care().launcher.leave(); this.emit({ type: 'state' }) }, launcherShow: (x) => { care().launcher.show(x!.show); this.emit({ type: 'state' }) }, updateAuto: (x) => { care().auto.set(x!.on); this.emit({ type: 'state' }) },
       tell: (x) => care().reports.tell(x!), tellPicture: async () => ({ picture: await care().picture() }), tellAsk: (x) => care().reports.ask(x!), crashAnswer: (x) => care().reports.answer(x!.yes), crashTold: () => care().reports.told(), crashed: (x) => care().reports.fault(x!, 'window'),
       kept: () => care().reports.list(), keptDrop: (x) => care().reports.drop(x!.id),
       resetLook: () => resetLook(this.o.dataDir, kbHome(), this.unfinished()), resetAsk: (x) => { care().again.asked = x!.on; this.emit({ type: 'state' }) },

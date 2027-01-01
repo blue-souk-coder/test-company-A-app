@@ -1,3 +1,4 @@
+import { Launcher } from './Launcher'
 import { useEffect, useRef, useState } from 'react'
 import { CHIEF, named } from '../../shared/chief'
 import { Bubbles } from './Bubbles'
@@ -68,6 +69,7 @@ export function Shell() {
   const whose = s.org.org?.name; useEffect(() => { document.title = whose ? `${own(whose)} Knowledge Base` : 'Knowledge Base' }, [whose])
   if (!set.introSeen) return <Intro setup={!set.setupDone} again={set.setupDone} music={{ on: set.music.intro, set: (intro) => void act(() => api.update({ music: { ...set.music, intro } })) }} look={lookFor(set.looks, null)} onDone={() => void act(() => api.update({ introSeen: true }))} />
   if (!set.setupDone) return <><Setup /><CareCorner screen="Setup" /></>
+  if (s.care?.launcher.on) return <Launcher />
   if (panel?.kind === 'org') return <><OrgSetup upgrade onLeave={() => show(null)} /><CareCorner screen="Organization setup" /></>
   const endTour = () => { st.setTour(false); if (!set.tourSeen) void act(() => api.update({ tourSeen: true })) }
   const toggle = (kind: 'past' | 'search' | 'waiting' | 'settings' | 'help' | 'commit') => show(panel?.kind === kind && document.documentElement.dataset.leaving === undefined ? null : { kind })

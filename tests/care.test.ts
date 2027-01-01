@@ -113,6 +113,10 @@ describe('updates', () => {
     const { u, did } = setup({ fetch: async () => { throw new Error('New version 1.0.0-beta.2 is not signed by the application owner') } }); await u.tick(); expect(u.view()).toMatchObject({ state: 'idle', version: '' }); expect(u.view().wrong).toContain('thrown away'); await expect(u.restart()).rejects.toThrow('no update'); expect(did).not.toContain('restart')
     const off = setup({ look: async () => { throw new Error('net::ERR_INTERNET_DISCONNECTED') } }).u; await off.tick(); expect(off.view().wrong).toBe(''); await off.look(); expect(off.view().wrong).toContain('tomorrow')
   })
+  it('says how much has arrived, only ever upward, and says so when it could not look', async () => {
+    const seen: number[] = [], { u } = setup({ fetch: async (done) => { for (const p of [3.7, 3.9, 2, 50, 140]) { done(p); seen.push(u.view().done) } } }); await u.tick(); expect(seen).toEqual([3, 3, 3, 50, 100]); expect(u.view()).toMatchObject({ state: 'ready', missed: false })
+    const off = setup({ look: async () => { throw new Error('offline') } }).u; await off.tick(); expect(off.view()).toMatchObject({ state: 'idle', missed: true, wrong: '' })
+  })
   it('does nothing in a copy without a signature', async () => { const u = new Updates({ engine: null, auto: () => true, working: () => null, changed: () => {} }); u.start(1); await u.tick(); expect(u.view().on).toBe(false); expect(() => u.look()).toThrow('test copy'); const code = readFileSync('src/main/updater.ts', 'utf8'); expect(code).toContain('publisherName'); expect(code).toContain('autoInstallOnAppQuit: false') })
   it('writes notes and versions plainly', () => { expect(lines([{ note: 'One' }, { note: 'Two' }])).toEqual(['One', 'Two']); expect(lines(null)).toEqual([]); expect(['1.0.0-beta.1', '1.0.0-beta.2', '0.99.8', '1.0.0', '1.2.3'].map(versionName)).toEqual(['Version 1.00 Beta', 'Version 1.00 Beta 2', 'Version 0.99.8', 'Version 1.00', 'Version 1.2.3']) })
 })

@@ -1,5 +1,5 @@
-- Quiet, original music in the opening, with a button to turn it off. You can also have it while you work: Settings, Appearance
-- Two commits that change the same file both get in: the second can be brought up to date with one press
-- Start again closes with an X, and wakes up by itself when an answer is finished
+- A launcher shows what is new and whether an update is waiting
+- Quiet music in the opening, and while you work if you like
+- Two commits that change the same file can both get in
+- Start again closes with an X
 - A privacy policy and a Beta agreement, in Settings, This app
-- Claude Sonnet 5.6, and a faster, smoother app

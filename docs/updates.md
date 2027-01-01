@@ -4,6 +4,8 @@ The app looks for a new version soon after it opens and then once a day. It down
 
 A copy without a signature never updates itself. It has nothing to compare a new version with, so it would have to trust anything.
 
+The launcher is the screen the app opens on. It looks for a new version at once, shows how much of it has arrived, and offers **Update now** when it is here. **Open** works the whole time. What people read there is `build/release-notes.md`. In Settings, This app, it can be set to come up only after an update.
+
 ## Publishing a version
 
 1. Raise `version` in `package.json`. A test version ends in `-beta.1`, `-beta.2` and so on. People on a beta get newer betas, and then the finished version. People on a finished version never get a beta.

@@ -15,9 +15,11 @@ export const PARTS_ASKED = { commit: 'committing your work', team: 'the team cha
 export type PartAsked = keyof typeof PARTS_ASKED
 
 /** Where the newest version stands. `on` is false in a copy that cannot update itself, such as a test copy. */
-export type UpdateView = { on: boolean; state: 'idle' | 'looking' | 'getting' | 'ready'; version: string; notes: string[]; looked: string; wrong: string; auto: boolean }
+export type UpdateView = { on: boolean; state: 'idle' | 'looking' | 'getting' | 'ready'; version: string; /** How much of it is here, in percent. */ done: number; notes: string[]; looked: string; wrong: string; /** The last look did not get through. */ missed: boolean; auto: boolean }
+/** Whether the launcher is on screen, and when it comes up: every time, or only when this version is new. */
+export type LauncherView = { on: boolean; /** Opened for the first time since it was updated. */ fresh: boolean; show: 'always' | 'news' }
 export type CareView = {
-  version: string; update: UpdateView; /** Feedback goes straight to the people who make the app, or opens an email. */ way: 'here' | 'mail'
+  launcher: LauncherView; version: string; update: UpdateView; /** Feedback goes straight to the people who make the app, or opens an email. */ way: 'here' | 'mail'
   /** The app stopped, and the person has not been told yet. `ask` is whether they were ever asked about crash reports. */
   crash: { last: boolean; ask: boolean } | null
   crashes: 'unasked' | 'yes' | 'no'; asks: boolean; asked: PartAsked[]; kept: number; /** Opened with less, after stopping twice in a row right at the start. */ careful: boolean

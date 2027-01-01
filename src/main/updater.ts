@@ -20,7 +20,7 @@ export async function engine(refused: (e: Error) => void): Promise<Engine | null
   let ready = false; up.on('error', (e) => { if (ready) { ready = false; refused(e) } })
   return {
     look: async () => { try { const r = await up.checkForUpdates(); return r?.isUpdateAvailable ? { version: r.updateInfo.version, notes: r.updateInfo.releaseNotes } : null } catch (e) { if (/NO_PUBLISHED_VERSIONS|CHANNEL_FILE_NOT_FOUND|No published versions/.test(`${(e as { code?: string }).code} ${(e as Error).message}`)) return null; throw e } },
-    fetch: async () => { await up.downloadUpdate(); ready = true },
+    fetch: async (done) => { const tell = (p: { percent: number }) => done(p.percent); up.on('download-progress', tell); try { await up.downloadUpdate(); ready = true } finally { up.off('download-progress', tell) } },
     restart: () => up.quitAndInstall(true, true)
   }
 }
