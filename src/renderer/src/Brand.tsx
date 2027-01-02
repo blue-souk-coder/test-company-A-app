@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { LOGO_MAX, logoSize } from '../../shared/org'
+import type { AppState } from '../../shared/types'
 import { useStore } from './store'
 
 const WIDE = 384, TALL = 128, CREAM = '#FBF7EE', NIGHT = '#101A2E'
@@ -23,14 +24,16 @@ export async function asLogo(f: File): Promise<string> {
   throw new Error(`${f.name} has too much detail for a small logo. Try a simpler one.`)
 }
 export const Logo = ({ src, size }: { src: string; size: number }) => <img className="logo" src={src} alt="" style={{ height: size }} />
-/** Whose Knowledge Base this is. A wide logo already says the name, so it is not written twice. */
+/** Whose Knowledge Base this is: the organization's, or else the company the person named. Somebody working alone names it only if they want to. */
+export const house = (s: AppState) => { const { org } = s.org, set = s.settings, name = org?.name || set.team || (set.path.kind === 'solo' ? '' : set.company); return name ? { name, logo: org?.logo || set.logo || undefined } : null }
+/** A wide logo already says the name, so it is not written twice. */
 export function Brand({ name, logo }: { name: string; logo?: string | undefined }) {
   const at = logo ? logoSize(logo) : null, wide = !!at && at.w / at.h > 2.2
   return <span className="brand" role="img" aria-label={`${name}, Knowledge Base`}>{at && <Logo src={logo!} size={30} />}<span>{!wide && <strong>{name}</strong>}<small>Knowledge Base</small></span></span>
 }
-export function LogoPick({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+export function LogoPick({ value, onPick, note = 'Everyone who joins sees it.' }: { value: string; onPick: (v: string) => void; note?: string }) {
   const { act } = useStore(), [busy, setBusy] = useState(false)
-  return <div className="logo-pick">{value ? <Logo src={value} size={44} /> : <span className="logo none" aria-hidden="true" />}<span className="grow"><strong>Logo</strong>{!value && <small>Everyone who joins sees it.</small>}</span>
+  return <div className="logo-pick">{value ? <Logo src={value} size={44} /> : <span className="logo none" aria-hidden="true" />}<span className="grow"><strong>Logo</strong>{!value && <small>{note}</small>}</span>
     {value && <button type="button" className="quiet" onClick={() => onPick('')}>Remove</button>}
     <label className="secondary">{busy ? 'One moment' : value ? 'Change' : 'Choose a picture'}<input type="file" aria-label="Logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBusy(true); void act(async () => onPick(await asLogo(f))).finally(() => setBusy(false)) }} /></label></div>
 }

@@ -4,7 +4,7 @@ Meet Sunday, your Chief of Staff: one AI assistant for the whole business, on a 
 
 The app is called Knowledge Base. Test Company A is the made-up company it is tried out with, and everything about it in these two repositories is fictional.
 
-**Version 1.00 Beta** (`1.0.0-beta.9`). [Known problems](docs/known-problems.md).
+**Version 1.00 Beta** (`1.0.0-beta.10`). [Known problems](docs/known-problems.md).
 
 | For | Read |
 | --- | --- |
@@ -176,6 +176,10 @@ The answer is kept in `settings.path` and described in `src/shared/path.ts`. Wor
 During setup, **Back** in the top left returns to the step before, with your answers kept. The launch cannot be taken back, because it has already made things on GitHub and this Mac.
 
 Settings, Knowledge Base, Run setup again replaces the setup in use. The old one goes to Settings, Workspaces, Earlier setups, and you choose whether its chats come along. The new workspaces take the place of the old ones, however often you do this. Chats you bring go on in the closest new workspace, or with the Chief of Staff. From there you can open its chats, bring back a workspace, or switch the whole setup back. If the company changes, chats that come along can be read and carried on, but their contents are not offered for the new company's Knowledge Base.
+
+## Your company's name
+
+The name given in setup stands at the top of the app and on the launcher. Settings, You changes it, and adds a logo that is kept on this computer. An organization's own name and logo take their place, and everyone who joins sees those.
 
 ## Connections and morning updates
 

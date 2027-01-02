@@ -131,7 +131,7 @@ export type Settings = {
   syncAt: string[]; live: boolean; brief: { on: boolean; at: string }
   lastSync: string; /** The day of the last brief that was really written. */ lastBrief: string; briefChat: string | null; /** The brief that was opened last. */ briefRead: string | null; /** Days without a brief before the last one, until the person has answered about them. */ missed: number
   /** Job title, the company name as shown to teammates, and which of the two to show. */
-  title: string; team: string; card: { title: boolean; company: boolean }; /** Whether teammates see when this person is here. */ shown: boolean; chatSeen: number
+  title: string; team: string; /** The company's logo, for this computer only. An organization's own takes its place. */ logo: string; card: { title: boolean; company: boolean }; /** Whether teammates see when this person is here. */ shown: boolean; chatSeen: number
   /** Set while setup is being run again: whose setup it was. */
   before: { repo: string; company: string; team: string } | null
   /** The quieter screens have been brought in once. */ calm: boolean
@@ -182,7 +182,7 @@ export type PhoneInfo = { reach?: Reach; /** An iPhone has opened the page, and 
 export type Api = {
   state(): Promise<AppState>
   setLook(p: { workspace: string; look: Look }): Promise<void>
-  update(p: Partial<Pick<Settings, 'music' | 'theme' | 'shown' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'card'>>): Promise<void>
+  update(p: Partial<Pick<Settings, 'music' | 'theme' | 'shown' | 'tourSeen' | 'bubbles' | 'orbs' | 'ground' | 'backdrop' | 'sand' | 'keyOwner' | 'introSeen' | 'setupDone' | 'name' | 'initials' | 'monthlyLimit' | 'fallback' | 'runHere' | 'about' | 'path' | 'syncAt' | 'live' | 'brief' | 'title' | 'team' | 'logo' | 'card'>>): Promise<void>
   sync(): Promise<SyncState>
   /** Fetches the latest from everyone, then compares this person's work with it. Saves nothing. */
   commitCheck(p: { chat: string | null }): Promise<CommitView>

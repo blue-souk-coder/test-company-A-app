@@ -1,5 +1,3 @@
-- Morning updates read each service once for all your workspaces, which uses less of your Claude budget
-- Each piece of news appears in the one workspace it fits best
-- Asking a question about an update no longer replaces it
-- The launcher opens clean, with what is new behind its own button
-- The night sky is one even, near-black blue, with no lighter band across it
+- A dictated message always gets its answer, even if you press Send twice
+- If an answer is stopped or never comes, the chat says so
+- Your company's name is at the top of the app and on the launcher, and you can add its logo in Settings, under You

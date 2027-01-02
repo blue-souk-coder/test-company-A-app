@@ -192,6 +192,8 @@ export class Chats {
   forget(id: string, passedOn = false) { try { const c = this.load(id); if (c.busy || c.items.some((i) => i.type === 'user' || (i.type === 'assistant' && !passedOn))) return; this.open.delete(id); rmSync(this.file(id), { force: true }) } catch { /* already gone */ } }
   stop(id: string) { this.running.get(id)?.abort() }
 
+  /** Nothing has been said or made since the person last wrote. */
+  private silent(c: Saved) { return c.items.slice(c.items.findLastIndex((i) => i.type === 'user') + 1).every((i) => i.type === 'activity') }
   private async reply(c: Saved, key: string) {
     const stop = new AbortController()
     this.running.set(c.id, stop)
@@ -199,7 +201,7 @@ export class Chats {
     try {
       const client = connect(key, this.d.space(), this.d.baseURL)
       const allowed = new Set(c.tools)
-      let retries = 0
+      let retries = 0, blank = false
       for (let step = 0; step < MAX_STEPS; step++) {
         partial = ''
         const fallback = this.d.settings().fallback
@@ -226,6 +228,8 @@ export class Chats {
         if (m.stop_reason === 'max_tokens' && calls.length) { this.push(c, { type: 'notice', text: 'That was too long to finish in one go. Ask for a smaller piece.' }); break }
         if (text) this.push(c, { type: 'assistant', text })
         if (!calls.length) {
+          // Now and then nothing comes back at all. It is asked for once more, and then the person is told
+          if (m.stop_reason !== 'pause_turn' && this.silent(c)) { if (!blank) { blank = true; continue } if (c.items.some((i) => i.type === 'user')) this.push(c, { type: 'notice', text: 'No answer came back. Please send that again.' }); break }
           if (m.content.length) c.messages.push({ role: 'assistant', content: m.content })
           if (m.stop_reason === 'pause_turn') continue
           break
@@ -245,6 +249,7 @@ export class Chats {
       if (partial) c.items.push({ type: 'assistant', text: partial })
       if (!stop.signal.aborted) c.items.push({ type: 'notice', text: explain(e) })
     } finally {
+      if (stop.signal.aborted && this.silent(c) && c.items.some((i) => i.type === 'user')) c.items.push({ type: 'notice', text: 'You stopped this before an answer came. Send it again when you are ready.' })
       this.running.delete(c.id); this.revising.delete(c.id)
       c.busy = false
       this.save(c)

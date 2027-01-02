@@ -1,4 +1,5 @@
 import { _electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { openMenu } from './crew'
 import { CHIEF } from '../src/shared/chief'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,13 +8,17 @@ import { fakeClaude, makeWorld, type Script, ON_WINDOWS, patient } from './world
 
 const SHOTS = process.env.SHOTS ?? 'test-results/shots'; mkdirSync(SHOTS, { recursive: true }); test.describe.configure({ mode: 'parallel' })
 const drawn = (...all: unknown[]) => all.map((c) => `\`\`\`chart\n${JSON.stringify(c)}\n\`\`\``).join('\n\n')
-const script: Script = (body) => {
+let quiet = 0
+const script = (body: Parameters<Script>[0]): ReturnType<Script> | Promise<ReturnType<Script>> => {
   const last = JSON.stringify(body.messages.at(-1))
   if (body.output_config?.format) return [{ type: 'text', text: '{}' }]
   if (last.includes('tool_result')) return [{ type: 'text', text: 'All four are ready below.' }]
   if (last.includes('every kind of chart')) return [{ type: 'text', text: `Here they are.\n\n${drawn(LINE, BARS, SHARE, NUMBERS, STEPS, NEGATIVE, STACK)}` }]
   if (last.includes('in a graph')) return [{ type: 'text', text: `More came in than went out in three of the four months.\n\n${drawn(MONEY)}\n\nMarch was the exception.` }]
   if (last.includes('Make the files')) return [{ type: 'tool_use', name: 'make_file', input: { kind: 'pdf', title: 'Spring report', body: BODY } }, { type: 'tool_use', name: 'make_file', input: { kind: 'document', title: 'Spring report', body: BODY } }, { type: 'tool_use', name: 'make_file', input: { kind: 'spreadsheet', title: 'Money in and out', sheets: SHEETS } }, { type: 'tool_use', name: 'make_file', input: { kind: 'slides', title: 'Spring review', body: BODY } }]
+  if (last.includes('Please order')) return new Promise((ok) => setTimeout(() => ok([{ type: 'text', text: 'Noted.' }]), 1500))
+  if (last.includes('Take your time')) return new Promise((ok) => setTimeout(() => ok([{ type: 'text', text: 'Late.' }]), 6000))
+  if (last.includes('Say nothing')) { if (last.includes('once') && quiet++) return [{ type: 'text', text: 'Here now.' }]; return [] }
   return [{ type: 'text', text: 'Noted.' }]
 }
 // Keeps correcting and repeating what it heard, as the real one does, even while it is being told to stop
@@ -50,8 +55,36 @@ test('the message bar empties when sent and holds still while it listens', () =>
       if (how === 'button') await send.click(); else await box.press('Enter')
       // What was said is the message, and the bar is empty and stays empty
       await expect(mac.locator('.mine').last()).toContainText('Please order more boxes before Friday'); await expect(box).toHaveValue(''); await mac.waitForTimeout(1100); await expect(box).toHaveValue(''); await expect(talk).toBeVisible()
-      await box.pressSequentially('And one more thing'); await expect(box).toHaveValue('And one more thing'); await box.press('Enter'); await expect(mac.locator('.mine').last()).toHaveText('And one more thing'); await expect(box).toHaveValue(''); await expect(mac.locator('.composer .send[aria-label=Send]')).toBeVisible()
+      await expect(send).toBeVisible(); await box.pressSequentially('And one more thing'); await expect(box).toHaveValue('And one more thing'); await box.press('Enter'); await expect(mac.locator('.mine').last()).toHaveText('And one more thing'); await expect(box).toHaveValue(''); await expect(mac.locator('.composer .send[aria-label=Send]')).toBeVisible()
     }
+}))
+test('what is dictated is answered, however it is sent, and no message is left in silence', () => trial(10, async ({ mac, box, shot }) => {
+    const send = mac.getByRole('button', { name: 'Send', exact: true }), answers = mac.locator('.talk .text'), heard = /^Please order more boxes before Friday and tell the/
+    if (!ON_WINDOWS) for (const how of ['Enter', 'one press', 'two quick presses', 'stop, then Enter', 'stop, then press'] as const) await test.step(how, async () => {
+      await mac.getByRole('button', { name: 'New chat' }).click().catch(() => {}); await expect(box).toHaveValue(''); await mac.getByRole('button', { name: 'Dictate' }).click(); await expect(box).toHaveValue(heard)
+      if (how.startsWith('stop')) await mac.getByRole('button', { name: 'Stop dictating' }).click()
+      if (how.endsWith('Enter')) await box.press('Enter')
+      else { const b = (await send.boundingBox())!, at = [b.x + b.width / 2, b.y + b.height / 2] as const; await mac.mouse.click(...at); if (how.startsWith('two')) { await mac.waitForTimeout(250); await mac.mouse.click(...at) } }
+      await expect(mac.locator('.mine')).toHaveCount(1); await expect.soft(answers.filter({ hasText: 'Noted.' }), how).toHaveCount(1, { timeout: 8000 })
+    })
+    // An empty answer is asked for once more, and then it says so
+    const say = async (t: string) => { await mac.getByRole('button', { name: 'New chat' }).click(); await box.fill(t); await box.press('Enter') }
+    await say('Say nothing once'); await expect(answers.filter({ hasText: 'Here now.' })).toBeVisible({ timeout: 8000 })
+    await say('Say nothing'); await expect(mac.getByText('No answer came back')).toBeVisible({ timeout: 8000 })
+    // One that is stopped on purpose says that it was
+    await say('Take your time'); await mac.waitForTimeout(1500); await mac.getByRole('button', { name: 'Stop', exact: true }).click(); await expect(mac.getByText('You stopped this before an answer came')).toBeVisible(); await shot('stopped')
+}))
+test('the app carries the company\u2019s name, and a logo when there is one', () => trial(11, async ({ mac, shot }) => {
+    const brand = mac.locator('.brand'), set = (p: unknown) => mac.evaluate((p) => (window as any).bridge.call('update', p), p)
+    await set({ team: 'Fernhill Rugs' }); await expect(brand).toContainText('Fernhill Rugs'); await expect(brand.locator('img')).toHaveCount(0); await shot('house-name')
+    await mac.getByRole('button', { name: 'Finance workspace' }).click(); await expect(brand).toContainText('Fernhill Rugs'); await shot('house-workspace')
+    await openMenu(mac)
+    await mac.getByRole('button', { name: 'Settings', exact: true }).click(); await mac.locator('input[aria-label=Logo]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="90" fill="#2F7192"/><path d="M60 130L100 60L140 130Z" fill="#fff"/></svg>') })
+    await expect(brand.locator('img')).toBeVisible(); await shot('house-settings'); await mac.keyboard.press('Escape'); await shot('house-logo')
+    await mac.reload(); await expect(brand.locator('img')).toBeVisible(); await set({ logo: '' }); await expect(brand.locator('img')).toHaveCount(0)
+    expect(await mac.evaluate(() => (window as any).bridge.call('update', { logo: 'data:image/png;base64,AAAA' })), 'only a sound picture is kept').toMatchObject({ error: expect.any(String) })
+    // Somebody working alone who gave no name sees none
+    await set({ team: '', path: { kind: 'solo', crew: 'alone', seat: 'lead' } }); await expect(brand).toHaveCount(0)
 }))
 test('charts are drawn', () => trial(8, async ({ mac, box, shot, app }) => {
     // A chart is drawn, with its figures a click away

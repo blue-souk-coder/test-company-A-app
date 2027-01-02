@@ -176,10 +176,12 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
   useEffect(() => { holding.files = files.length + (reading ? 1 : 0) }, [files.length, reading]); useEffect(() => () => { holding.files = 0 }, [])
   useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 200)}px` } }, [draft])
   useEffect(() => { if (!phone) ref.current?.focus() }, [chat?.id, workspace?.id, phone])
+  // Stop takes the place of Send the moment a message goes. A second press meant for Send, or for the microphone, is not a wish to stop
+  const sent = useRef(0), halt = () => { if (Date.now() - sent.current > 1000) void act(() => api.chatStop({ id: chat!.id })) }
   const go = async () => { const text = draft.trim(); if (!text || sending || chat?.busy) return
     // Letting go of the box first ends any word the Mac itself is still putting in, so the box empties for good
     if (!phone) { ref.current?.blur(); ref.current?.focus() }
-    setSending(true); setDraft(''); if (await send(text, files.map((f) => f.id))) setFiles([]); else setDraft(text); setSending(false) }
+    sent.current = Date.now(); setSending(true); setDraft(''); if (await send(text, files.map((f) => f.id))) setFiles([]); else setDraft(text); setSending(false) }
   return (
     <form data-tour="composer" className="composer" onSubmit={(e) => { e.preventDefault(); void go() }} onDragOver={(e) => { if (!phone && e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { if (!phone && e.dataTransfer.files.length) { e.preventDefault(); void add(e.dataTransfer.files) } }}>
       {(!!files.length || reading) && <div className="attached">{files.map((f) => <span key={f.id}><Icon name="page" size={14} />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon name="close" size={12} /></button></span>)}{reading && <span>Reading</span>}</div>}
@@ -188,8 +190,8 @@ export function Composer({ draft, setDraft }: { draft: string; setDraft: (t: str
       <textarea ref={ref} rows={1} value={draft} disabled={!s.hasKey} aria-label="Message" placeholder={workspace ? `Ask about ${workspace.name}` : 'Ask a question or describe a task'} onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) { e.preventDefault(); void go() } }} />
       <Mic field={ref} small={!WINDOWS} value={draft} onChange={setDraft} />
-      {chat?.busy ? <button type="button" className="send" aria-label="Stop" onClick={() => void act(() => api.chatStop({ id: chat.id }))}><Icon name="stop" size={18} /></button>
-        : <button className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}
+      {chat?.busy ? <button key="stop" type="button" className="send" aria-label="Stop" onClick={halt}><Icon name="stop" size={18} /></button>
+        : <button key="send" className="send" aria-label="Send" disabled={!draft.trim() || sending}><Icon name="send" size={18} /></button>}
     </form>
   )
 }
