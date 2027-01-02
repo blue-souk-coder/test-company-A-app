@@ -59,16 +59,16 @@ test('the message bar empties when sent and holds still while it listens', () =>
     }
 }))
 test('what is dictated is answered, however it is sent, and no message is left in silence', () => trial(10, async ({ mac, box, shot }) => {
-    const send = mac.getByRole('button', { name: 'Send', exact: true }), answers = mac.locator('.talk .text'), heard = /^Please order more boxes before Friday and tell the/
+    const send = mac.getByRole('button', { name: 'Send', exact: true }), answers = mac.locator('.talk .text'), heard = /^Please order more boxes before Friday and tell the/, anew = mac.getByRole('button', { name: 'New chat' }), fresh = async () => { if (await anew.isVisible()) await anew.click(); await expect(mac.locator('.mine')).toHaveCount(0) }
     if (!ON_WINDOWS) for (const how of ['Enter', 'one press', 'two quick presses', 'stop, then Enter', 'stop, then press'] as const) await test.step(how, async () => {
-      await mac.getByRole('button', { name: 'New chat' }).click().catch(() => {}); await expect(box).toHaveValue(''); await mac.getByRole('button', { name: 'Dictate' }).click(); await expect(box).toHaveValue(heard)
+      await fresh(); await expect(box).toHaveValue(''); await mac.getByRole('button', { name: 'Dictate' }).click(); await expect(box).toHaveValue(heard)
       if (how.startsWith('stop')) await mac.getByRole('button', { name: 'Stop dictating' }).click()
       if (how.endsWith('Enter')) await box.press('Enter')
       else { const b = (await send.boundingBox())!, at = [b.x + b.width / 2, b.y + b.height / 2] as const; await mac.mouse.click(...at); if (how.startsWith('two')) { await mac.waitForTimeout(250); await mac.mouse.click(...at) } }
       await expect(mac.locator('.mine')).toHaveCount(1); await expect.soft(answers.filter({ hasText: 'Noted.' }), how).toHaveCount(1, { timeout: 8000 })
     })
     // An empty answer is asked for once more, and then it says so
-    const say = async (t: string) => { await mac.getByRole('button', { name: 'New chat' }).click(); await box.fill(t); await box.press('Enter') }
+    const say = async (t: string) => { await fresh(); await box.fill(t); await box.press('Enter') }
     await say('Say nothing once'); await expect(answers.filter({ hasText: 'Here now.' })).toBeVisible({ timeout: 8000 })
     await say('Say nothing'); await expect(mac.getByText('No answer came back')).toBeVisible({ timeout: 8000 })
     // One that is stopped on purpose says that it was
